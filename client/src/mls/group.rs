@@ -11,11 +11,12 @@ use openmls::prelude::{
 use openmls_traits::signatures::Signer;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
-    GAME_EXTENSION_TYPE, GroupKind, NAMED_EXTENSION_TYPE, admin_extension_data,
-    channels_extension_data, dm_extension_data, game_extension_data, is_group_admin,
-    named_extension_data, parse_admin_set, parse_dm_extension,
+    GAME_EXTENSION_TYPE, GroupKind, NAMED_EXTENSION_TYPE, PAUSE_EXTENSION_TYPE,
+    admin_extension_data, channels_extension_data, dm_extension_data, game_extension_data,
+    is_group_admin, named_extension_data, parse_admin_set, parse_dm_extension,
 };
 
+use protocol::device_pause::{PausedSet, PausedSetError};
 use protocol::hidden_game_groups::HIDDEN_GAME_GROUP_CAPABILITY;
 use protocol::message_padding::PADDING_EXTENSION_TYPE;
 
@@ -54,7 +55,8 @@ impl MlsError {
 /// marker `0xF0A7` (message-padding: Blob padding waits for every member's app),
 /// the game push marker `0xF0A8` (game-push: Game push needs every member's
 /// capability), the hidden game group marker `0xF0A9` (hidden-game-groups:
-/// Hidden game groups need every member's app) and `LastResort` (which the
+/// Hidden game groups need every member's app), the pause extension `0xF0AA`
+/// (device-pause: Pause needs every member's app) and `LastResort` (which the
 /// last-resort KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
@@ -70,6 +72,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(PADDING_EXTENSION_TYPE),
             ExtensionType::Unknown(protocol::game_push::GAME_PUSH_CAPABILITY),
             ExtensionType::Unknown(HIDDEN_GAME_GROUP_CAPABILITY),
+            ExtensionType::Unknown(PAUSE_EXTENSION_TYPE),
             ExtensionType::LastResort,
         ]),
         None,
@@ -97,15 +100,17 @@ pub fn own_leaf_pads(group: &MlsGroup) -> bool {
 }
 
 /// Whether this device's own leaf in `group` lists the core's current markers,
-/// padding, game push and hidden game groups; one that does not is due for
+/// padding, game push, hidden game groups and pause; one that does not is due for
 /// rotation (message-padding: The own leaf lists the core's current
 /// capabilities; game-push: Game push needs every member's capability;
-/// hidden-game-groups: Hidden game groups need every member's app).
+/// hidden-game-groups: Hidden game groups need every member's app; device-pause:
+/// Pause needs every member's app).
 pub fn own_leaf_is_current(group: &MlsGroup) -> bool {
     group.own_leaf_node().is_some_and(|leaf| {
         leaf_pads(leaf)
             && leaf_lists(leaf, protocol::game_push::GAME_PUSH_CAPABILITY)
             && leaf_lists(leaf, HIDDEN_GAME_GROUP_CAPABILITY)
+            && leaf_pauses(leaf)
     })
 }
 
@@ -114,6 +119,20 @@ pub fn leaf_lists(leaf: &openmls::prelude::LeafNode, code: u16) -> bool {
     leaf.capabilities()
         .extensions()
         .contains(&ExtensionType::Unknown(code))
+}
+
+/// Whether `leaf` lists the pause extension `0xF0AA` (device-pause: Pause needs
+/// every member's app).
+pub fn leaf_pauses(leaf: &openmls::prelude::LeafNode) -> bool {
+    leaf_lists(leaf, PAUSE_EXTENSION_TYPE)
+}
+
+/// Whether every leaf of `group` lists `0xF0AA`, so it may pause devices and let
+/// them return (device-pause: Pause needs every member's app).
+pub fn every_leaf_pauses(group: &openmls::prelude::PublicGroup) -> bool {
+    group
+        .members()
+        .all(|member| group.leaf(member.index).is_some_and(leaf_pauses))
 }
 
 /// How this device joins the group from a Welcome: handshakes as
@@ -458,6 +477,15 @@ pub fn with_admin_set<S: AsRef<str>>(
             UnknownExtension(admin_extension_data(admins)),
         ))
         .map_err(|e| MlsError::new("setting the admin set", e))?;
+    require_private_extensions(&mut extensions)?;
+    Ok(extensions)
+}
+
+/// Makes the required capabilities list every private extension the context
+/// carries: OpenMLS accepts a GroupContextExtensions proposal only then.
+fn require_private_extensions(
+    extensions: &mut Extensions<openmls::prelude::GroupContext>,
+) -> Result<(), MlsError> {
     let private: Vec<ExtensionType> = extensions
         .iter()
         .map(Extension::extension_type)
@@ -467,7 +495,40 @@ pub fn with_admin_set<S: AsRef<str>>(
         .add_or_replace(Extension::RequiredCapabilities(
             openmls::prelude::RequiredCapabilitiesExtension::new(&private, &[], &[]),
         ))
-        .map_err(|e| MlsError::new("setting the required capabilities", e))?;
+        .map(drop)
+        .map_err(|e| MlsError::new("setting the required capabilities", e))
+}
+
+/// The `0xF0AA` data a group context carries, if any.
+pub fn paused_data(extensions: &Extensions<openmls::prelude::GroupContext>) -> Option<&[u8]> {
+    extensions
+        .unknown(PAUSE_EXTENSION_TYPE)
+        .map(|extension| extension.0.as_slice())
+}
+
+/// device-pause: Paused list in the group context. The group's paused devices; a
+/// context without the extension has none.
+pub fn paused_set(
+    extensions: &Extensions<openmls::prelude::GroupContext>,
+) -> Result<PausedSet, PausedSetError> {
+    PausedSet::read(paused_data(extensions))
+}
+
+/// device-pause: Paused list in the group context. The group's context
+/// extensions with `paused` as `0xF0AA`, and the required capabilities listing
+/// every private extension in them.
+pub fn with_paused_set(
+    extensions: &Extensions<openmls::prelude::GroupContext>,
+    paused: &PausedSet,
+) -> Result<Extensions<openmls::prelude::GroupContext>, MlsError> {
+    let mut extensions = extensions.clone();
+    extensions
+        .add_or_replace(Extension::Unknown(
+            PAUSE_EXTENSION_TYPE,
+            UnknownExtension(paused.encode()),
+        ))
+        .map_err(|e| MlsError::new("setting the paused list", e))?;
+    require_private_extensions(&mut extensions)?;
     Ok(extensions)
 }
 

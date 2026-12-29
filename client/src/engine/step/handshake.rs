@@ -1,5 +1,5 @@
 //! Membership decisions after MLS processing, given as data: notices and
-//! prompts (group-membership: Manual re-add by explicit action, Automatic add
+//! prompts (group-membership: Approved devices return without a person, Automatic add
 //! of new users; group-roster: Reconciler surfaces drift; direct-messages: DM
 //! members kept complete), what a merged commit tells the UI (client-runtime:
 //! Events in order; local-notifications: Admin-event notifications) and what
@@ -19,8 +19,9 @@ pub struct DeviceNotice {
     /// The device the notice is about, and its user.
     pub user: UserId,
     pub device: DeviceId,
-    /// This device.
+    /// This device, and its user.
     pub own_device: DeviceId,
+    pub own_user: UserId,
     /// Whether the group is a DM.
     pub is_dm: bool,
     /// Whether this is an admin device.
@@ -38,6 +39,19 @@ impl DeviceNotice {
         }
         self.chat
     }
+}
+
+/// What a device's own copy of a group says of another device that asks to be
+/// back in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// It holds the device's leaf, or an entry it may return with by itself.
+    Approved,
+    /// It holds neither, or the device needs a person's agreement.
+    Unknown,
+    /// Neither, in a hidden game group: its members follow the chat, so there is
+    /// nothing to ask here.
+    FollowsChat,
 }
 
 /// A device waiting to be added (`JoinNotice`).
@@ -84,6 +98,10 @@ pub struct Merged {
     pub by: Option<UserId>,
     /// The devices removed by the server's inactivity Removes or re-added.
     pub automatic: Vec<Member>,
+    /// Devices in `added` or `removed` that were members before and still are:
+    /// paused ones and returned ones (device-pause: A paused device stays a
+    /// member). The UI hears of no change for them.
+    pub stayed: Vec<DeviceId>,
     /// This device's user and device.
     pub own_user: UserId,
     pub own_device: DeviceId,
@@ -125,7 +143,7 @@ pub enum ServerRemoves {
     Commit,
 }
 
-/// group-membership: Liveness never shrinks a group. With inactivity issuing
+/// group-membership: Liveness never ends a membership. With inactivity issuing
 /// no proposal, every server Remove is of a revoked or re-keyed leaf and any
 /// member commits it (Revoked devices leave every group); the one it refuses
 /// is of its own leaf. `pending`: the server has pending Removes;
@@ -140,8 +158,9 @@ pub fn server_removes(pending: bool, removed_leaves: &[u32], own_leaf: u32) -> S
     }
 }
 
-fn members(list: &[(UserId, DeviceId)]) -> Vec<Member> {
+fn members(list: &[(UserId, DeviceId)], stayed: &[DeviceId]) -> Vec<Member> {
     list.iter()
+        .filter(|(_, device)| !stayed.contains(device))
         .map(|(user, device)| Member {
             user: user.clone(),
             device: *device,
@@ -164,6 +183,7 @@ impl Merged {
                 && self.removed.iter().any(|(_, device)| *device == own)
                 && self.by.as_ref() != Some(&self.own_user)
                 && !self.automatic.iter().any(|m| m.device == own)
+                && !self.stayed.contains(&own)
             {
                 out.push(Effect::AdminEvent {
                     kind: AdminEventKind::Removed,
@@ -181,10 +201,14 @@ impl Merged {
             return out;
         }
         out.push(Effect::Emit(Event::MembersChanged {
-            added: members(&self.added),
-            removed: members(&self.removed),
+            added: members(&self.added, &self.stayed),
+            removed: members(&self.removed, &self.stayed),
             by: self.by,
-            automatic: self.automatic,
+            automatic: self
+                .automatic
+                .into_iter()
+                .filter(|member| !self.stayed.contains(&member.device))
+                .collect(),
         }));
         if !self.added.is_empty() {
             out.push(Effect::ResendState);
@@ -193,23 +217,39 @@ impl Merged {
     }
 }
 
-impl<J, E: Sequenced> State<J, E> {
-    /// The server's rejoin notice is advisory: it raises a prompt and nothing
-    /// is committed without an explicit [`super::Input::ConfirmReadd`].
-    pub(super) fn rejoin_notice(&mut self, notice: DeviceNotice) -> Vec<Effect<J, E>> {
-        let Some(chat) = notice.chat_to_prompt() else {
-            return Vec::new();
-        };
-        tracing::info!(user = %notice.user, "rejoin notice; prompting to re-add the device");
-        self.readd_prompts
-            .insert((notice.group_id, notice.device), notice.user.clone());
-        vec![Effect::Emit(Event::ReaddPrompt {
-            chat,
+/// group-membership: Approved devices return without a person. A device that may
+/// commit the re-add does so without a tap if its own copy of the group is reason
+/// enough, and asks its user otherwise. Anybody may help their own devices; for
+/// another user's it takes an admin, or a DM's member.
+pub(super) fn rejoin_notice<J, E>(
+    notice: DeviceNotice,
+    standing: Standing,
+    seen: Option<Vec<u8>>,
+) -> Vec<Effect<J, E>> {
+    let may_add = notice.is_dm || notice.is_admin || notice.user == notice.own_user;
+    if notice.device == notice.own_device || !may_add {
+        return Vec::new();
+    }
+    match standing {
+        Standing::Approved => {
+            tracing::info!(user = %notice.user, "a member device asks to be back; adding it");
+            vec![Effect::Queue(JobSpec::Readd {
+                group_id: notice.group_id,
+                user: notice.user,
+                device: notice.device,
+                seen,
+            })]
+        }
+        Standing::Unknown if notice.chat.is_some() => vec![Effect::AskReadd {
+            group_id: notice.group_id,
             user: notice.user,
             device: notice.device,
-        })]
+        }],
+        Standing::Unknown | Standing::FollowsChat => Vec::new(),
     }
+}
 
+impl<J, E: Sequenced> State<J, E> {
     /// An extra non-roster device: prompt a person to remove it. The group is
     /// unchanged until they act.
     pub(super) fn remove_prompt(&mut self, notice: DeviceNotice) -> Vec<Effect<J, E>> {
@@ -222,32 +262,6 @@ impl<J, E: Sequenced> State<J, E> {
             user: notice.user,
             device: notice.device,
         })]
-    }
-
-    /// Honoured only for a pending prompt, so the app cannot drive an
-    /// arbitrary add. The queued job verifies the device's certificate before
-    /// committing.
-    pub(super) fn confirm_readd(
-        &mut self,
-        group_id: Vec<u8>,
-        device: DeviceId,
-        side: bool,
-        seen: Option<Vec<u8>>,
-    ) -> Vec<Effect<J, E>> {
-        let Some(user) = self.readd_prompts.remove(&(group_id.clone(), device)) else {
-            tracing::debug!("a re-add was confirmed but no prompt is pending");
-            return Vec::new();
-        };
-        if side {
-            tracing::info!(user = %user, "re-add confirmed; adding the device to the conversation");
-            return vec![Effect::Queue(JobSpec::AddToDm {
-                group_id,
-                user,
-                device,
-            })];
-        }
-        tracing::info!(user = %user, "re-add confirmed; re-adding the device to the lobby");
-        vec![Effect::Queue(JobSpec::Readd { user, device, seen })]
     }
 
     /// In a DM or named group any member adds a device of either user with

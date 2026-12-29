@@ -1,7 +1,9 @@
 //! Shared test helpers. Each test file uses a different subset.
 #![allow(dead_code)]
 
+pub mod away;
 pub mod device;
+pub mod members;
 pub mod mls;
 pub mod referee;
 pub mod relay;

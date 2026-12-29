@@ -14,6 +14,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
 
 use crate::auth::{self, caller};
+use crate::membership::paused::PAUSED_MEMBERS;
 use crate::membership::{self, certificate};
 use crate::pb;
 use crate::pb::devices_server::{Devices, DevicesServer};
@@ -146,6 +147,39 @@ fn signed_certificate(device: &DeviceRow) -> pb::SignedDeviceCertificate {
     }
 }
 
+/// The non-revoked devices of `username`, oldest first (app-ui: Your devices).
+fn my_devices(
+    conn: &rusqlite::Connection,
+    username: &str,
+    server_id: &str,
+) -> Result<Vec<pb::MyDevice>, StoreError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT d.device_id, d.created_at, p.last_seen_at,
+                EXISTS (SELECT 1 FROM ({PAUSED_MEMBERS}) paused
+                        JOIN mls_groups g ON g.group_id = paused.group_id
+                        WHERE paused.device_id = d.device_id AND g.closed_at IS NULL)
+         FROM devices d LEFT JOIN presence p ON p.device_id = d.device_id
+         WHERE d.username = ?1 AND d.revoked_at IS NULL
+         ORDER BY d.created_at, d.device_id"
+    ))?;
+    let rows = stmt.query_map(params![username], |row| {
+        let last_seen_at: Option<i64> = row.get(2)?;
+        Ok(pb::MyDevice {
+            device: Some(pb::DeviceRef {
+                user_id: Some(pb::UserId {
+                    username: username.to_owned(),
+                    server_id: server_id.to_owned(),
+                }),
+                device_id: row.get(0)?,
+            }),
+            created_at: Some(to_timestamp(from_unix_millis(row.get(1)?))),
+            last_seen_at: last_seen_at.map(|at| to_timestamp(from_unix_millis(at))),
+            paused: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 #[tonic::async_trait]
 impl Devices for DevicesService {
     async fn get_server_info(
@@ -210,6 +244,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (username, revoked, notify) = self
             .state
             .store
@@ -238,6 +273,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let mut notify = Vec::new();
                 for device_id in &revoked {
@@ -290,6 +326,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (username, revoked, notify) = self
             .state
             .store
@@ -301,6 +338,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let result = register_service(&tx, &ctx, &identity_public_key, &signed)?;
                 if result.is_ok() {
@@ -372,9 +410,10 @@ impl Devices for DevicesService {
         let device = request
             .device
             .ok_or_else(|| Status::unauthenticated("device is required"))?;
-        let user = device
-            .user_id
-            .ok_or_else(|| Status::unauthenticated("device.user_id is required"))?;
+        // A device that logged out offline names no user: it kept only its id and
+        // auth key (client-runtime: Logout clears local state and returns to
+        // first-run). Its signature proves the device all the same.
+        let user = device.user_id;
         let server_id = self.state.config.server_id.clone();
         let now = self.state.clock.now();
         let issued = self
@@ -400,7 +439,9 @@ impl Devices for DevicesService {
                 let Some(row) = records::device(conn, &device.device_id)? else {
                     return Ok(Authenticated::Rejected);
                 };
-                if row.username != user.username || user.server_id != server_id {
+                if user.is_some_and(|user| {
+                    row.username != user.username || user.server_id != server_id
+                }) {
                     return Ok(Authenticated::Rejected);
                 }
                 if verify_auth_signature(
@@ -527,6 +568,22 @@ impl Devices for DevicesService {
         }))
     }
 
+    // app-ui: Your devices. The caller's own user is the authenticated one; the
+    // request names nobody.
+    async fn list_my_devices(
+        &self,
+        request: Request<pb::ListMyDevicesRequest>,
+    ) -> Result<Response<pb::ListMyDevicesResponse>, Status> {
+        let username = caller(&request)?.username.clone();
+        let server_id = self.state.config.server_id.clone();
+        let devices = self
+            .state
+            .store
+            .call(move |conn| my_devices(conn, &username, &server_id))
+            .await?;
+        Ok(Response::new(pb::ListMyDevicesResponse { devices }))
+    }
+
     async fn revoke_device(
         &self,
         request: Request<pb::RevokeDeviceRequest>,
@@ -622,6 +679,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (revoked, notify, invites, closed) = self
             .state
             .store
@@ -662,6 +720,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let mut notify = Vec::new();
                 for device in &devices {

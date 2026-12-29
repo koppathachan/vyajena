@@ -62,6 +62,9 @@ pub struct Table {
     pub ruleset: Vec<u8>,
     /// The refusal of this device's last move; empty when there is none.
     pub refusal: Vec<u8>,
+    /// The device was out of the game group since the last answer: the game may
+    /// have gone on without it.
+    pub behind: bool,
 }
 
 impl std::fmt::Debug for Table {
@@ -72,6 +75,7 @@ impl std::fmt::Debug for Table {
             .field("own_view_bytes", &self.own_view.len())
             .field("own_move_number", &self.own_move_number)
             .field("refused", &!self.refusal.is_empty())
+            .field("behind", &self.behind)
             .finish_non_exhaustive()
     }
 }
@@ -80,6 +84,13 @@ impl Table {
     /// Whether the device holds its own view of the game as it stands.
     pub fn own_is_current(&self) -> bool {
         !self.own_view.is_empty() && self.own_move_number == self.move_number
+    }
+
+    /// self-rejoin: A device returns without help. Whether the referee has to
+    /// be asked what happened while this device was out of the game group. The
+    /// last view of a game that has ended stays right.
+    pub fn is_outdated(&self) -> bool {
+        self.behind && !crate::vyrds::view::has_ended(self.newest_view())
     }
 
     /// The newest view the device holds: its own when that is current,
@@ -151,6 +162,7 @@ pub fn merge_answer(
     let advanced = stored.is_none_or(|table| move_number > table.move_number);
     let mut table = stored.cloned().unwrap_or_default();
     table.move_number = move_number;
+    table.behind = false;
     if !public_view.is_empty() {
         table.public_view = public_view.to_vec();
     }

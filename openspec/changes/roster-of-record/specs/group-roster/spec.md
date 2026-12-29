@@ -6,7 +6,7 @@ The server SHALL keep, for each group, an explicit record of its intended member
 should be in the group, separate from the MLS tree (`mls_members`), which is the
 cryptographic realization. The server SHALL write this record only on an explicit add,
 an explicit remove, or a re-key, and SHALL NOT change it for a device's deliverability
-(group-membership: Liveness never shrinks a group). An add SHALL set `added_at` and
+(group-membership: Liveness never ends a membership). An add SHALL set `added_at` and
 clear any `removed_at`; a remove SHALL set `removed_at`; the entry SHALL persist as a
 tombstone so the record shows who was removed and when. The server enforces this.
 
@@ -52,8 +52,8 @@ stores only the opaque value.
 The server SHALL, in its sweep, compare each group's roster of record against its MLS
 tree and SHALL raise a prompt for every difference, and SHALL commit nothing itself. A
 member active in the roster but absent from the tree SHALL raise a re-add prompt on the
-devices that may re-add into that group (group-membership: Manual re-add by explicit
-action); a non-revoked leaf present in the tree but absent from the roster SHALL raise
+devices that may re-add into that group (group-membership: Approved devices return without
+a person); a non-revoked leaf present in the tree but absent from the roster SHALL raise
 a remove prompt. A revoked leaf SHALL stay on the existing eviction path
 (group-membership: Revoked devices leave every group), not the drift prompt. The
 reconciler SHALL be idempotent: a standing prompt SHALL NOT be duplicated each sweep.

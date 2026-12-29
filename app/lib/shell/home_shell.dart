@@ -17,7 +17,6 @@ import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../core/core_service.dart';
 import '../members/contacts_tab.dart';
-import '../members/readd_prompt.dart';
 import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
@@ -173,12 +172,9 @@ class _HomeShellState extends State<HomeShell> {
         : picture(selected: selected);
     return RemovePromptHost(
       core: widget.core,
-      child: ReaddPromptHost(
-        core: widget.core,
-        child: ListenableBuilder(
-          listenable: _channels,
-          builder: (context, _) => _scaffold(context, avatar),
-        ),
+      child: ListenableBuilder(
+        listenable: _channels,
+        builder: (context, _) => _scaffold(context, avatar),
       ),
     );
   }

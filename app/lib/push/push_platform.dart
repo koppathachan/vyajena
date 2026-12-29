@@ -8,13 +8,14 @@ import 'package:flutter/services.dart';
 
 import '../app/arcade/app_theme.dart';
 import '../core/core_service.dart';
+import 'device_notice.dart';
 import 'game_push.dart';
 import 'notification_text.dart';
 
 /// The user tapped a notification (app-ui: A notification opens its
 /// conversation).
 class NotificationTap {
-  const NotificationTap({this.chatId, this.groupId});
+  const NotificationTap({this.chatId, this.groupId, this.notice});
 
   /// The conversation the notification was for; null opens the chat list.
   final int? chatId;
@@ -23,14 +24,18 @@ class NotificationTap {
   /// game group); the app finds its chat.
   final String? groupId;
 
+  /// The device notice tapped: its own screen opens, no conversation.
+  final DeviceNotice? notice;
+
   @override
   bool operator ==(Object other) =>
       other is NotificationTap &&
       other.chatId == chatId &&
-      other.groupId == groupId;
+      other.groupId == groupId &&
+      other.notice == notice;
 
   @override
-  int get hashCode => Object.hash(chatId, groupId);
+  int get hashCode => Object.hash(chatId, groupId, notice);
 }
 
 /// How a data wake ended (Android, change `android-wake-fallback`): whether the
@@ -101,6 +106,18 @@ abstract class PushPlatformApi {
     RenderedNotifications notifications, {
     ThemeSounds sound = ThemeSounds.none,
   });
+
+  /// Posts the local notification for [notice], replacing the one shown for it
+  /// before. In front of the app it is listed without covering the screen.
+  Future<void> showDeviceNotice(DeviceNotice notice, String text);
+
+  /// Removes the notification for [notice]: it was answered in the app.
+  Future<void> clearDeviceNotice(DeviceNotice notice);
+
+  /// Saves when this device last had a connection, and nothing else, so the
+  /// phone itself can add the reminder to a wake after a week without one
+  /// (device-pause: Nudge a quiet device). Null forgets it (logged out).
+  Future<void> saveLastConnected(DateTime? at);
 
   /// Posts one local pet nudge now (change `activity-pet-health`; app-ui: Pet
   /// nudges are opt-in): a few words, no server push.
@@ -189,6 +206,8 @@ class MethodChannelPush implements PushPlatformApi {
     if (value is Map) {
       final chat = value['chatId'];
       final group = value['groupId'];
+      final notice = DeviceNotice.named(value['notice']);
+      if (notice != null) return NotificationTap(notice: notice);
       return NotificationTap(
         chatId: chat is int ? chat : null,
         groupId: group is String ? group : null,
@@ -252,6 +271,23 @@ class MethodChannelPush implements PushPlatformApi {
   }) => _channel.invokeMethod<void>(
     'showNotifications',
     _encode(notifications, sound: sound),
+  );
+
+  @override
+  Future<void> showDeviceNotice(DeviceNotice notice, String text) =>
+      _channel.invokeMethod<void>('showDeviceNotice', {
+        'notice': notice.name,
+        'text': text,
+      });
+
+  @override
+  Future<void> clearDeviceNotice(DeviceNotice notice) =>
+      _channel.invokeMethod<void>('clearDeviceNotice', notice.name);
+
+  @override
+  Future<void> saveLastConnected(DateTime? at) => _channel.invokeMethod<void>(
+    'saveLastConnected',
+    at?.millisecondsSinceEpoch,
   );
 
   @override

@@ -1,8 +1,11 @@
 //! OpenMLS on the device: the encrypted storage provider (design D3), the
 //! group's configuration ([`group`]) and the checks OpenMLS does not do
-//! ([`verify`]). The engine ([`crate::engine`]) drives the group itself.
+//! ([`verify`], [`pause`], [`rejoin`]). The engine ([`crate::engine`]) drives the
+//! group itself.
 
 pub mod group;
+pub mod pause;
+pub mod rejoin;
 mod storage;
 pub mod verify;
 
@@ -30,6 +33,13 @@ impl MlsProvider {
             crypto: RustCrypto::default(),
             storage,
         }
+    }
+
+    /// The same provider writing to the staged rejoin's own table: a group
+    /// built with it touches nothing of the group it will replace
+    /// (self-rejoin: A device returns without help).
+    pub fn staged(&self) -> Self {
+        Self::new(self.storage.staged())
     }
 }
 

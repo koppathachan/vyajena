@@ -357,8 +357,9 @@ pub enum ChatKind {
     Dm {
         /// The other user.
         peer: UserId,
-        /// None of the peer's devices is in it yet: messages wait to be sent
-        /// ("Waiting for Bobby's devices").
+        /// None of the peer's devices can read it now, because none was added
+        /// yet or all are paused ([`crate::Client::away_members`]): messages wait
+        /// to be sent ("Waiting for Bobby's devices").
         waiting: bool,
         /// The server closed it: the peer was removed. History only.
         closed: bool,
@@ -599,14 +600,23 @@ pub enum Event {
     },
     /// This device was re-added to the group after a removal.
     Rejoined,
-    /// A device may be re-added to a group, on an explicit human action
-    /// (group-membership: Manual re-add by explicit action). The server raised
-    /// an advisory prompt on this device — an admin device in the lobby or a
-    /// named group, or the peer in a DM — because `device` asked to be re-added
-    /// or was reported undeliverable. Nothing is added until
-    /// [`crate::Client::confirm_readd`] is called; the group is unchanged
-    /// meanwhile. Change `roster-of-record` raises the same prompt from its
-    /// reconciler.
+    /// People joined a named group while this device was paused or behind; it
+    /// learned of them when it came back (self-rejoin: A device returns without
+    /// help). In the lobby each comes as a [`Event::MembersChanged`] whose `by` is
+    /// that person, since who added them is unknown.
+    PeopleJoined {
+        /// The group's chat.
+        chat: ChatId,
+        /// Who joined.
+        users: Vec<UserId>,
+    },
+    /// A device asks to be back in a group, and this user has to agree
+    /// (group-membership: Approved devices return without a person): this
+    /// device's copy of the group holds neither its leaf nor an entry it may
+    /// return with by itself. Told once per question; the question stays in
+    /// [`crate::Client::readd_questions`] until
+    /// [`crate::Client::confirm_readd`] or [`crate::Client::dismiss_readd`]
+    /// answers it, or the group does. Nothing is added meanwhile.
     ReaddPrompt {
         /// The chat the device would be re-added to.
         chat: ChatId,
@@ -615,6 +625,15 @@ pub enum Event {
         /// The device to re-add.
         device: DeviceId,
     },
+    /// Some of [`crate::Client::readd_questions`] settled themselves: the device
+    /// is back, was removed, or its chat was closed.
+    ReaddQuestionsChanged,
+    /// read-state-sync: Device names stay between a user's own devices. A name in
+    /// [`crate::Client::device_names`] changed.
+    DeviceNamesChanged,
+    /// device-pause: Quiet devices list. [`crate::Client::quiet_devices`]
+    /// changed, on a server admin's device.
+    QuietDevicesChanged,
     /// group-roster: Reconciler surfaces drift (change `roster-of-record`). The
     /// server reported a non-revoked device in the group's tree whose user is not
     /// a current member of the roster of record — an admin device (lobby or named
@@ -800,6 +819,22 @@ pub struct MemberPet {
     /// The coarse band; `None` when the member does not share their pet's mood
     /// (change `pet-optin-sharing`).
     pub band: Option<crate::pet::PetBand>,
+}
+
+/// A device that waits for this user's agreement to be back in a chat
+/// ([`crate::Client::readd_questions`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReaddQuestion {
+    /// The chat.
+    pub chat: ChatId,
+    /// The device's user.
+    pub user: UserId,
+    /// The device.
+    pub device: DeviceId,
+    /// Whether the user agreed already; it is added on the next connection.
+    pub agreed: bool,
+    /// When it asked.
+    pub asked_at: SystemTime,
 }
 
 /// A group member device, as the UI lists it.

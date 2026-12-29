@@ -269,7 +269,7 @@ class ChatModel extends ChangeNotifier {
   final Set<int> _marking = {};
   bool _removed = false;
   bool _admin = false;
-  bool _outOfSync = false;
+  WaitingReturnView? _comingBack;
   List<UserRef> _retrust = const [];
   Refusal? _refusal;
   ReaddAnswer? _readd;
@@ -356,11 +356,28 @@ class ChatModel extends ChangeNotifier {
   /// null: it did not ask, or the answer changes nothing it waits for.
   ReaddAnswer? get readd => _readd;
 
-  /// Whether this chat is out of sync: this device is wedged behind the
-  /// group's epoch and cannot self-recover, so the chat shows an "out of sync
-  /// — re-sync" banner (app-ui: Out-of-sync re-sync affordance). Cleared once
-  /// the device re-syncs.
-  bool get outOfSync => _outOfSync;
+  /// This device is out of sync here and waits to be back, by itself or once a
+  /// person agrees: the chat shows a banner (self-rejoin: A waiting return never
+  /// blocks the user; app-ui: Out-of-sync re-sync affordance). Null once it is
+  /// back or the user put the banner away.
+  WaitingReturnView? get comingBack => _comingBack;
+
+  Future<void> _reloadComingBack() async {
+    try {
+      final waiting = await core.waitingReturn(chatId);
+      if (waiting == _comingBack) return;
+      _comingBack = waiting;
+      _changed();
+    } on Object {
+      // Kept as it was; the next event reads it again.
+    }
+  }
+
+  /// Puts the coming-back banner away; works offline.
+  Future<void> dismissComingBack() async {
+    await core.dismissWaitingReturn(chatId);
+    await _reloadComingBack();
+  }
 
   /// The users in this chat whose changed safety number still awaits the
   /// owner's re-trust, read from the core so it holds without any event
@@ -460,6 +477,7 @@ class ChatModel extends ChangeNotifier {
       if (peer case final UserRef peer) await names.load([peer]);
       await _reloadChannels();
       await _reloadChat();
+      await _reloadComingBack();
       await _reload();
       _lastId ??= _messages.isEmpty ? null : _messages.last.id;
     } on Object {
@@ -738,6 +756,7 @@ class ChatModel extends ChangeNotifier {
     CoreEvent_Gap(chatId: final id) ||
     CoreEvent_ReactionsChanged(chatId: final id) ||
     CoreEvent_OutOfSync(chatId: final id) ||
+    CoreEvent_PeopleJoined(chatId: final id) ||
     CoreEvent_GamesOffRemoved(chatId: final id) => id != chatId,
     CoreEvent_SendStatus() ||
     CoreEvent_ProfileChanged() ||
@@ -756,9 +775,13 @@ class ChatModel extends ChangeNotifier {
       _gamesOffInGameGroup(event);
       return;
     }
+    if (event is CoreEvent_ReaddRequested || event is CoreEvent_Rejoined) {
+      _reloadComingBack();
+    }
     if (_elsewhere(event)) return;
     switch (event) {
       case CoreEvent_ChatsChanged():
+        _reloadComingBack();
         _reloadChannels();
         _reloadChat();
         _reloadMembers();
@@ -813,12 +836,7 @@ class ChatModel extends ChangeNotifier {
           _changed();
         }
       case CoreEvent_OutOfSync():
-        // The device is wedged behind the group's epoch: show the re-sync
-        // banner (app-ui: Out-of-sync re-sync affordance).
-        if (!_outOfSync) {
-          _outOfSync = true;
-          _changed();
-        }
+        _reloadComingBack();
       case CoreEvent_ServerIdentityError():
         _notice(const ServerIdentityNotice());
       case CoreEvent_MembersChanged(
@@ -837,19 +855,29 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_Rejoined():
         _refusal = null;
         _readd = null;
-        _outOfSync = false;
         _notice(const RejoinedNotice());
         _reloadMembers();
         _reload();
       case CoreEvent_JoinedGroup():
         _refusal = null;
         _readd = null;
-        _outOfSync = false;
+        _reloadComingBack();
+        _reloadMembers();
+      case CoreEvent_PeopleJoined(:final users, chatId: _):
+        // Who joined while this device was away, as for any person joining
+        // (self-rejoin: A device returns without help).
+        names.load(users).then((_) => _changed());
+        for (final user in users) {
+          _notice(MemberNotice(MemberChange.joined, user, user));
+        }
         _reloadMembers();
       case CoreEvent_Connection() ||
           CoreEvent_MutePrefsChanged() ||
           CoreEvent_PresenceChanged() ||
           CoreEvent_ReaddPrompt() ||
+          CoreEvent_ReaddQuestionsChanged() ||
+          CoreEvent_DeviceNamesChanged() ||
+          CoreEvent_QuietDevicesChanged() ||
           CoreEvent_RemovePrompt() ||
           CoreEvent_GameChanged() ||
           CoreEvent_ChatRead() ||
@@ -857,8 +885,8 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_Other():
         // Mute state and presence dots are tracked by their own widgets'
         // subscriptions (the conversation header's PresenceAvatar). The re-add
-        // and remove prompts are group-level dialogs handled by the shell
-        // (ReaddPromptHost / RemovePromptHost). A game's join/move/resign
+        // questions have their own row and screen (ReaddQuestionsEntry), the
+        // remove prompts a dialog of the shell (RemovePromptHost). A game's join/move/resign
         // (la-pipopipette: GameChanged) is watched by the game card itself; its
         // GameStart arrives as a Message, which refreshes the list. The
         // update screen is the core service's (UpdateRequired).

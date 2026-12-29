@@ -280,7 +280,7 @@ impl GamePush {
             .map(|reg| (reg.user, reg.device))
             .collect();
         let missing = client
-            .group_members(group.chat)?
+            .present_members(group.chat)?
             .into_iter()
             .filter(|m| m.user != *own)
             .any(|m| !registered.contains(&(m.user.to_string(), m.device.to_vec())));
@@ -687,10 +687,12 @@ fn new_key(now: SystemTime) -> Result<RefereeKeyRow, GamePushError> {
     })
 }
 
-/// A digest of a group's member devices: a new device gets a new hello.
+/// A digest of the devices a hello to the group reaches: a new device gets a new
+/// hello, and so does one that was paused and is back (device-pause: A paused
+/// device stays a member).
 fn member_digest(client: &Client, chat: ChatId) -> Result<Vec<u8>, GamePushError> {
     let mut members: Vec<(String, Vec<u8>)> = client
-        .group_members(chat)?
+        .present_members(chat)?
         .into_iter()
         .map(|m| (m.user.to_string(), m.device.to_vec()))
         .collect();

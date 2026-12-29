@@ -302,14 +302,16 @@ pub fn close_dms_of(
         if users.0 != username && users.1 != username {
             continue;
         }
-        let members = GroupState::members(tx, &dm.group_id)?;
-        for member in members.iter().filter(|m| m.username != username) {
+        for (device_id, _) in group::member_devices(tx, &dm.group_id)?
+            .into_iter()
+            .filter(|(_, member)| member != username)
+        {
             tx.execute(
                 "INSERT INTO dm_closed_notices (device_id, group_id) VALUES (?1, ?2)
                  ON CONFLICT DO NOTHING",
-                params![member.device_id.as_slice(), dm.group_id],
+                params![device_id.as_slice(), dm.group_id],
             )?;
-            owed.push(member.device_id);
+            owed.push(device_id);
         }
         drop_group_state(tx, &dm.group_id, now)?;
         tracing::info!("closed a DM: one of its users was removed");
@@ -334,7 +336,7 @@ pub(crate) fn drop_group_state(
         "DELETE FROM envelopes WHERE group_id = ?1",
         params![group_id],
     )?;
-    for table in ["mls_public_state", "mls_members", "pi_removes", "gaps"] {
+    for table in group::GROUP_STATE_TABLES {
         tx.execute(
             &format!("DELETE FROM {table} WHERE group_id = ?1"),
             params![group_id],

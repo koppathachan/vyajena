@@ -61,4 +61,4 @@ pub const MAX_UPLOAD_REQUEST_BYTES: usize = MAX_BLOB_BYTES + 1024;
 
 /// A blob is deleted this long after its upload, whatever its acks (Expiry and
 /// ack-delete).
-pub const BLOB_TTL: Duration = Duration::from_secs(7 * DAY);
+pub const BLOB_TTL: Duration = Duration::from_secs(30 * DAY);

@@ -6,7 +6,7 @@
   It says what app/store/privacy.md says; change all three together.
 -->
 
-*Last updated: 2026-12-23*
+*Last updated: 2026-12-29*
 
 Vyajena is an end-to-end encrypted chat, with small turn-based games, for one
 private group. It is made and run by Akhil Sasidharan (purplechaamba.com), who
@@ -18,7 +18,7 @@ There are no ads, no analytics and no tracking.
 
 - **Your messages, the group's name, display names and "about" texts** leave
   your phone only end-to-end encrypted. The server stores the encrypted copy
-  until every member's device has received it, for at most 7 days, and cannot
+  until every member's device has received it, for at most 30 days, and cannot
   read it. Only the group's members can.
 - **Your username**, chosen by the group's admin when you were invited, is
   stored on the group's server while you are in the group.
@@ -26,6 +26,10 @@ There are no ads, no analytics and no tracking.
   stored on the server while you or that device are in the group, so other
   members can check who they are talking to. Your private keys never leave your
   phone; they stay in the phone's key store (Android Keystore, iOS Keychain).
+- **When each of your devices last connected** is stored on the server while that
+  device is in the group. The server's admins can see it, and how many devices
+  you have, once a device has been away for a long time. The names of your
+  devices are end-to-end encrypted and only your own devices see them.
 - **Your IP address** reaches the server because your phone connects to it.
   The server does not store it.
 - **A push token** for each of your devices (from Google on Android, from

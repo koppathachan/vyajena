@@ -98,7 +98,12 @@ void main() {
     expect(service, contains("invokeMethod<String>('dataDir')"));
     expect(
       service,
-      contains('rust.Core.open(dataDir: dataDir, appVersion: appVersion)'),
+      matches(
+        RegExp(
+          r'rust\.Core\.open\(\s*dataDir: dataDir,\s*'
+          r'appVersion: appVersion,\s*deviceModel: await _deviceModel\(\),',
+        ),
+      ),
     );
     for (final native in [
       'ios/Runner/AppDelegate.swift',

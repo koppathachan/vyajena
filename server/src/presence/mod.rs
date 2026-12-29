@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use protocol::presence::Presence;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
+use crate::membership::paused::PAUSED_MEMBERS;
 use crate::pb;
 use crate::runtime::clock::{to_timestamp, unix_millis};
 use crate::store::StoreError;
@@ -76,21 +77,24 @@ pub(crate) fn get(conn: &Connection, username: &str) -> Result<Option<StoredPres
 
 /// manual-presence: Broadcasting a status change (D1). Every **other** username
 /// that shares an open conversation — the lobby, a named group or a DM — with
-/// `username`, via any of either user's devices. A user who shares nothing with
+/// `username`, via any of either user's devices, paused ones included
+/// (device-pause: A paused device stays a member). A user who shares nothing with
 /// `username` (or an unknown one) is not included.
 pub(crate) fn co_member_usernames(
     conn: &Connection,
     username: &str,
 ) -> Result<BTreeSet<String>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT d2.username
-           FROM mls_members m1
-           JOIN devices d1 ON d1.device_id = m1.device_id
-           JOIN mls_members m2 ON m2.group_id = m1.group_id
-           JOIN devices d2 ON d2.device_id = m2.device_id
-           JOIN mls_groups g ON g.group_id = m1.group_id
-          WHERE d1.username = ?1 AND d2.username <> ?1 AND g.closed_at IS NULL",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "WITH member_users AS (
+             SELECT m.group_id, d.username FROM mls_members m
+             JOIN devices d ON d.device_id = m.device_id
+             UNION SELECT group_id, username FROM ({PAUSED_MEMBERS})
+         )
+         SELECT DISTINCT other.username FROM member_users own
+           JOIN member_users other ON other.group_id = own.group_id
+           JOIN mls_groups g ON g.group_id = own.group_id
+          WHERE own.username = ?1 AND other.username <> ?1 AND g.closed_at IS NULL"
+    ))?;
     let rows = stmt.query_map(params![username], |row| row.get::<_, String>(0))?;
     let mut users = BTreeSet::new();
     for user in rows {

@@ -198,13 +198,10 @@ impl Engine {
             let Some(group) = self.side_group(&row.group_id) else {
                 continue;
             };
-            let mut users: Vec<UserId> = crate::mls::verify::members(group)
+            let users: Vec<UserId> = crate::membership::pause::member_users(group)
                 .into_iter()
-                .map(|(_, claim)| claim.user().clone())
                 .filter(|user| *user != own)
                 .collect();
-            users.sort();
-            users.dedup();
             for user in users {
                 let off = self
                     .store()

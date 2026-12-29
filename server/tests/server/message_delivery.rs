@@ -526,26 +526,29 @@ async fn fill_queue(server: &TestServer, device: DeviceId, n: i64) {
 
 // spec: message-delivery/per-device-queues
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn full_queue_accepts_for_everyone_else_and_marks_the_device_undeliverable() {
     let mut w = world().await;
     drop(w.phone_stream);
-    fill_queue(&w.server, w.phone.device_id, 1_000).await;
+    crate::support::messaging::wait_offline(&w.server, &w.phone).await;
+    fill_queue(&w.server, w.phone.device_id, 20_000).await;
 
     let seq = say(&mut w.admin, &mut w.admin_stream, b"one too many").await;
     let got = w.laptop_stream.envelope().await;
     assert_eq!(got.server_seq, seq);
     assert_eq!(w.laptop.read_message(&got.ciphertext), b"one too many");
-    // Not queued for the phone, whose queue is gone: it is undeliverable.
-    assert!(queued(&w.server, &w.phone).await.is_empty());
+    // Not queued for the phone: it is undeliverable, and keeps what it had.
+    let kept = queued(&w.server, &w.phone).await;
+    assert_eq!(kept.len(), 20_000);
+    assert!(!kept.contains(&seq));
     let inactive: i64 = w
         .server
         .query(|db| db.query_row("SELECT count(*) FROM inactive_devices", [], |r| r.get(0)))
         .await;
     assert_eq!(inactive, 1);
 
-    // Liveness never shrinks a group: undeliverability issues no Remove, writes
+    // Liveness never ends a membership: undeliverability issues no Remove, writes
     // no `pi_removes` row, and leaves the phone a member.
     let phone = w.phone.device_id.to_vec();
     let proposed: i64 = w
@@ -570,7 +573,7 @@ async fn full_queue_accepts_for_everyone_else_and_marks_the_device_undeliverable
 
     // Later messages are not queued for it either.
     say(&mut w.admin, &mut w.admin_stream, b"after").await;
-    assert!(queued(&w.server, &w.phone).await.is_empty());
+    assert_eq!(queued(&w.server, &w.phone).await, kept);
 }
 
 // spec: message-delivery/commit-log
@@ -632,7 +635,7 @@ async fn connected_device_that_never_acks_loses_messages_but_not_commits() {
 
     w.server
         .clock
-        .advance(Duration::from_secs(7 * 24 * 3600 + 1));
+        .advance(Duration::from_secs(30 * 24 * 3600 + 1));
     w.server.sweep().await;
     match w.laptop_stream.next().await {
         Out::GapNotice(gap) => {
@@ -769,9 +772,9 @@ async fn device_connecting_after_its_entries_expired_gets_one_gap_notice() {
     let mut w = world().await;
     let m1 = say(&mut w.admin, &mut w.admin_stream, b"m1").await;
     let m1_at = w.server.clock_now();
-    // The phone receives it but never acks, and leaves after six days.
+    // The phone receives it but never acks, and leaves after 29 days.
     assert_eq!(w.phone_stream.envelope().await.server_seq, m1);
-    w.server.clock.advance(Duration::from_secs(6 * 24 * 3600));
+    w.server.clock.advance(Duration::from_secs(29 * 24 * 3600));
     // Its stream idles out now; it was connected until then.
     crate::support::messaging::wait_offline(&w.server, &w.phone).await;
     w.server.clock.advance(Duration::from_secs(24 * 3600 + 1));

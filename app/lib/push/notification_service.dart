@@ -24,6 +24,7 @@ import '../app/arcade/app_theme.dart';
 import '../app/theme_mode.dart';
 import '../chat/open_chats.dart';
 import '../core/core_service.dart';
+import 'device_notice.dart';
 import 'notification_text.dart';
 import 'push_platform.dart';
 
@@ -167,6 +168,10 @@ class NotificationService {
   bool _inBackground = false;
   int _watch = 0;
 
+  /// Device notices are posted one after another, so two changes at once never
+  /// announce the same devices twice.
+  Future<void> _notices = Future.value();
+
   static bool _lifecycleResumed() =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
@@ -176,6 +181,8 @@ class NotificationService {
     api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
     _arrivals = core.events.listen(_onEvent);
+    core.connection.addListener(_noteConnection);
+    core.state.addListener(_forgetConnection);
     _catchUp();
     core.addBeforeStop(_flushArrivals);
     // The saved words (and the badge) are brought up to date as the app goes
@@ -200,6 +207,8 @@ class NotificationService {
 
   Future<void> dispose() async {
     core.removeBeforeStop(_flushArrivals);
+    core.connection.removeListener(_noteConnection);
+    core.state.removeListener(_forgetConnection);
     stopWatching();
     _catchUpTimer?.cancel();
     _badgeTimer?.cancel();
@@ -212,7 +221,7 @@ class NotificationService {
 
   /// Done when every queued step has run (tests).
   @visibleForTesting
-  Future<void> get idle => _queue;
+  Future<void> get idle => _queue.then((_) => _notices);
 
   Future<void> _launchTap() async {
     try {
@@ -221,6 +230,80 @@ class NotificationService {
     } on Object {
       // No launch tap to read: the app opened normally.
     }
+  }
+
+  bool _wasConnected = false;
+
+  /// The time is saved as a connection comes up and as it ends, and while it
+  /// lasts whenever the app leaves the screen (device-pause: Nudge a quiet
+  /// device).
+  void _noteConnection() {
+    final connected = core.connection.value == ConnectionStatus.connected;
+    if (connected || _wasConnected) unawaited(_saveConnected(DateTime.now()));
+    _wasConnected = connected;
+  }
+
+  /// Logged out: there is no device to remind of.
+  void _forgetConnection() {
+    if (core.state.value == CoreState.unregistered) {
+      _wasConnected = false;
+      unawaited(_saveConnected(null));
+    }
+  }
+
+  Future<void> _saveConnected(DateTime? at) async {
+    try {
+      await api.saveLastConnected(at);
+    } on Object {
+      // The phone adds no reminder then.
+    }
+  }
+
+  /// A device asks to be back, or devices went quiet: one notification each,
+  /// never something over the screen in use.
+  void _onDeviceEvent(CoreEvent event) {
+    final step = switch (event) {
+      CoreEvent_ReaddPrompt() => _announceQuestions,
+      CoreEvent_ReaddQuestionsChanged() => _clearAnswered,
+      CoreEvent_QuietDevicesChanged() => _announceQuiet,
+      _ => null,
+    };
+    if (step == null) return;
+    _notices = _notices.then((_) => step()).catchError((Object _) {});
+  }
+
+  Future<void> _announceQuestions() async {
+    final open = [
+      for (final q in await core.readdQuestions())
+        if (!q.agreed) q,
+    ];
+    if (open.isEmpty || await core.appMuted()) return;
+    final chat = (await core.chats())
+        .where((c) => c.chatId == open.first.chatId)
+        .firstOrNull;
+    await api.showDeviceNotice(
+      DeviceNotice.readd,
+      readdNoticeText(open.length, chat?.kind),
+    );
+  }
+
+  Future<void> _clearAnswered() async {
+    if ((await core.readdQuestions()).any((q) => !q.agreed)) return;
+    await api.clearDeviceNotice(DeviceNotice.readd);
+  }
+
+  Future<void> _announceQuiet() async {
+    final count = await core.newQuietDevices();
+    if (count == 0) {
+      if ((await core.quietDevices()).isEmpty) {
+        await api.clearDeviceNotice(DeviceNotice.quiet);
+      }
+      return;
+    }
+    if (!await core.appMuted()) {
+      await api.showDeviceNotice(DeviceNotice.quiet, quietNoticeText(count));
+    }
+    await core.quietDevicesAnnounced();
   }
 
   void _tapped(NotificationTap tap) {
@@ -293,6 +376,7 @@ class NotificationService {
   /// (change `notify-after-background`).
   Future<void> watchBackground() async {
     if (_inBackground) return;
+    if (_wasConnected) unawaited(_saveConnected(DateTime.now()));
     stopWatching();
     _inBackground = true;
     final since = DateTime.now().subtract(kRecentArrivals);
@@ -331,6 +415,7 @@ class NotificationService {
   }
 
   void _onEvent(CoreEvent event) {
+    _onDeviceEvent(event);
     if (event case CoreEvent_Connection(status: ConnectionStatus.connected)) {
       _catchUp();
       return;
@@ -510,6 +595,17 @@ class NotificationService {
     if (isForeground()) {
       return const WakeOutcome(caughtUp: true, shown: false);
     }
+    // A headless wake has no [start]: it still learns here of a device that
+    // asks to be back and of quiet devices.
+    final own = _arrivals == null ? core.events.listen(_onDeviceEvent) : null;
+    try {
+      return await _catchUpAndPost(wakeLimit);
+    } finally {
+      await own?.cancel();
+    }
+  }
+
+  Future<WakeOutcome> _catchUpAndPost(Duration? wakeLimit) async {
     final wasRunning = core.running;
     if (core.state.value == CoreState.opening) await core.open();
     // A core that cannot open (a locked database, a key store error) has not
@@ -527,6 +623,7 @@ class NotificationService {
       if (!await _caughtUp(wakeLimit ?? limit) || _aborted) {
         return WakeOutcome.failed;
       }
+      await _saveConnected(DateTime.now());
       final summary = await core.notificationSummary();
       final rendered = renderNotifications(summary);
       if (rendered.isEmpty) {
@@ -541,6 +638,7 @@ class NotificationService {
       await _clearGames(summary.games);
       return const WakeOutcome(caughtUp: true, shown: true);
     } finally {
+      await _notices;
       // Back to what it was: a core the wake started is stopped again, unless
       // the user brought the app to the front meanwhile and is using it.
       if (!wasRunning && !isForeground()) await core.stop();

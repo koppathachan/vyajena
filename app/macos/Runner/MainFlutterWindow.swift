@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import IOKit
 import ServiceManagement
 import UserNotifications
 
@@ -28,10 +29,11 @@ class MainFlutterWindow: NSWindow {
   }
 
   // The `vyajena/platform` channel, the app's own door to the host (the same
-  // channel iOS AppDelegate and Android MainActivity serve). On macOS the two
+  // channel iOS AppDelegate and Android MainActivity serve). On macOS the three
   // methods the desktop client reaches are:
   //   • `dataDir` — where the Rust core keeps its store; rust_core_service.dart
   //     calls it at startup, so without it the app cannot open its data.
+  //   • `deviceModel` — what kind of Mac this is, for its name in Your devices.
   //   • `share` — the system share sheet behind the Share button on an invite /
   //     link-request box (text the user chose to share; never message text).
   // `takeInitialShare` / `sharedContent` are the share-IN surface; the desktop
@@ -50,6 +52,8 @@ class MainFlutterWindow: NSWindow {
           result(
             FlutterError(code: "dataDir", message: error.localizedDescription, details: nil))
         }
+      case "deviceModel":
+        result(DeviceModel.name)
       case "share":
         guard let text = (call.arguments as? [String: Any])?["text"] as? String else {
           result(FlutterError(code: "share", message: "no text", details: nil))
@@ -112,6 +116,34 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
+/// app-ui: Your devices. The kind of Mac ("MacBook Air (13-inch, M3, 2024)", or
+/// the model identifier of an older one), which the core turns into the name it
+/// has until its user names it. Never the computer's own name, which often holds
+/// its owner's.
+enum DeviceModel {
+  static var name: String? { productName ?? identifier }
+
+  /// Apple Silicon Macs say what they are in the device tree.
+  private static var productName: String? {
+    let entry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
+    guard entry != 0 else { return nil }
+    defer { IOObjectRelease(entry) }
+    let value = IORegistryEntryCreateCFProperty(
+      entry, "product-name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+    guard let data = value as? Data else { return nil }
+    let name = String(decoding: data.prefix(while: { $0 != 0 }), as: UTF8.self)
+    return name.isEmpty ? nil : name
+  }
+
+  private static var identifier: String? {
+    var size = 0
+    guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return nil }
+    var bytes = [CChar](repeating: 0, count: size)
+    guard sysctlbyname("hw.model", &bytes, &size, nil, 0) == 0 else { return nil }
+    return String(cString: bytes)
+  }
+}
+
 /// Resolves the Rust core's data folder on macOS. The app is NOT sandboxed
 /// (Developer ID direct distribution — see Release.entitlements), so
 /// Application Support is the user's shared `~/Library/Application Support`;
@@ -148,6 +180,9 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
   static let localIdentifier = "vyajena.local"
   static let petNowIdentifier = "pet-nudge"
   static let petScheduledIdentifier = "pet-nudge-scheduled"
+  /// What the id of a device notice starts with (change
+  /// `quiet-devices-self-rejoin`).
+  static let devicePrefix = "devices-"
 
   private var channel: FlutterMethodChannel?
   /// A click that came before Dart asked for it (`takeLaunchTap`).
@@ -169,7 +204,8 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     case "ensurePermission":
       ensurePermission(result)
     // No push token on the Mac: it is woken by its open connection only.
-    case "token", "deleteToken", "saveNotificationSound", "wakeDone", "wakeLimit":
+    case "token", "deleteToken", "saveNotificationSound", "saveLastConnected", "wakeDone",
+      "wakeLimit":
       result(nil)
     case "clearNotifications":
       center.removeAllDeliveredNotifications()
@@ -190,6 +226,14 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
       result(tap)
     case "showNotifications":
       showLocal(call.arguments as? [String: Any])
+      result(nil)
+    case "showDeviceNotice":
+      showDeviceNotice(call.arguments as? [String: Any])
+      result(nil)
+    case "clearDeviceNotice":
+      if let notice = call.arguments as? String {
+        center.removeDeliveredNotifications(withIdentifiers: [Self.devicePrefix + notice])
+      }
       result(nil)
     case "showPetNudge":
       petNudge(call.arguments as? String, at: nil)
@@ -241,6 +285,21 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
       UNNotificationRequest(identifier: Self.localIdentifier, content: content, trigger: nil))
   }
 
+  /// One device notice, replacing the one for the same subject. A click opens the
+  /// screen that answers it.
+  private func showDeviceNotice(_ arguments: [String: Any]?) {
+    guard let notice = arguments?["notice"] as? String,
+      let text = arguments?["text"] as? String, !text.isEmpty
+    else { return }
+    let content = UNMutableNotificationContent()
+    content.body = text
+    content.sound = .default
+    content.userInfo["notice"] = notice
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(
+        identifier: Self.devicePrefix + notice, content: content, trigger: nil))
+  }
+
   private func clearConversation(_ chat: Int?) {
     guard let chat else { return }
     let center = UNUserNotificationCenter.current()
@@ -270,13 +329,15 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
   }
 
   // The app posts only once its window is not in front, but macOS may still
-  // count it as active, so its own notifications are always shown.
+  // count it as active, so its own notifications are always shown. A device
+  // notice may come while the window is in use, and is only listed then.
   func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    completionHandler([.banner, .list, .sound, .badge])
+    let quiet = notification.request.identifier.hasPrefix(Self.devicePrefix) && NSApp.isActive
+    completionHandler(quiet ? [.list] : [.banner, .list, .sound, .badge])
   }
 
   // A click brings the window forward and opens the conversation.
@@ -285,7 +346,9 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    let chat = (response.notification.request.content.userInfo["chatId"] as? NSNumber)?.intValue
+    let info = response.notification.request.content.userInfo
+    let chat = (info["chatId"] as? NSNumber)?.intValue
+    let notice = info["notice"] as? String
     DispatchQueue.main.async {
       NSApp.activate(ignoringOtherApps: true)
       for window in NSApp.windows where window is MainFlutterWindow {
@@ -293,9 +356,13 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         break
       }
       if self.dartListening {
-        self.channel?.invokeMethod("notificationTapped", arguments: chat)
+        self.channel?.invokeMethod(
+          "notificationTapped", arguments: notice.map { ["notice": $0] as Any } ?? chat)
       } else {
-        self.pendingTap = ["chatId": chat as Any? ?? NSNull(), "groupId": NSNull()]
+        self.pendingTap = [
+          "chatId": chat as Any? ?? NSNull(), "groupId": NSNull(),
+          "notice": notice as Any? ?? NSNull(),
+        ]
       }
     }
     completionHandler()

@@ -485,13 +485,11 @@ fn a_device_left_behind_the_servers_epoch_is_wedged_after_the_grace_and_surfaced
             held: vec![(MessageId(1), [1; 16]), (MessageId(2), sent_now)],
         })
     };
+    state.step(Input::BacklogRead);
     assert_eq!(
         state.step(surface()),
         vec![
-            Effect::Queue(JobSpec::RequestReadd {
-                refused_seq: 0,
-                reason: reason.clone(),
-                wedged: true,
+            Effect::Queue(JobSpec::Rejoin {
                 group_id: DM.to_vec(),
             }),
             Effect::Emit(Event::OutOfSync { chat: ChatId(12) }),
@@ -508,6 +506,7 @@ fn a_device_left_behind_the_servers_epoch_is_wedged_after_the_grace_and_surfaced
         now: start,
         renew_at: wall() + DAY,
     });
+    state.step(Input::BacklogRead);
     assert_eq!(queued(&state.step(surface())).len(), 1);
 }
 

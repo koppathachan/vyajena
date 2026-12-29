@@ -4,7 +4,7 @@
 //! via `Keys.PresentMemberRef`. Written only on an explicit add
 //! ([`present`]), an explicit remove ([`tombstone_device`], from the revoke /
 //! `Admin.RemoveUser` path) or a re-key — never by the inactivity path
-//! (group-membership: Liveness never shrinks a group).
+//! (group-membership: Liveness never ends a membership).
 
 use std::collections::HashSet;
 use std::time::SystemTime;
@@ -12,7 +12,7 @@ use std::time::SystemTime;
 use protocol::device_identity::DeviceId;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::membership::group;
+use crate::membership::{group, paused};
 use crate::runtime::clock::unix_millis;
 use crate::store::StoreError;
 use crate::store::records;
@@ -165,7 +165,8 @@ pub fn device_for_ref(
 /// group-roster: Reconciler surfaces drift (design D3, D8). The difference
 /// between a group's roster of record and its MLS tree, computed read-only — it
 /// commits nothing to either. `missing` names a live device to re-add for each
-/// active roster member with no leaf in the tree (anti-collapse); `extra` names
+/// active roster member with no leaf in the tree and no paused device
+/// (anti-collapse); `extra` names
 /// each non-revoked leaf whose presented ref is not an active roster member (a
 /// removed member's lingering device). A leaf that has not yet presented a ref
 /// is pending, not extra, so a normal join never raises a remove prompt. Revoked
@@ -198,6 +199,14 @@ pub fn reconcile(conn: &Connection, group_id: &[u8]) -> Result<Drift, StoreError
                 }
             }
             None => {}
+        }
+    }
+    // device-pause: A paused device stays a member, so it is no drift.
+    for (device_id, _) in paused::members(conn, group_id)? {
+        if let Some(reference) = ref_of_device(conn, group_id, &device_id)?
+            && active.contains(&reference)
+        {
+            present.insert(reference);
         }
     }
     let mut missing = Vec::new();

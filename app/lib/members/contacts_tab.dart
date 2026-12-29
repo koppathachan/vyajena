@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../admin/create_named_group_screen.dart';
+import '../admin/quiet_devices_screen.dart';
 import '../admin/server_admins_screen.dart';
 import '../admin/admin_ball.dart';
 import '../app/arcade/arcade_border.dart';
@@ -29,6 +30,7 @@ import '../app/theme.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
 import '../pet/member_pet_indicator.dart';
+import '../push/device_notice.dart';
 import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
 import 'member.dart';
@@ -66,6 +68,12 @@ class _ContactsTabState extends State<ContactsTab> {
   String? _error;
   bool _groups = false;
   bool _serverAdmin = false;
+
+  /// How many devices are quiet (a server admin's app only knows them).
+  int _quiet = 0;
+
+  /// The members whose every device is paused, as `username@serverId`.
+  Set<String> _away = const {};
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -75,7 +83,8 @@ class _ContactsTabState extends State<ContactsTab> {
       if (event case CoreEvent_ProfileChanged(:final user)) {
         _names.forget(user);
         _load();
-      } else if (event is CoreEvent_MembersChanged) {
+      } else if (event is CoreEvent_MembersChanged ||
+          event is CoreEvent_QuietDevicesChanged) {
         _load();
       }
     });
@@ -121,12 +130,18 @@ class _ContactsTabState extends State<ContactsTab> {
       final adminUser = await widget.core.adminUser();
       final groups = await widget.core.namedGroupsAvailable();
       final serverAdmin = await widget.core.isServerAdmin();
+      final quiet = widget.admin || serverAdmin
+          ? await widget.core.quietDevices()
+          : const <QuietUserView>[];
+      final away = await widget.core.awayMembers(0);
       if (mounted) {
         setState(() {
           _members = members;
           _admin = adminUser;
           _groups = groups;
           _serverAdmin = serverAdmin;
+          _quiet = quiet.fold(0, (sum, user) => sum + user.devices.length);
+          _away = {for (final u in away) '${u.username}@${u.serverId}'};
           _error = null;
         });
       }
@@ -339,6 +354,20 @@ class _ContactsTabState extends State<ContactsTab> {
     );
   }
 
+  /// device-pause: Quiet devices list. The way to it for a server admin, below
+  /// the action tiles.
+  Widget _quietEntry() => ListTile(
+    key: const Key('contacts-quiet-devices'),
+    leading: const Icon(Icons.phonelink_off_outlined),
+    title: const Text('Quiet devices'),
+    subtitle: Text(_quiet == 0 ? 'None' : quietNoticeText(_quiet)),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () async {
+      await showQuietDevices(context, widget.core);
+      await _load();
+    },
+  );
+
   Widget _member(MemberUser m) {
     final me = _isMe(m.user);
     final scheme = Theme.of(context).colorScheme;
@@ -400,6 +429,13 @@ class _ContactsTabState extends State<ContactsTab> {
               fill: adminTagColor,
               color: Colors.white,
             ),
+          if (_away.contains('${m.user.username}@${m.user.serverId}'))
+            _Tag(
+              'AWAY',
+              key: ValueKey('away-${m.user.username}'),
+              fill: scheme.surfaceContainerHighest,
+              color: scheme.onSurface,
+            ),
         ],
       ),
       trailing: pet == null
@@ -430,8 +466,11 @@ class _ContactsTabState extends State<ContactsTab> {
             if (context.arcade.bouncy && (widget.admin || _serverAdmin))
               _adminSquare(),
             ...arcadeEntrances([
+              if (context.arcade.bouncy && (widget.admin || _serverAdmin))
+                _quietEntry(),
               if (!context.arcade.bouncy && (widget.admin || _serverAdmin)) ...[
                 _adminSquare(),
+                _quietEntry(),
                 const SketchDivider(seed: 5),
               ],
               for (final m in members) _member(m),

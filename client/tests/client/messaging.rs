@@ -542,19 +542,19 @@ async fn after_a_network_drop_messages_arrive_in_order() {
 }
 
 // spec: client-runtime/events-in-order
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/inactive-devices-are-kept-out
 #[tokio::test(flavor = "multi_thread")]
 async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
     let server = TestServer::start().await;
     let (mut admin, _alice, mut bob) = chat(&server).await;
     go_offline(&server, &bob).await;
 
-    // Ten days away: the server marks Bob's laptop undeliverable but removes it
-    // from no group (Liveness never shrinks a group). Cut the relay to drop the
+    // A month away: the server marks Bob's laptop undeliverable but removes it
+    // from no group (Liveness never ends a membership). Cut the relay to drop the
     // online stream deterministically rather than relying on the idle timeout
     // (see `inactivity::advance_server` for why that races the heartbeat under
     // load).
-    server.clock.advance(10 * DAY);
+    server.clock.advance(31 * DAY);
     server.relay.cut();
     server.relay.restore();
     admin
@@ -565,40 +565,23 @@ async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
     admin.wait_connected().await;
     server.sweep().await;
 
-    // Bob is still a member; the admin is prompted and confirms the re-add.
-    let prompt = admin
-        .wait_event("a re-add prompt", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt { chat, device, .. } = prompt else {
-        unreachable!()
-    };
-    admin
-        .client
-        .confirm_readd(chat, device)
-        .check("confirm re-add");
-    admin.wait_epoch(3).await;
-
+    // Bob is still a member and comes back without anyone's help.
     bob.client.start().await.check("start bob");
-    bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
-        .await;
-    bob.wait_until("in the admin's epoch", |c| {
-        c.epoch().ok().flatten() == admin.epoch()
+    bob.wait_event("told since when messages were not kept", |e| {
+        matches!(e, Event::RemovedForInactivity { .. })
     })
     .await;
     let id = admin.client.send_text("welcome back").check("send");
     wait_accepted(&mut admin, id).await;
     wait_text(&mut bob, "welcome back").await;
 
-    // One stream, in order: removed (with when messages stop), rejoined,
-    // then the message from after the re-add.
+    // One stream, in order: since when messages were not kept, then the
+    // message from after his return.
     let events = bob.events();
     let position = |f: &dyn Fn(&Event) -> bool| events.iter().position(f).check("event");
     let removed = position(&|e| matches!(e, Event::RemovedForInactivity { .. }));
-    let rejoined = position(&|e| matches!(e, Event::Rejoined));
     let message = position(&|e| is_text(e, "welcome back"));
-    assert!(removed < rejoined && rejoined < message, "{events:?}");
+    assert!(removed < message, "{events:?}");
     let Some(Event::RemovedForInactivity { missed_since }) = events.get(removed) else {
         unreachable!()
     };
@@ -735,15 +718,15 @@ async fn a_gap_notice_reaches_the_ui_before_newer_messages() {
 
     let id = admin.client.send_text("too old").check("send");
     wait_accepted(&mut admin, id).await;
-    // Bob's entry is 8 days old by the time the server sweeps (as for a device
+    // Bob's entry is 31 days old by the time the server sweeps (as for a device
     // that stays connected but never acknowledges): the server deletes it and
     // owes Bob a gap notice. Bob was seen recently, so he is not inactive.
-    let eight_days = i64::try_from((8 * DAY).as_millis()).check("millis");
+    let month = i64::try_from((31 * DAY).as_millis()).check("millis");
     server
         .query(move |db| {
             db.execute(
                 "UPDATE envelopes SET accepted_at = accepted_at - ?1 WHERE kind = 1",
-                [eight_days],
+                [month],
             )
         })
         .await;

@@ -13,22 +13,27 @@
 //!
 //! ```text
 //! let mut group = GroupState::load(&tx)?.ok_or(..)?;
-//! match group.check_commit(&tx, &caller, server_id, &mls_message)? {
+//! match group.check_commit(&tx, &caller, &ctx, &mls_message)? {
 //!     Ok(accepted) => { /* sequence, queue, log ... */ group.save(&tx)?; tx.commit()?; }
 //!     Err(rejection) => { /* nothing written; drop `group` */ }
 //! }
 //! ```
 
+mod pause;
+mod rejoin;
+
 use std::collections::HashMap;
 use std::sync::RwLock;
+use std::time::SystemTime;
 
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls::prelude::{
     BasicCredential, Ciphersuite, ContentType, Credential, ExternalProposal, ExternalSender,
     GroupId, LeafNode, LeafNodeIndex, MlsMessageBodyIn, MlsMessageIn, ProcessedMessageContent,
-    Proposal, ProposalStore, ProtocolMessage, PublicGroup, PublicProcessMessageError,
-    RatchetTreeIn, Sender, SenderExtensionIndex, SignaturePublicKey, StagedCommit, ValidationError,
+    Proposal, ProposalStore, ProtocolMessage, PublicGroup, PublicMessageIn,
+    PublicProcessMessageError, QueuedProposal, RatchetTreeIn, Sender, SenderExtensionIndex,
+    SignaturePublicKey, StagedCommit, ValidationError,
 };
 use openmls_memory_storage::MemoryStorage;
 use openmls_rust_crypto::{OpenMlsRustCrypto, RustCrypto};
@@ -37,18 +42,20 @@ use openmls_traits::types::SignatureScheme;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer,
-    DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalSender,
-    admin_extension_data, check_admin_set_gate, is_group_admin, parse_channels_extension,
-    parse_dm_extension, parse_game_extension, parse_named_extension,
+    DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, PAUSE_EXTENSION_TYPE,
+    ProposalSender, admin_extension_data, check_admin_set_gate, is_group_admin,
+    parse_channels_extension, parse_dm_extension, parse_game_extension, parse_named_extension,
 };
 use protocol::service_accounts::AccountClass;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
 
 use crate::auth::Caller;
+use crate::messaging::Hub;
 use crate::pb;
 use crate::runtime::ServerKeys;
 use crate::runtime::clock::unix_millis;
+use crate::runtime::config::Limits;
 use crate::store::StoreError;
 use crate::store::records::{self, DeviceRow};
 
@@ -57,7 +64,11 @@ use super::decision::{
     GameParent, ParentRule, ReviewedKind, ReviewedProposal, check_kind_extension, decide_commit,
     decide_game_commit,
 };
+use super::paused::{self, PAUSED_MEMBERS};
 use crate::federation::{identities, members};
+
+pub(crate) use rejoin::keep_group_info;
+pub use rejoin::{RejoinState, RejoinStateError};
 
 /// The only ciphersuite the group and KeyPackages may use (key-directory:
 /// KeyPackage upload).
@@ -221,6 +232,21 @@ fn policy(why: impl Into<String>) -> HandshakeRejection {
     HandshakeRejection::PolicyViolation(why.into())
 }
 
+/// What the server judges a commit by, besides the group's own state.
+#[derive(Clone, Copy)]
+pub struct CommitContext<'a> {
+    /// This server's id.
+    pub server_id: &'a str,
+    /// The referee this server offers, whom a hidden game group may hold.
+    pub referee: Option<&'a str>,
+    /// When the commit arrived.
+    pub now: SystemTime,
+    /// `inactivity_timeout`, `pause_enabled` and `pause_return_limit` apply.
+    pub limits: Limits,
+    /// The open streams: a connected device is never quiet.
+    pub hub: &'a Hub,
+}
+
 /// What an accepted commit changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcceptedCommit {
@@ -241,6 +267,19 @@ pub struct AcceptedCommit {
     /// their deliveries; it forwards to their own server instead (server-federation
     /// D12). Empty on a single-server commit.
     pub peer_added: Vec<DeviceId>,
+    /// The subset of `removed` that the commit pauses: they stay members
+    /// (device-pause: A paused device stays a member).
+    pub paused: Vec<DeviceId>,
+    /// The paused devices the commit marks as needing a person's agreement
+    /// (self-rejoin: Return limit).
+    pub marked: Vec<DeviceId>,
+    /// Whether this is an external commit: `committer` put itself back
+    /// (self-rejoin: Who may rejoin).
+    pub rejoined: bool,
+    /// Whether every leaf listed `0xF0AA` before the commit and does after it, so
+    /// it must carry the GroupInfo of the epoch it creates (self-rejoin: Fresh group
+    /// state for a returning device).
+    pub owes_group_info: bool,
 }
 
 /// Why `Admin.CreateGroup` failed.
@@ -282,6 +321,8 @@ pub struct GroupState {
     group: PublicGroup,
     pi_sender_index: u32,
     kind: GroupKind,
+    /// When the last commit merged into this copy arrived.
+    committed_at: Option<SystemTime>,
 }
 
 impl std::fmt::Debug for GroupState {
@@ -341,6 +382,7 @@ impl GroupState {
             pi_sender_index: u32::try_from(pi_sender_index)
                 .map_err(|_| StoreError::Inconsistent("bad pi_sender_index".into()))?,
             kind: row.kind,
+            committed_at: None,
         }))
     }
 
@@ -724,6 +766,12 @@ impl GroupState {
         let pi_sender_index =
             u32::try_from(pi_sender_index).map_err(|_| invalid("too many external senders"))?;
 
+        // device-pause: Paused list in the group context. An entry is only added
+        // with the Remove of its device's leaf, so a new group has no list.
+        if context.extensions().unknown(PAUSE_EXTENSION_TYPE).is_some() {
+            return Err(invalid("a new group must not carry a paused list 0xF0AA"));
+        }
+
         let members: Vec<_> = group.members().collect();
         let [member] = members.as_slice() else {
             return Err(invalid("the new group must have exactly one member"));
@@ -741,6 +789,7 @@ impl GroupState {
             group,
             pi_sender_index,
             kind: GroupKind::System,
+            committed_at: None,
         })
     }
 
@@ -766,11 +815,13 @@ impl GroupState {
             }
         }
         tx.execute(
-            "UPDATE mls_groups SET epoch = ?2, admin_set = ?3 WHERE group_id = ?1",
+            "UPDATE mls_groups SET epoch = ?2, admin_set = ?3, pause_ready = ?4
+             WHERE group_id = ?1",
             params![
                 group_id,
                 i64::try_from(self.epoch()).unwrap_or(i64::MAX),
-                self.admin_set().unwrap_or_default()
+                self.admin_set().unwrap_or_default(),
+                self.pause_ready()
             ],
         )?;
         tx.execute(
@@ -780,7 +831,8 @@ impl GroupState {
         let mut remote = Vec::new();
         {
             let mut insert = tx.prepare(
-                "INSERT INTO mls_members (group_id, leaf_index, device_id) VALUES (?1, ?2, ?3)",
+                "INSERT INTO mls_members (group_id, leaf_index, device_id, pause_capable)
+                 VALUES (?1, ?2, ?3, ?4)",
             )?;
             for member in self.group.members() {
                 let signed = certificate::from_credential(&member.credential).ok_or_else(|| {
@@ -794,7 +846,16 @@ impl GroupState {
                 // `devices`). A @peer member has no local `devices` row; its leaf is
                 // recorded in `federation_members` instead.
                 if records::device(tx, &device_id)?.is_some() {
-                    insert.execute(params![group_id, member.index.u32(), device_id.as_slice()])?;
+                    let capable = self
+                        .group
+                        .leaf(member.index)
+                        .is_some_and(pause::leaf_pause_capable);
+                    insert.execute(params![
+                        group_id,
+                        member.index.u32(),
+                        device_id.as_slice(),
+                        capable
+                    ])?;
                 } else if let Some((username, server_id)) = claimed_user(&signed) {
                     remote.push(members::RemoteMember {
                         leaf_index: member.index.u32(),
@@ -808,6 +869,7 @@ impl GroupState {
             }
         }
         members::replace(tx, &group_id, &remote)?;
+        paused::replace(tx, &group_id, &self.paused_set()?, self.committed_at)?;
         // A leaf that left the tree needs no more server Removes.
         tx.execute(
             "DELETE FROM pi_removes WHERE group_id = ?1
@@ -919,22 +981,30 @@ impl GroupState {
     /// against its user's identity key and names the leaf's signature key; the
     /// committer's new path leaf and any Update keep their device's
     /// certificate and key; and `protocol::group_membership`'s commit
-    /// authority rule holds. Membership tags cannot be checked without group
-    /// secrets (core-wire-protocol design D5).
+    /// authority rule holds, with the paused list rule before it (device-pause:
+    /// Paused list in the group context). Membership tags cannot be checked
+    /// without group secrets (core-wire-protocol design D5). An external commit has
+    /// its own rule instead (self-rejoin: Who may rejoin).
     pub fn check_commit(
         &mut self,
         conn: &Connection,
         caller: &Caller,
-        server_id: &str,
-        referee: Option<&str>,
+        ctx: &CommitContext<'_>,
         mls_message: &[u8],
     ) -> Result<Result<AcceptedCommit, HandshakeRejection>, StoreError> {
         let from_epoch = self.epoch();
         let staged = match self.process(conn, caller, mls_message, ContentType::Commit)? {
-            Ok((Processed::Commit(staged), _)) => staged,
-            Ok((Processed::Proposal, _)) => return Ok(Err(malformed("not a commit"))),
+            Ok(Processed::Commit(staged)) => staged,
+            Ok(Processed::ExternalCommit(staged)) => {
+                return self.accept_external_commit(conn, ctx, caller, *staged);
+            }
+            Ok(Processed::Proposal(_)) => return Ok(Err(malformed("not a commit"))),
             Err(rejection) => return Ok(Err(rejection)),
         };
+        let CommitContext {
+            server_id, referee, ..
+        } = *ctx;
+        let was_ready = self.pause_ready();
         let committer_leaf = match self.leaf_of(conn, &caller.device_id)? {
             Some(leaf) => leaf,
             None => return Ok(Err(policy("the sender is not a group member"))),
@@ -944,7 +1014,7 @@ impl GroupState {
             device_id: caller.device_id,
             leaf_index: committer_leaf,
         };
-        let review = match self.review_commit(conn, caller, server_id, &staged)? {
+        let mut review = match self.review_commit(conn, caller, server_id, &staged)? {
             Ok(review) => review,
             Err(rejection) => return Ok(Err(rejection)),
         };
@@ -959,37 +1029,41 @@ impl GroupState {
         // user is in the group's own 0xF0A1 set, as the epoch it commits from
         // has it; the owner-admin is no admin of a group it is not in the set of.
         // service-accounts: a service device is never an admin anywhere.
-        let decided = match &self.kind {
-            // hidden-game-groups: Hidden game group commit authority follows its
-            // parent, by the parent's current admin set or DM pair.
+        // hidden-game-groups: Hidden game group commit authority follows its
+        // parent, by the parent's current admin set or DM pair.
+        let parent = match &self.kind {
             GroupKind::Game {
                 parent_group_id, ..
-            } => {
-                let (parent, parent_admin) =
-                    game_parent(conn, parent_group_id, server_id, &caller.user_id, referee)?;
-                let rule = Committer {
-                    user: &caller.user_id,
-                    is_admin: !caller.is_service && parent_admin,
-                    leaf_index: committer_leaf,
-                };
-                decide_game_commit(&parent, &rule, &review.proposals, |device_id| {
-                    members.contains(device_id)
-                })
-            }
-            _ => {
-                let rule = Committer {
-                    user: &caller.user_id,
-                    is_admin: !caller.is_service && self.is_group_admin(&caller.user_id),
-                    leaf_index: committer_leaf,
-                };
-                decide_commit(
-                    &self.kind,
-                    server_id,
-                    &rule,
-                    &review.proposals,
-                    |device_id| members.contains(device_id),
-                )
-            }
+            } => Some(game_parent(
+                conn,
+                parent_group_id,
+                server_id,
+                &caller.user_id,
+                referee,
+            )?),
+            _ => None,
+        };
+        let is_admin = parent.as_ref().map_or_else(
+            || self.is_group_admin(&caller.user_id),
+            |(_, parent_admin)| *parent_admin,
+        );
+        let rule = Committer {
+            user: &caller.user_id,
+            is_admin: !caller.is_service && is_admin,
+            leaf_index: committer_leaf,
+        };
+        let is_dm = match &parent {
+            Some((parent, _)) => matches!(parent.rule, ParentRule::Dm { .. }),
+            None => self.kind.is_dm(),
+        };
+        let pauses = match self.check_paused_list(conn, ctx, &rule, is_dm, &staged, &mut review)? {
+            Ok(pauses) => pauses,
+            Err(rejection) => return Ok(Err(rejection)),
+        };
+        let is_member = |device_id: &DeviceId| members.contains(device_id);
+        let decided = match &parent {
+            Some((parent, _)) => decide_game_commit(parent, &rule, &review.proposals, is_member),
+            None => decide_commit(&self.kind, server_id, &rule, &review.proposals, is_member),
         };
         if let Err(rejection) = decided {
             return Ok(Err(rejection));
@@ -1001,6 +1075,7 @@ impl GroupState {
         self.group
             .merge_commit(&self.storage, *staged)
             .map_err(|e| StoreError::Inconsistent(format!("merging an accepted commit: {e:?}")))?;
+        self.committed_at = Some(ctx.now);
 
         // Find where the added devices landed.
         let mut added = Vec::new();
@@ -1035,6 +1110,10 @@ impl GroupState {
             added,
             removed: review.removed,
             peer_added,
+            paused: pauses.paused,
+            marked: pauses.marked,
+            rejoined: false,
+            owes_group_info: was_ready && self.pause_ready(),
         }))
     }
 
@@ -1051,7 +1130,7 @@ impl GroupState {
         mls_message: &[u8],
     ) -> Result<Result<(), HandshakeRejection>, StoreError> {
         match self.process(conn, caller, mls_message, ContentType::Proposal)? {
-            Ok((Processed::Proposal, Some(proposal))) => {
+            Ok(Processed::Proposal(proposal)) => {
                 self.group
                     .add_proposal(&self.storage, *proposal)
                     .map_err(storage_error("add proposal"))?;
@@ -1146,26 +1225,23 @@ impl GroupState {
     }
 
     /// Parses and processes one handshake message from `caller`.
-    #[allow(clippy::type_complexity)]
     fn process(
         &self,
         conn: &Connection,
         caller: &Caller,
         mls_message: &[u8],
         expected: ContentType,
-    ) -> Result<
-        Result<(Processed, Option<Box<openmls::prelude::QueuedProposal>>), HandshakeRejection>,
-        StoreError,
-    > {
+    ) -> Result<Result<Processed, HandshakeRejection>, StoreError> {
         let Some(message) = parse_exact::<MlsMessageIn>(mls_message) else {
             return Ok(Err(malformed("the MLS message does not parse")));
         };
         let Ok(message) = message.try_into_protocol_message() else {
             return Ok(Err(malformed("not an MLS PublicMessage")));
         };
-        if !matches!(message, ProtocolMessage::PublicMessage(_)) {
+        let ProtocolMessage::PublicMessage(public) = &message else {
             return Ok(Err(malformed("handshakes must be PublicMessages")));
-        }
+        };
+        let external = is_external_commit(public);
         if message.group_id() != self.group.group_id() {
             return Ok(Err(malformed("the message is for another group")));
         }
@@ -1181,9 +1257,10 @@ impl GroupState {
                 current: self.epoch(),
             }));
         }
-        let Some(own_leaf) = self.leaf_of(conn, &caller.device_id)? else {
+        let own_leaf = self.leaf_of(conn, &caller.device_id)?;
+        if own_leaf.is_none() && !external {
             return Ok(Err(policy("the sender is not a group member")));
-        };
+        }
         let processed = match self.group.process_message(&self.crypto, message) {
             Ok(processed) => processed,
             Err(PublicProcessMessageError::ValidationError(ValidationError::InvalidSignature)) => {
@@ -1191,10 +1268,16 @@ impl GroupState {
                     "the signature does not verify against the sender's leaf",
                 )));
             }
+            // self-rejoin: Who may rejoin. What OpenMLS refuses in an external
+            // commit (a second Remove, a missing capability) breaks that rule.
+            Err(error) if external => {
+                return Ok(Err(policy(format!("external commit refused: {error}"))));
+            }
             Err(error) => return Ok(Err(malformed(format!("rejected by MLS: {error}")))),
         };
         match processed.sender() {
-            Sender::Member(leaf) if leaf.u32() == own_leaf => {}
+            Sender::Member(leaf) if Some(leaf.u32()) == own_leaf => {}
+            Sender::NewMemberCommit if external => {}
             Sender::Member(_) => {
                 return Ok(Err(policy(
                     "the sender leaf is not the authenticated device's leaf",
@@ -1203,12 +1286,11 @@ impl GroupState {
             _ => return Ok(Err(policy("the sender is not a member"))),
         }
         Ok(Ok(match processed.into_content() {
-            ProcessedMessageContent::StagedCommitMessage(staged) => {
-                (Processed::Commit(staged), None)
+            ProcessedMessageContent::StagedCommitMessage(staged) if external => {
+                Processed::ExternalCommit(staged)
             }
-            ProcessedMessageContent::ProposalMessage(proposal) => {
-                (Processed::Proposal, Some(proposal))
-            }
+            ProcessedMessageContent::StagedCommitMessage(staged) => Processed::Commit(staged),
+            ProcessedMessageContent::ProposalMessage(proposal) => Processed::Proposal(proposal),
             _ => return Ok(Err(malformed("unexpected MLS content"))),
         }))
     }
@@ -1532,8 +1614,18 @@ impl GroupState {
 
 /// What processing a handshake produced.
 enum Processed {
+    /// A member's commit.
     Commit(Box<StagedCommit>),
-    Proposal,
+    /// A device's commit that brings its own new leaf. OpenMLS checked its
+    /// signature and shape, but not whether the device may join.
+    ExternalCommit(Box<StagedCommit>),
+    Proposal(Box<QueuedProposal>),
+}
+
+/// Whether `message` is an external commit: a commit whose sender is not a
+/// member (self-rejoin: Who may rejoin).
+pub(crate) fn is_external_commit(message: &PublicMessageIn) -> bool {
+    message.content_type() == ContentType::Commit && *message.sender() == Sender::NewMemberCommit
 }
 
 /// Whether `leaf` lists the admin-set marker `0xF0A6`, in its own capabilities
@@ -1704,18 +1796,34 @@ pub fn is_admin_of(conn: &Connection, group_id: &[u8], user_id: &str) -> Result<
     ))
 }
 
-/// The user ids with a non-revoked leaf in `group_id`: its local members and
-/// its @peer members.
+/// The local member devices of `group_id` with their usernames: those with a
+/// leaf, then the paused ones (device-pause: A paused device stays a member).
+pub fn member_devices(
+    conn: &Connection,
+    group_id: &[u8],
+) -> Result<Vec<(DeviceId, String)>, StoreError> {
+    let mut members: Vec<(DeviceId, String)> = GroupState::members(conn, group_id)?
+        .into_iter()
+        .map(|member| (member.device_id, member.username))
+        .collect();
+    members.extend(paused::members(conn, group_id)?);
+    Ok(members)
+}
+
+/// The user ids with a non-revoked member device in `group_id`: its local
+/// members, paused ones included (device-pause: A paused device stays a member),
+/// and its @peer members.
 pub fn member_user_ids(
     conn: &Connection,
     group_id: &[u8],
     server_id: &str,
 ) -> Result<Vec<String>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT d.username FROM mls_members m
+    let mut stmt = conn.prepare(&format!(
+        "SELECT d.username FROM mls_members m
          JOIN devices d ON d.device_id = m.device_id
-         WHERE m.group_id = ?1 AND d.revoked_at IS NULL",
-    )?;
+         WHERE m.group_id = ?1 AND d.revoked_at IS NULL
+         UNION SELECT username FROM ({PAUSED_MEMBERS}) WHERE group_id = ?1"
+    ))?;
     let rows = stmt.query_map(params![group_id], |row| row.get::<_, String>(0))?;
     let mut users = Vec::new();
     for row in rows {
@@ -1817,6 +1925,17 @@ pub fn row(conn: &Connection, group_id: &[u8]) -> Result<Option<GroupRow>, Store
     .transpose()
 }
 
+/// The tables that hold an open group's state, one or more rows per `group_id`:
+/// emptied when the group closes or is re-seeded.
+pub(crate) const GROUP_STATE_TABLES: [&str; 6] = [
+    "mls_public_state",
+    "mls_members",
+    "pi_removes",
+    "gaps",
+    "paused_devices",
+    "group_infos",
+];
+
 /// admin-recovery: Break-glass re-seed of the system lobby. Drops the lobby's
 /// server state entirely — its queued envelopes and their deliveries, the
 /// OpenMLS public state, the member rows, the server's pending Removes and the
@@ -1840,8 +1959,12 @@ pub fn reseed_system_group(tx: &Transaction<'_>) -> Result<Option<usize>, StoreE
     // waiting and rejoin with a fresh Welcome (the revoked old admin leaf does
     // not).
     let to_rejoin: usize = tx.query_row(
-        "SELECT count(*) FROM mls_members m JOIN devices d ON d.device_id = m.device_id
-         WHERE m.group_id = ?1 AND d.revoked_at IS NULL",
+        &format!(
+            "SELECT count(*) FROM (
+                 SELECT m.device_id FROM mls_members m JOIN devices d ON d.device_id = m.device_id
+                 WHERE m.group_id = ?1 AND d.revoked_at IS NULL
+                 UNION SELECT device_id FROM ({PAUSED_MEMBERS}) WHERE group_id = ?1)"
+        ),
         params![group_id],
         |row| row.get(0),
     )?;
@@ -1849,7 +1972,8 @@ pub fn reseed_system_group(tx: &Transaction<'_>) -> Result<Option<usize>, StoreE
     // Done before the member rows go.
     tx.execute(
         "UPDATE devices SET was_member = 0 WHERE device_id IN
-             (SELECT device_id FROM mls_members WHERE group_id = ?1)",
+             (SELECT device_id FROM mls_members WHERE group_id = ?1
+              UNION SELECT device_id FROM paused_devices WHERE group_id = ?1)",
         params![group_id],
     )?;
     // Drop the lobby's queued entries and their deliveries, then its public
@@ -1865,7 +1989,7 @@ pub fn reseed_system_group(tx: &Transaction<'_>) -> Result<Option<usize>, StoreE
         "DELETE FROM envelopes WHERE group_id = ?1",
         params![group_id],
     )?;
-    for table in ["mls_public_state", "mls_members", "pi_removes", "gaps"] {
+    for table in GROUP_STATE_TABLES {
         tx.execute(
             &format!("DELETE FROM {table} WHERE group_id = ?1"),
             params![group_id],
@@ -1917,6 +2041,14 @@ pub fn open_groups(conn: &Connection) -> Result<Vec<GroupRow>, StoreError> {
     let mut groups: Vec<GroupRow> = main_row(conn)?.into_iter().collect();
     groups.extend(open_of_kind(conn, "named")?);
     groups.extend(open_dms(conn)?);
+    Ok(groups)
+}
+
+/// [`open_groups`] and the channels group: every group a quiet device is paused
+/// in (device-pause: A quiet device is paused).
+pub fn open_groups_with_channels(conn: &Connection) -> Result<Vec<GroupRow>, StoreError> {
+    let mut groups = open_groups(conn)?;
+    groups.extend(open_of_kind(conn, "channels")?);
     Ok(groups)
 }
 

@@ -8,22 +8,22 @@ use crate::DAY;
 pub const MSG_ID_LEN: usize = 16;
 
 /// Maximum application entries in one device's queue (Per-device queues).
-pub const QUEUE_CAP: usize = 1_000;
+pub const QUEUE_CAP: usize = 20_000;
 
 /// `APPLICATION` queue entries are deleted this long after `accepted_at`
 /// (Expiry and gap notice).
-pub const QUEUE_ENTRY_TTL: Duration = Duration::from_secs(7 * DAY);
+pub const QUEUE_ENTRY_TTL: Duration = Duration::from_secs(30 * DAY);
 
 /// Commit-log entries (`COMMIT` / `PROPOSAL` / `WELCOME`) are kept until every
 /// device that must receive them acknowledges, or this long after `accepted_at`,
 /// whichever comes first (Commit log). The default; an operator may raise it in
-/// config and SHALL keep it `>= QUEUE_ENTRY_TTL`, so a device is never behind on
-/// commits while still within its application window.
-pub const COMMIT_LOG_TTL: Duration = Duration::from_secs(30 * DAY);
+/// config and SHALL keep it `>= QUEUE_ENTRY_TTL`. Twice that, so a device paused
+/// after `INACTIVITY_TIMEOUT` still finds the commits its last messages need.
+pub const COMMIT_LOG_TTL: Duration = Duration::from_secs(60 * DAY);
 
 /// The server deduplicates accepted envelopes on (sender device, `msg_id`) for at
 /// least this long (Idempotent sends).
-pub const DEDUP_MIN_RETENTION: Duration = Duration::from_secs(7 * DAY);
+pub const DEDUP_MIN_RETENTION: Duration = QUEUE_ENTRY_TTL;
 
 /// The server sends at most one wake ping per device per this interval for a
 /// catch-up or own-access **nudge** (Content-free wake pings).

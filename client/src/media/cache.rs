@@ -7,8 +7,8 @@
 //! encrypts files at rest (iOS Data Protection, Android file-based
 //! encryption) and leaves it out of backups. The cache is bounded by an LRU
 //! cap on total size. An evicted received image is downloaded again within the
-//! blob's 7 days; an image this device sent is kept for those 7 days so it can
-//! be resent.
+//! blob's 30 days (`BLOB_TTL`); an image this device sent is kept that long so it
+//! can be resent.
 
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write as _};

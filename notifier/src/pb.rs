@@ -353,6 +353,8 @@ pub struct GetChallengeResponse {
 /// `UNAUTHENTICATED`, as is a device that is not registered or is revoked.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthenticateRequest {
+    /// `user_id` may be unset: the device id and the signature identify the device
+    /// (client-runtime: Logout clears local state and returns to first-run).
     #[prost(message, optional, tag = "1")]
     pub device: ::core::option::Option<DeviceRef>,
     /// The nonce from `GetChallengeResponse`.
@@ -447,6 +449,32 @@ pub struct RevokeDeviceRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RevokeDeviceResponse {}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListMyDevicesRequest {}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListMyDevicesResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub devices: ::prost::alloc::vec::Vec<MyDevice>,
+}
+/// app-ui: Your devices. One device of the caller's user. It carries no name: the
+/// server never learns one (read-state-sync: Device names stay between a user's
+/// own devices).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct MyDevice {
+    #[prost(message, optional, tag = "1")]
+    pub device: ::core::option::Option<DeviceRef>,
+    /// When the device was registered or linked.
+    #[prost(message, optional, tag = "2")]
+    pub created_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// When the server last had an open `Connect` stream of it. Unset when it never
+    /// connected.
+    #[prost(message, optional, tag = "3")]
+    pub last_seen_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// Whether it is paused in at least one group (device-pause: A quiet device is
+    /// paused).
+    #[prost(bool, tag = "4")]
+    pub paused: bool,
+}
 /// device-identity: Push token registration. Setting `push_token` registers or
 /// replaces the device's token; leaving it unset clears it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

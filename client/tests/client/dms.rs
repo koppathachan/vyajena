@@ -365,7 +365,7 @@ fn asked(outcome: ReaddOutcome) -> impl Fn(&Event) -> bool {
 }
 
 // spec: group-membership/re-add-into-a-dm-or-named-group
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     let server = TestServer::start().await;
@@ -386,25 +386,8 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     bob.wait_event("the refusal ask", asked(ReaddOutcome::Asked))
         .await;
 
-    // Alice — the peer, not an admin — is prompted and confirms the DM re-add;
-    // only then does her device add Bob's phone back, and they chat there.
-    let prompt = alice
-        .wait_event("a re-add prompt for the DM", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt {
-        chat: dm_chat,
-        device,
-        ..
-    } = prompt
-    else {
-        unreachable!()
-    };
-    alice
-        .client
-        .confirm_readd(dm_chat, device)
-        .check("confirm re-add");
+    // Alice — the peer, not an admin — has his phone's leaf in her own copy: her
+    // device adds the phone back with nobody asked, and they chat there.
     let bobs_dm = wait_dm_ready(&bob, "alice").await;
     let id = alice
         .client
@@ -412,10 +395,15 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
         .check("send");
     wait_accepted(&mut alice, id).await;
     assert_eq!(wait_text(&mut bob, "hi in the dm").await.chat, bobs_dm);
+    let asked_alice = alice
+        .events()
+        .iter()
+        .any(|e| matches!(e, Event::ReaddPrompt { .. }));
+    assert!(!asked_alice, "{:?}", alice.events());
 }
 
 // spec: direct-messages/inactivity-across-groups
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test(flavor = "multi_thread")]
 async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
     let server = TestServer::start().await;
@@ -447,16 +435,18 @@ async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
         device.wait_connected().await;
     }
     server.sweep().await;
-    // Liveness never shrinks a group: inactivity drops Bob's queue in every
-    // group but removes him from none, so his leaf stays in the lobby AND the
-    // DM (membership-liveness-split). When he reconnects he is told he was
-    // undeliverable but is NOT stalled — he is still a DM member, so Alice's
-    // next message reaches him with no re-add.
+    // Ten days are well within the 30 a queue is kept: Bob is not quiet, his
+    // leaf stays in the lobby and the DM, and he reads what he missed there.
+    let id = alice
+        .client
+        .send_message_in(chat, "while you were away", &[], None)
+        .check("send");
+    wait_accepted(&mut alice, id).await;
     bob.client.start().await.check("start bob");
-    bob.wait_event("told it was undeliverable", |e| {
-        matches!(e, Event::RemovedForInactivity { .. })
-    })
-    .await;
+    assert_eq!(
+        wait_text(&mut bob, "while you were away").await.chat,
+        bobs_chat
+    );
     let id = alice
         .client
         .send_message_in(chat, "welcome back", &[], None)
@@ -464,11 +454,20 @@ async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
     wait_accepted(&mut alice, id).await;
     assert_eq!(wait_text(&mut bob, "welcome back").await.chat, bobs_chat);
     assert!(
-        !bob.events()
-            .iter()
-            .any(|e| matches!(e, Event::Rejoined | Event::OutOfSync { .. })),
+        !bob.events().iter().any(|e| matches!(
+            e,
+            Event::Rejoined | Event::OutOfSync { .. } | Event::RemovedForInactivity { .. }
+        )),
         "Bob was never removed from the DM, so he does not rejoin it: {:?}",
         bob.events()
+    );
+    assert!(
+        !alice
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::ReaddPrompt { .. })),
+        "Alice was shown something: {:?}",
+        alice.events()
     );
 }
 

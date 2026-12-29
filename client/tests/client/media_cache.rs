@@ -1,6 +1,6 @@
 //! The device media cache (change `media-blobs`; client-runtime: Image
 //! download and cache): decrypted pictures as files outside the database, an
-//! LRU cap, and the sender's own pictures kept for the blob's 7 days.
+//! LRU cap, and the sender's own pictures kept for the blob's 30 days.
 
 use std::time::{Duration, SystemTime};
 
@@ -100,7 +100,7 @@ fn the_picture_just_cached_stays_even_if_it_alone_is_over_the_cap() {
 
 // spec: client-runtime/expired-media
 #[test]
-fn a_picture_this_device_sent_is_kept_for_the_seven_days_then_evictable() {
+fn a_picture_this_device_sent_is_kept_for_the_blob_ttl_then_evictable() {
     let f = fixture(250);
     f.cache
         .put(&f.store, &id(1), &[1; 100], true, at(0))
@@ -115,7 +115,7 @@ fn a_picture_this_device_sent_is_kept_for_the_seven_days_then_evictable() {
     assert!(f.cache.contains(&f.store, &id(1)).check("own kept"));
     assert!(!f.cache.contains(&f.store, &id(2)).check("received evicted"));
 
-    // After the blob's 7 days the sent one is an ordinary entry.
+    // After the blob's 30 days the sent one is an ordinary entry.
     let later = BLOB_TTL.as_secs() + 10;
     f.cache
         .put(&f.store, &id(4), &[4; 100], false, at(later))
@@ -123,7 +123,7 @@ fn a_picture_this_device_sent_is_kept_for_the_seven_days_then_evictable() {
     assert!(
         !f.cache
             .contains(&f.store, &id(1))
-            .check("own, after 7 days")
+            .check("own, after 30 days")
     );
 }
 

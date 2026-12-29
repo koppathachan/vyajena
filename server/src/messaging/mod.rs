@@ -28,7 +28,8 @@ pub use stream::IDLE_CHECK_INTERVAL;
 pub(crate) use stream::{can_readd, device_ref, rejoin_notice};
 pub use sweep::{SWEEP_INTERVAL, sweep};
 pub(crate) use write::{
-    Context, evict_revoked, mark_undeliverable, propose_remove_in, propose_removes_of_revoked,
+    Context, asking_notices, evict_revoked, mark_undeliverable, propose_remove_in,
+    propose_removes_of_revoked,
 };
 
 use crate::auth::caller;
@@ -304,6 +305,33 @@ async fn record_alerted(state: &State, device_id: DeviceId, newest: u64, opens: 
     if let Err(error) = recorded {
         tracing::error!(%error, "recording an announced backlog failed");
     }
+}
+
+/// device-pause: Nudge a quiet device. Sends `device_id` one content-free wake, the
+/// same as any, whatever its user muted: a nudge is about the device, not a chat.
+/// `None` when it has no push token, or the platform called it dead.
+pub(crate) async fn nudge(
+    state: &State,
+    device_id: DeviceId,
+) -> Result<Option<crate::push::SendResult>, StoreError> {
+    let (token, queued) = state
+        .store
+        .call(move |conn| {
+            Ok((
+                records::push_token(conn, &device_id)?,
+                log::notifiable_backlog(conn, &device_id)?.queued,
+            ))
+        })
+        .await?;
+    let Some(token) = token else {
+        return Ok(None);
+    };
+    let result = crate::push::wake(state.push.as_ref(), device_id, &token, queued).await;
+    if crate::push::clears_token(result) {
+        clear_invalid_token(state, device_id, token.token).await;
+        return Ok(None);
+    }
+    Ok(Some(result))
 }
 
 /// The platform called `token` invalid (server-runtime: Push errors): clear it,

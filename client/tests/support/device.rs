@@ -69,13 +69,24 @@ async fn open(
     push_keys: &Arc<push_open::MemoryGamePushKeys>,
     clock: &ManualClock,
 ) -> (Client, Arc<Log>) {
+    open_model(dir, keys, push_keys, clock, "Pixel 9").await
+}
+
+async fn open_model(
+    dir: &std::path::Path,
+    keys: &MemoryKeyStore,
+    push_keys: &Arc<push_open::MemoryGamePushKeys>,
+    clock: &ManualClock,
+    model: &str,
+) -> (Client, Arc<Log>) {
     let push_keys: Arc<dyn push_open::GamePushKeys> = push_keys.clone();
     let mut client = Client::open(
         ClientConfig::new(dir, Arc::new(keys.clone()))
             .with_clock(Arc::new(clock.clone()))
             .with_push_app_id(PUSH_APP_ID)
             .with_game_push_keys(push_keys)
-            .with_app_version(TEST_APP_VERSION),
+            .with_app_version(TEST_APP_VERSION)
+            .with_device_model(model),
     )
     .await
     .check("open client");
@@ -99,10 +110,15 @@ impl Device {
 
     /// A fresh device on `clock`.
     pub async fn with_clock(clock: ManualClock) -> Self {
+        Self::of_model(clock, "Pixel 9").await
+    }
+
+    /// A fresh device on `clock` whose platform calls it a `model`.
+    pub async fn of_model(clock: ManualClock, model: &str) -> Self {
         let dir = super::temp_dir();
         let keys = MemoryKeyStore::new();
         let push_keys = Arc::new(push_open::MemoryGamePushKeys::default());
-        let (client, log) = open(dir.path(), &keys, &push_keys, &clock).await;
+        let (client, log) = open_model(dir.path(), &keys, &push_keys, &clock, model).await;
         Self {
             client,
             keys,
@@ -135,12 +151,18 @@ impl Device {
     /// once) and opens a new one on the same database and keys, then starts
     /// it.
     pub async fn restart(&mut self) {
+        self.reopen().await;
+        self.client.start().await.check("start after restart");
+    }
+
+    /// The app starts anew on the same database and keys, with no account in use
+    /// yet (or before [`Client::start`]).
+    pub async fn reopen(&mut self) {
         let (client, log) = open(self.dir.path(), &self.keys, &self.push_keys, &self.clock).await;
         // Dropping the old client aborts its engine.
         self.client = client;
         self.log = log;
         self.seen = 0;
-        self.client.start().await.check("start after restart");
     }
 
     /// A copy of this device's data directory as it is now. Stop the client

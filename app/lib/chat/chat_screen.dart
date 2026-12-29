@@ -36,6 +36,7 @@ import 'chat_model.dart';
 import 'composer.dart';
 import 'forward_picker.dart';
 import 'gallery.dart';
+import 'group_info_screen.dart';
 import 'group_menu.dart';
 import 'mentions.dart';
 import 'game_card.dart';
@@ -64,7 +65,16 @@ const groupClosedText = 'This group was closed';
 /// The in-chat banner when a chat is out of sync: this device fell behind the
 /// group's epoch and could not re-sync on its own (app-ui: Out-of-sync re-sync
 /// affordance). The held message is kept, not lost.
-const outOfSyncText = 'This chat is out of sync';
+const outOfSyncText =
+    'This chat is out of sync and is coming back by itself. Your old messages '
+    'stay here.';
+
+/// The same when a person must agree first: in a DM the other member [peer], else
+/// an admin.
+String needsApprovalText({String? peer}) =>
+    'This chat is out of sync. ${peer ?? 'An admin'}, or you on another of your '
+    'devices, has to agree before this device is back. Your old messages stay '
+    'here.';
 
 /// "Waiting for Bobby's devices": a DM before the peer's first device is
 /// in it (app-ui: Open a DM).
@@ -1024,6 +1034,15 @@ class _ChatScreenState extends State<ChatScreen> {
     return isGroup ? _model.admin : message.ownUser;
   }
 
+  Future<void> _dismissComingBack() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _model.dismissComingBack();
+    } catch (error) {
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
+    }
+  }
+
   Future<void> _retryText(ChatMessage message) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1248,6 +1267,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 chatId: _model.chatId,
                 admin: _model.admin,
                 names: _model.names,
+                title: _model.title,
                 muted: _muted,
                 closed: _model.closed,
                 onToggleMute: _toggleMuted,
@@ -1257,6 +1277,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 lobby: _model.isMain,
                 muted: _muted,
                 onToggleMute: _toggleMuted,
+                onInfo: _model.isMain
+                    ? () => showGroupInfo(
+                        context,
+                        widget.core,
+                        0,
+                        title: _model.title,
+                      )
+                    : null,
               ),
           ],
         ),
@@ -1439,11 +1467,23 @@ class _ChatScreenState extends State<ChatScreen> {
                 actions: const [SizedBox.shrink()],
               )
             else ...[
-              if (_model.outOfSync)
+              if (_model.comingBack case final comingBack?)
                 MaterialBanner(
                   key: const Key('out-of-sync'),
-                  content: const Text(outOfSyncText),
+                  content: Text(
+                    comingBack.needsApproval
+                        ? needsApprovalText(
+                            peer: peer == null ? null : peerName,
+                          )
+                        : outOfSyncText,
+                    style: asTyped(context),
+                  ),
                   actions: [
+                    TextButton(
+                      key: const Key('coming-back-dismiss'),
+                      onPressed: _dismissComingBack,
+                      child: const Text('Dismiss'),
+                    ),
                     TextButton(
                       key: const Key('re-sync'),
                       onPressed: () async {
@@ -1637,13 +1677,20 @@ class _NewMessagesDivider extends StatelessWidget {
 /// The mute/unmute entry's value in [ChatMenu].
 const String _muteAction = '__mute_toggle__';
 
+/// The value of the lobby's info entry in [ChatMenu].
+const String _infoAction = '__info__';
+
 class ChatMenu extends StatelessWidget {
   const ChatMenu({
     super.key,
     this.lobby = false,
     this.muted = false,
     this.onToggleMute,
+    this.onInfo,
   });
+
+  /// Opens the lobby's info screen; null in a DM.
+  final VoidCallback? onInfo;
 
   /// Whether this is the lobby's menu: it lists "Rename group" and "Close
   /// group" greyed out, so the fixed name and the missing close show
@@ -1666,6 +1713,7 @@ class ChatMenu extends StatelessWidget {
       tooltip: 'Menu',
       onSelected: (entry) {
         if (entry == _muteAction) onToggleMute?.call();
+        if (entry == _infoAction) onInfo?.call();
       },
       itemBuilder: (context) => [
         if (onToggleMute != null)
@@ -1673,6 +1721,12 @@ class ChatMenu extends StatelessWidget {
             key: const Key('conversation-mute-toggle'),
             value: _muteAction,
             child: Text(muted ? 'Unmute notifications' : 'Mute notifications'),
+          ),
+        if (onInfo != null)
+          const PopupMenuItem<Object>(
+            key: Key('group-info'),
+            value: _infoAction,
+            child: Text('Group info'),
           ),
         if (lobby) ...const [
           PopupMenuDivider(),

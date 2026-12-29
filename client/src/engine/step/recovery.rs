@@ -23,8 +23,9 @@ pub enum JobSpec {
     RemoveDevice {
         device: DeviceId,
     },
-    /// `seen`: the device's lobby leaf key when the prompt came.
+    /// `seen`: the device's leaf key in the group when it asked.
     Readd {
+        group_id: Vec<u8>,
         user: UserId,
         device: DeviceId,
         seen: Option<Vec<u8>>,
@@ -40,6 +41,14 @@ pub enum JobSpec {
         group_id: Vec<u8>,
     },
     Rotate {
+        group_id: Vec<u8>,
+    },
+    /// What the server asked the group's members to do, as last told.
+    MembershipUpkeep {
+        group_id: Vec<u8>,
+    },
+    /// Put this device back with an external commit.
+    Rejoin {
         group_id: Vec<u8>,
     },
     AddToDm {
@@ -59,6 +68,11 @@ pub enum JobSpec {
     SetGroupAdmins {
         group_id: Vec<u8>,
         admins: Vec<UserId>,
+    },
+    /// self-rejoin: Return setting.
+    SetAutoReturn {
+        group_id: Vec<u8>,
+        on: bool,
     },
     /// `Some(n)`: top up from `n`; `None`: only the last-resort refresh.
     UploadKeyPackages {
@@ -89,6 +103,9 @@ enum CommitPurpose {
         user: String,
         device: Vec<u8>,
         seen: Option<Vec<u8>>,
+        /// `None`: the lobby, as stored before every group shared this job.
+        #[serde(default)]
+        group_id: Option<Vec<u8>>,
     },
     AddNew {
         user: String,
@@ -116,6 +133,12 @@ enum CommitPurpose {
     Rotate {
         group_id: Vec<u8>,
     },
+    MembershipUpkeep {
+        group_id: Vec<u8>,
+    },
+    Rejoin {
+        group_id: Vec<u8>,
+    },
     AddToGroup {
         group_id: Vec<u8>,
         user: String,
@@ -128,6 +151,10 @@ enum CommitPurpose {
     SetGroupAdmins {
         group_id: Vec<u8>,
         admins: Vec<String>,
+    },
+    SetAutoReturn {
+        group_id: Vec<u8>,
+        on: bool,
     },
 }
 
@@ -158,7 +185,13 @@ impl JobSpec {
             JobSpec::RemoveDevice { device } => CommitPurpose::RemoveDevice {
                 device: device.to_vec(),
             },
-            JobSpec::Readd { user, device, seen } => CommitPurpose::Readd {
+            JobSpec::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            } => CommitPurpose::Readd {
+                group_id: Some(group_id.clone()),
                 user: user.to_string(),
                 device: device.to_vec(),
                 seen: seen.clone(),
@@ -174,6 +207,12 @@ impl JobSpec {
                 group_id: group_id.clone(),
             },
             JobSpec::Rotate { group_id } => CommitPurpose::Rotate {
+                group_id: group_id.clone(),
+            },
+            JobSpec::MembershipUpkeep { group_id } => CommitPurpose::MembershipUpkeep {
+                group_id: group_id.clone(),
+            },
+            JobSpec::Rejoin { group_id } => CommitPurpose::Rejoin {
                 group_id: group_id.clone(),
             },
             JobSpec::AddToDm {
@@ -202,6 +241,10 @@ impl JobSpec {
                 group_id: group_id.clone(),
                 admins: admins.iter().map(ToString::to_string).collect(),
             },
+            JobSpec::SetAutoReturn { group_id, on } => CommitPurpose::SetAutoReturn {
+                group_id: group_id.clone(),
+                on: *on,
+            },
             JobSpec::UploadKeyPackages { .. } | JobSpec::RequestReadd { .. } => return None,
         })
     }
@@ -220,7 +263,16 @@ impl CommitPurpose {
             CommitPurpose::RemoveDevice { device } => JobSpec::RemoveDevice {
                 device: to_device(&device)?,
             },
-            CommitPurpose::Readd { user, device, seen } => JobSpec::Readd {
+            CommitPurpose::Readd {
+                user,
+                device,
+                seen,
+                group_id,
+            } => JobSpec::Readd {
+                group_id: match group_id {
+                    Some(group_id) => group_id,
+                    None => main?.to_vec(),
+                },
                 user: parse_user(&user)?,
                 device: to_device(&device)?,
                 seen,
@@ -251,6 +303,8 @@ impl CommitPurpose {
                 JobSpec::CommitServerRemoves { group_id }
             }
             CommitPurpose::Rotate { group_id } => JobSpec::Rotate { group_id },
+            CommitPurpose::MembershipUpkeep { group_id } => JobSpec::MembershipUpkeep { group_id },
+            CommitPurpose::Rejoin { group_id } => JobSpec::Rejoin { group_id },
             CommitPurpose::AddToGroup { group_id, user } => JobSpec::AddToGroup {
                 group_id,
                 user: parse_user(&user)?,
@@ -274,6 +328,9 @@ impl CommitPurpose {
                     .map(|admin| parse_user(admin))
                     .collect::<Option<Vec<_>>>()?,
             },
+            CommitPurpose::SetAutoReturn { group_id, on } => {
+                JobSpec::SetAutoReturn { group_id, on }
+            }
         })
     }
 }

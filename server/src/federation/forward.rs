@@ -109,7 +109,6 @@ pub(crate) fn receive_from_home(
         .unwrap_or_default();
     let mut woken = Vec::new();
     let mut own_echo = None;
-    let mut notices = Vec::new();
     for recipient in recipients {
         let Some(device) = device_id_from(&recipient.device_id) else {
             continue;
@@ -144,14 +143,14 @@ pub(crate) fn receive_from_home(
             super::readd::answered(tx, home_server_id, group_id, &device)?;
         }
         // server-federation (M3): a full application queue marks the device
-        // undeliverable instead of growing without bound, exactly as the local
-        // send path does (write.rs). Welcomes ride a commit and are membership
+        // undeliverable instead of growing without bound, by the local send
+        // path's own rule. Welcomes ride a commit and are membership
         // traffic, so they bypass the cap as they do locally.
         if kind == pb::envelope::Kind::Application
             && !is_welcome
-            && log::application_queue_len(tx, &device)? >= ctx.limits.queue_cap
+            && write::queue_is_full(tx, ctx, &device)?
         {
-            notices.extend(write::mark_undeliverable(tx, ctx, &device)?);
+            write::mark_undeliverable(tx, ctx, &device)?;
             continue;
         }
         log::insert_delivery(tx, &device, local_seq, is_welcome)?;
@@ -164,19 +163,16 @@ pub(crate) fn receive_from_home(
     Ok(Received {
         woken,
         own_echo,
-        notices,
         delivered_through: Some(home_seq),
     })
 }
 
 /// What admitting a `ForwardFromHome` produced: the devices to wake, the
 /// `SendResult` for the forwarder's own member's send if this was its ordered
-/// copy (D3), notices for devices marked undeliverable (M3), and the cumulative
-/// mark to acknowledge to the home (H2).
+/// copy (D3), and the cumulative mark to acknowledge to the home (H2).
 pub struct Received {
     pub woken: Vec<DeviceId>,
     pub own_echo: Option<OwnEcho>,
-    pub notices: Vec<(DeviceId, pb::ServerFrame)>,
     /// The home `server_seq` the forwarder has now durably queued through, to
     /// send back in a `FederationAck` so the home can prune (H2). `None` only
     /// when this forwarder has admitted nothing for this (home, group) yet.
@@ -188,7 +184,6 @@ impl Received {
         Received {
             woken: Vec::new(),
             own_echo: None,
-            notices: Vec::new(),
             delivered_through,
         }
     }
@@ -268,6 +263,7 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let now = state.clock.now();
     let group_id = frame.group_id;
     let home_server_id = frame.home_server_id;
@@ -284,6 +280,7 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let received = receive_from_home(&tx, &ctx, &home, &gid, &envelope, &recipients)?;
             // H2: a local member's own relayed send is acknowledged by the home
@@ -303,10 +300,6 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
             // its own message back to it).
             if let Some(echo) = received.own_echo {
                 state.hub.send_frame(&echo.device, send_result(&echo));
-            }
-            // M3: devices marked undeliverable by a full queue get their notices.
-            for (device, notice) in received.notices {
-                state.hub.send_frame(&device, notice);
             }
             if !received.woken.is_empty() {
                 crate::messaging::notify_in(
@@ -405,6 +398,7 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let now = state.clock.now();
     let gid = group_id.clone();
     let peer = peer_server_id.clone();
@@ -430,6 +424,7 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
             if matches!(outcome, write::Outcome::Accepted { .. }) {

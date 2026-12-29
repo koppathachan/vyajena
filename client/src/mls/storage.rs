@@ -11,6 +11,9 @@
 //!   XChaCha20-Poly1305 (random 24-byte nonce) with the slot as associated data,
 //!   so a value cannot be moved to another slot.
 //!
+//! An own external commit in flight keeps the group it creates in a second table
+//! of the same shape, `mls_staged_rejoin` ([`EncryptedStorage::staged`]).
+//!
 //! The method layout follows `openmls_memory_storage` 0.6 (MIT), which is the
 //! same key-value shape over a `HashMap`. Unlike it, this provider refuses to
 //! store signature key pairs: the MLS signature key lives only in the key store.
@@ -64,6 +67,7 @@ pub enum MlsStorageError {
 type Result<T> = std::result::Result<T, MlsStorageError>;
 
 /// The storage key, split into a slot key and a sealing key.
+#[derive(Clone)]
 struct Cipher {
     slot_key: [u8; 32],
     aead: XChaCha20Poly1305,
@@ -136,10 +140,51 @@ fn derive(storage_key: &[u8], context: &[u8]) -> [u8; 32] {
     mac.finalize().into_bytes().into()
 }
 
+/// Which table a provider reads and writes. Both hold the same slots, so rows
+/// move between them as they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Table {
+    /// `mls_storage`: the groups this device is in, and its KeyPackages.
+    Live,
+    /// `mls_staged_rejoin`: the group an own external commit in flight creates
+    /// (self-rejoin: A device returns without help).
+    StagedRejoin,
+}
+
+impl Table {
+    fn select(self) -> &'static str {
+        match self {
+            Table::Live => "SELECT value FROM mls_storage WHERE slot = ?1",
+            Table::StagedRejoin => "SELECT value FROM mls_staged_rejoin WHERE slot = ?1",
+        }
+    }
+
+    fn upsert(self) -> &'static str {
+        match self {
+            Table::Live => {
+                "INSERT INTO mls_storage (slot, value) VALUES (?1, ?2)
+                 ON CONFLICT (slot) DO UPDATE SET value = excluded.value"
+            }
+            Table::StagedRejoin => {
+                "INSERT INTO mls_staged_rejoin (slot, value) VALUES (?1, ?2)
+                 ON CONFLICT (slot) DO UPDATE SET value = excluded.value"
+            }
+        }
+    }
+
+    fn delete(self) -> &'static str {
+        match self {
+            Table::Live => "DELETE FROM mls_storage WHERE slot = ?1",
+            Table::StagedRejoin => "DELETE FROM mls_staged_rejoin WHERE slot = ?1",
+        }
+    }
+}
+
 /// OpenMLS storage over the store's SQLite connection.
 pub struct EncryptedStorage {
     db: Db,
     cipher: Cipher,
+    table: Table,
 }
 
 impl std::fmt::Debug for EncryptedStorage {
@@ -156,9 +201,40 @@ impl EncryptedStorage {
         let storage = Self {
             db,
             cipher: Cipher::new(storage_key),
+            table: Table::Live,
         };
         storage.check_key()?;
         Ok(storage)
+    }
+
+    /// The same storage over the staged rejoin's table.
+    pub(super) fn staged(&self) -> Self {
+        Self {
+            db: self.db.clone(),
+            cipher: self.cipher.clone(),
+            table: Table::StagedRejoin,
+        }
+    }
+
+    /// Moves every staged row into `mls_storage`. Run it in the transaction that
+    /// deleted the group they replace.
+    pub(crate) fn adopt_staged(&self) -> Result<()> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO mls_storage (slot, value)
+                 SELECT slot, value FROM mls_staged_rejoin WHERE true
+                 ON CONFLICT (slot) DO UPDATE SET value = excluded.value",
+                [],
+            )
+        })?;
+        self.discard_staged()
+    }
+
+    /// Forgets the staged group: its commit was refused.
+    pub(crate) fn discard_staged(&self) -> Result<()> {
+        self.db
+            .with(|conn| conn.execute("DELETE FROM mls_staged_rejoin", []))?;
+        Ok(())
     }
 
     /// A fixed row sealed under the key: written on first use, opened on
@@ -175,12 +251,8 @@ impl EncryptedStorage {
 
     fn get_raw(&self, slot: &[u8]) -> Result<Option<Vec<u8>>> {
         let stored: Option<Vec<u8>> = self.db.with(|conn| {
-            conn.query_row(
-                "SELECT value FROM mls_storage WHERE slot = ?1",
-                params![slot],
-                |row| row.get(0),
-            )
-            .optional()
+            conn.query_row(self.table.select(), params![slot], |row| row.get(0))
+                .optional()
         })?;
         stored
             .map(|bytes| self.cipher.open(slot, &bytes))
@@ -189,13 +261,8 @@ impl EncryptedStorage {
 
     fn put_raw(&self, slot: &[u8], plaintext: &[u8]) -> Result<()> {
         let sealed = self.cipher.seal(slot, plaintext)?;
-        self.db.with(|conn| {
-            conn.execute(
-                "INSERT INTO mls_storage (slot, value) VALUES (?1, ?2)
-                 ON CONFLICT (slot) DO UPDATE SET value = excluded.value",
-                params![slot, sealed],
-            )
-        })?;
+        self.db
+            .with(|conn| conn.execute(self.table.upsert(), params![slot, sealed]))?;
         Ok(())
     }
 
@@ -219,7 +286,7 @@ impl EncryptedStorage {
     fn del(&self, label: &[u8], key: &impl Serialize) -> Result<()> {
         let slot = self.slot(label, key)?;
         self.db
-            .with(|conn| conn.execute("DELETE FROM mls_storage WHERE slot = ?1", params![slot]))?;
+            .with(|conn| conn.execute(self.table.delete(), params![slot]))?;
         Ok(())
     }
 

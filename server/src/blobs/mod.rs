@@ -436,7 +436,7 @@ async fn delete_blob(state: &State, backend: &Arc<dyn BlobStore>, blob_id_bytes:
     }
 }
 
-/// Deletes the blobs whose 7 days are up (blob-store: Expiry and ack-delete),
+/// Deletes the blobs whose `blob_ttl` is up (blob-store: Expiry and ack-delete),
 /// at the clock's current time. Run on its own every `sweep_interval`, and
 /// by tests after moving the clock.
 pub async fn sweep(state: &State) -> Result<(), StoreError> {

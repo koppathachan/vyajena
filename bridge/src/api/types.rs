@@ -1014,7 +1014,7 @@ pub enum CoreEvent {
     /// This device was re-added after a removal.
     Rejoined,
     /// A device may be re-added to a chat, pending an explicit human action
-    /// (group-membership: Manual re-add by explicit action). The app shows a
+    /// (group-membership: Approved devices return without a person). The app shows a
     /// prompt; nothing is added until `confirm_readd` is called.
     ReaddPrompt {
         /// The chat the device would be re-added to (0 is the lobby).
@@ -1024,6 +1024,22 @@ pub enum CoreEvent {
         /// The device to re-add, hex.
         device: String,
     },
+    /// Some of `Core::readd_questions` settled themselves: the device is back,
+    /// was removed, or its chat was closed.
+    ReaddQuestionsChanged,
+    /// People joined a named group, a DM or the channels group while this device
+    /// was away. Shown the way anyone joining is; the lobby uses
+    /// `MembersChanged`.
+    PeopleJoined {
+        /// The chat they joined.
+        chat_id: i64,
+        /// Who joined.
+        users: Vec<UserRef>,
+    },
+    /// A name of an own device changed: re-read `Core::own_devices`.
+    DeviceNamesChanged,
+    /// On a server admin's device: re-read `Core::quiet_devices`.
+    QuietDevicesChanged,
     /// group-roster: Reconciler surfaces drift (change `roster-of-record`). A
     /// non-revoked device is in a group but its user is not a current member of
     /// the roster of record. The app shows a prompt; the admin may remove it with
@@ -1111,6 +1127,109 @@ pub enum CoreEvent {
     },
     /// An event this bridge version does not know yet.
     Other,
+}
+
+/// app-ui: Your devices. One of this user's devices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnDeviceView {
+    /// The device, hex.
+    pub device: String,
+    /// Its name; unset while this device does not know it (show a short id).
+    pub name: Option<String>,
+    /// Whether it is the device in use, which is never revoked here.
+    pub this_device: bool,
+    /// When it was registered or linked, if known.
+    pub created_at_ms: Option<i64>,
+    /// When the server last had a connection of it, if ever.
+    pub last_seen_at_ms: Option<i64>,
+    /// Whether it is paused in at least one group.
+    pub paused: bool,
+    /// Whether it holds the user's identity key; unset when this device cannot
+    /// tell.
+    pub holds_identity_key: Option<bool>,
+}
+
+/// read-state-sync: Device names stay between a user's own devices. The name of
+/// one of this user's devices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceNameView {
+    /// The device, hex.
+    pub device: String,
+    /// Its name.
+    pub name: String,
+}
+
+/// group-membership: Approved devices return without a person. A device waiting
+/// for this user's agreement to be back in a chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReaddQuestionView {
+    /// The chat it would be back in (0 is the lobby).
+    pub chat_id: i64,
+    /// Its user.
+    pub user: UserRef,
+    /// The device, hex.
+    pub device: String,
+    /// The user agreed already; it is added on the next connection.
+    pub agreed: bool,
+    /// When it asked.
+    pub asked_at_ms: i64,
+}
+
+/// app-ui: Return setting in group info. "Let paused devices return by
+/// themselves" in one group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReturnSettingView {
+    /// Whether they do.
+    pub auto_return: bool,
+    /// Whether this user is an admin of the group, who may change it.
+    pub is_admin: bool,
+    /// The members whose app must update first; the switch is disabled while
+    /// there is one.
+    pub needs_update: Vec<UserRef>,
+}
+
+/// self-rejoin: A waiting return never blocks the user. This device waits to be
+/// back in a chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitingReturnView {
+    /// Somebody has to agree first; otherwise it comes back by itself.
+    pub needs_approval: bool,
+}
+
+/// device-pause: Quiet devices list. A user with quiet devices, as a server
+/// admin sees them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuietUserView {
+    /// The user.
+    pub user: UserRef,
+    /// How many devices the user has in all.
+    pub device_count: u32,
+    /// How many of them are quiet, the dismissed ones included.
+    pub quiet_count: u32,
+    /// The quiet devices that were not dismissed, the longest quiet first.
+    pub devices: Vec<QuietDeviceView>,
+}
+
+/// One quiet device. It has no name: the admin's device never learns one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuietDeviceView {
+    /// The device, hex: what nudge, evict and dismiss take, not for display.
+    pub device: String,
+    /// When the server last had a connection of it, if ever.
+    pub last_seen_at_ms: Option<i64>,
+    /// Its app is too old for pausing, so it holds its groups back.
+    pub holds_groups_back: bool,
+}
+
+/// device-pause: Nudge a quiet device. What came of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NudgeResult {
+    /// The wake was sent.
+    Sent,
+    /// The device has no push token: it cannot be reached.
+    NoPushToken,
+    /// It was nudged in the last 24 hours already.
+    LimitReached,
 }
 
 /// A user's profile.

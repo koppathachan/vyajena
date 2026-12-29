@@ -26,13 +26,16 @@ use protocol::message_delivery::MSG_ID_LEN;
 use protocol::server_federation::{
     application_ciphertext_fits_link, forwarder_sees_member, handshake_envelope_fits_link,
 };
-use rusqlite::Transaction;
+use rusqlite::{Connection, Transaction};
 use sha2::{Digest, Sha256};
 
+use super::hub::Hub;
 use super::log::{self, DedupRow, NewEnvelope};
 use crate::auth::Caller;
 use crate::membership::group::{self, GroupKind};
-use crate::membership::{AcceptedCommit, GroupState, inactivity, joins, prompts};
+use crate::membership::{
+    AcceptedCommit, CommitContext, GroupState, inactivity, joins, paused, prompts,
+};
 use crate::pb;
 use crate::pb::RejectionReason;
 use crate::pb::envelope::Kind;
@@ -50,6 +53,21 @@ pub(crate) struct Context<'a> {
     /// group may hold besides its parent's members (hidden-game-groups: A
     /// hidden game group mirrors its chat).
     pub referee: Option<&'a str>,
+    /// The open streams.
+    pub hub: &'a Hub,
+}
+
+impl<'a> Context<'a> {
+    /// What [`GroupState::check_commit`] needs of this.
+    pub fn commit(&self) -> CommitContext<'a> {
+        CommitContext {
+            server_id: self.server_id,
+            referee: self.referee,
+            now: self.now,
+            limits: self.limits,
+            hub: self.hub,
+        }
+    }
 }
 
 /// The result for one client envelope.
@@ -91,7 +109,7 @@ fn reject(reason: RejectionReason) -> Outcome {
 }
 
 /// The checks that need no database: `msg_id`, kind, size, and where a
-/// Welcome bundle may appear.
+/// Welcome bundle or a GroupInfo may appear.
 pub(crate) fn precheck(envelope: &pb::Envelope) -> Result<Kind, RejectionReason> {
     if envelope.msg_id.len() != MSG_ID_LEN {
         return Err(RejectionReason::Malformed);
@@ -114,7 +132,7 @@ pub(crate) fn precheck(envelope: &pb::Envelope) -> Result<Kind, RejectionReason>
         // envelope).
         Kind::Welcome | Kind::Unspecified => return Err(RejectionReason::Malformed),
     }
-    if kind != Kind::Commit && envelope.welcome.is_some() {
+    if kind != Kind::Commit && (envelope.welcome.is_some() || !envelope.group_info.is_empty()) {
         return Err(RejectionReason::Malformed);
     }
     Ok(kind)
@@ -123,14 +141,13 @@ pub(crate) fn precheck(envelope: &pb::Envelope) -> Result<Kind, RejectionReason>
 /// message-delivery: Framing matches the envelope. The MLS message parses,
 /// has the wire format of `kind` (`PrivateMessage` for `APPLICATION`,
 /// `PublicMessage` for handshakes), and its group id, epoch and content type
-/// are the envelope's.
-fn framing_matches(envelope: &pb::Envelope, kind: Kind) -> bool {
-    let Ok(message) = MlsMessageIn::tls_deserialize_exact(envelope.ciphertext.as_slice()) else {
-        return false;
-    };
-    let Ok(message) = message.try_into_protocol_message() else {
-        return false;
-    };
+/// are the envelope's. Returns whether it is an external commit, or `None` if it
+/// does not match.
+fn matching_frame(envelope: &pb::Envelope, kind: Kind) -> Option<Framed> {
+    let message = MlsMessageIn::tls_deserialize_exact(envelope.ciphertext.as_slice())
+        .ok()?
+        .try_into_protocol_message()
+        .ok()?;
     let (wire_ok, content_type) = match kind {
         Kind::Application => (
             matches!(message, ProtocolMessage::PrivateMessage(_)),
@@ -144,12 +161,24 @@ fn framing_matches(envelope: &pb::Envelope, kind: Kind) -> bool {
             matches!(message, ProtocolMessage::PublicMessage(_)),
             ContentType::Proposal,
         ),
-        Kind::Welcome | Kind::Unspecified => return false,
+        Kind::Welcome | Kind::Unspecified => return None,
     };
-    wire_ok
+    let matches = wire_ok
         && message.content_type() == content_type
         && message.group_id().as_slice() == envelope.group_id.as_slice()
-        && message.epoch().as_u64() == envelope.epoch
+        && message.epoch().as_u64() == envelope.epoch;
+    let external_commit = matches!(
+        &message,
+        ProtocolMessage::PublicMessage(public) if group::is_external_commit(public)
+    );
+    matches.then_some(Framed { external_commit })
+}
+
+/// What an envelope's MLS framing says beyond the envelope.
+struct Framed {
+    /// The sender is not a member yet: it puts itself back (self-rejoin: Who may
+    /// rejoin).
+    external_commit: bool,
 }
 
 /// message-delivery: Welcome travels with its commit. A commit that adds
@@ -252,9 +281,9 @@ pub(crate) fn submit(
     }
     let group_kind = row.kind.clone();
     let (group_id, epoch) = (row.group_id, row.epoch);
-    if !framing_matches(envelope, kind) {
+    let Some(framed) = matching_frame(envelope, kind) else {
         return Ok(reject(RejectionReason::Malformed));
-    }
+    };
     // channels: Channel posts carry the channel id.
     if !crate::channels::tag_allowed(
         group_kind.is_channels(),
@@ -282,7 +311,12 @@ pub(crate) fn submit(
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    if !active.contains(&caller.device_id) && !caller_is_remote_member(conn, &group_id, caller)? {
+    // self-rejoin: A device returns without help. A returning device is no active
+    // member; [`GroupState::check_commit`] decides whether it may come back.
+    if !framed.external_commit
+        && !active.contains(&caller.device_id)
+        && !caller_is_remote_member(conn, &group_id, caller)?
+    {
         return Ok(reject(RejectionReason::PolicyViolation));
     }
     // message-delivery: Commit log. An undeliverable member gets no application
@@ -329,21 +363,25 @@ pub(crate) fn submit(
         Kind::Commit => {
             let mut state = GroupState::load(conn, &group_id)?
                 .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
-            let accepted = match state.check_commit(
-                conn,
-                caller,
-                ctx.server_id,
-                ctx.referee,
-                &envelope.ciphertext,
-            )? {
-                Ok(accepted) => accepted,
-                Err(rejection) => {
-                    return Ok(Outcome::Rejected {
-                        reason: rejection.reason(),
-                        current_epoch: rejection.current_epoch().unwrap_or(0),
-                    });
-                }
-            };
+            let accepted =
+                match state.check_commit(conn, caller, &ctx.commit(), &envelope.ciphertext)? {
+                    Ok(accepted) => accepted,
+                    Err(rejection) => {
+                        tracing::debug!(reason = ?rejection.reason(), "rejected a commit");
+                        return Ok(Outcome::Rejected {
+                            reason: rejection.reason(),
+                            current_epoch: rejection.current_epoch().unwrap_or(0),
+                        });
+                    }
+                };
+            // self-rejoin: Fresh group state for a returning device.
+            if (accepted.owes_group_info || !envelope.group_info.is_empty())
+                && let Err(rejection) =
+                    state.check_group_info(accepted.committer.leaf_index, &envelope.group_info)
+            {
+                tracing::debug!(reason = ?rejection.reason(), "rejected a commit for its GroupInfo");
+                return Ok(reject(rejection.reason()));
+            }
             if !welcome_matches(envelope.welcome.as_ref(), &accepted, ctx.server_id) {
                 return Ok(reject(RejectionReason::Malformed));
             }
@@ -427,12 +465,12 @@ pub(crate) fn submit(
     match kind {
         Kind::Application => {
             // message-delivery: Per-device queues. A full queue never fails
-            // the send; that device is marked undeliverable instead — its
-            // queue dropped, its leaf left in the tree (group-membership:
-            // Liveness never shrinks a group).
+            // the send; that device is marked undeliverable instead, and keeps
+            // its queue and its leaf (group-membership: Liveness never ends a
+            // membership).
             let mut full = Vec::new();
             for recipient in &recipients {
-                if log::application_queue_len(conn, recipient)? >= ctx.limits.queue_cap {
+                if queue_is_full(conn, ctx, recipient)? {
                     full.push(*recipient);
                 } else {
                     log::insert_delivery(conn, recipient, server_seq, false)?;
@@ -440,7 +478,7 @@ pub(crate) fn submit(
                 }
             }
             for device_id in &full {
-                notices.extend(mark_undeliverable(conn, ctx, device_id)?);
+                mark_undeliverable(conn, ctx, device_id)?;
             }
             // message-deletion: Deletion retracts undelivered copies. After
             // queuing the authorised Delete, drop the target's still-queued
@@ -487,13 +525,7 @@ pub(crate) fn submit(
                 notify.push(*recipient);
             }
             if let (Some(mut state), Some(accepted)) = (group, accepted_commit) {
-                own_access.extend(own_access_changes(
-                    conn,
-                    state.kind(),
-                    &group_id,
-                    caller,
-                    &accepted,
-                )?);
+                own_access.extend(own_access_changes(conn, &state, caller, &accepted)?);
                 for added in &accepted.added {
                     // server-federation (D12): a @peer member is delivered to by
                     // its own server over the link, never queued or tracked for
@@ -520,7 +552,16 @@ pub(crate) fn submit(
                     }
                     notify.push(added.device_id);
                 }
+                if accepted.rejoined {
+                    // Its leaf is fresh: no older Remove or ask of it stands.
+                    let device_id = &accepted.committer.device_id;
+                    inactivity::clear_proposed(conn, device_id, &group_id)?;
+                    if *state.kind() == GroupKind::System {
+                        inactivity::clear(conn, device_id, ctx.now)?;
+                    }
+                }
                 state.save(conn)?;
+                group::keep_group_info(conn, &group_id, state.epoch(), &envelope.group_info)?;
                 // The new epoch needs the server's pending inactivity Removes
                 // again (group-membership: Inactive devices are kept out).
                 notify.extend(reissue_removes(conn, ctx, &mut state)?);
@@ -534,8 +575,16 @@ pub(crate) fn submit(
                 {
                     notices.extend(joins::dm_notices(conn, &row, ctx.server_id)?);
                 }
+                // self-rejoin: Return limit. A device that asked while its entry was
+                // not marked is announced to the helpers now.
+                if !accepted.marked.is_empty()
+                    && let Some(row) = group::row(conn, &group_id)?
+                {
+                    notices.extend(asking_notices(conn, ctx, &row, &accepted.marked)?);
+                }
                 if *state.kind() == GroupKind::System {
-                    for added in &accepted.added {
+                    let returned = accepted.rejoined.then_some(&accepted.committer);
+                    for added in accepted.added.iter().chain(returned) {
                         notices.extend(joins::dm_notices_about(
                             conn,
                             &added.device_id,
@@ -565,6 +614,8 @@ pub(crate) fn submit(
     // server-federation (D3/D8): the ordered envelope the home forwards to peers
     // carries this server's assigned `server_seq`, `accepted_at` and the sender.
     let mut ordered = envelope.clone();
+    // self-rejoin: only the home serves a group's state (`Keys.GetRejoinInfo`).
+    ordered.group_info = Vec::new();
     ordered.server_seq = server_seq;
     ordered.accepted_at = Some(crate::runtime::clock::to_timestamp(accepted_at));
     ordered.sender = Some(pb::DeviceRef {
@@ -679,27 +730,40 @@ fn forward_plans(
 /// good: every device of a user the commit removes entirely, and the devices of
 /// a user the commit adds to a *named* group where they had none. Not a user's
 /// other device being linked or unlinked, not the committer's own leave, not the
-/// server's inactivity Removes, and not the lobby or a DM (routine churn). Read
-/// before the commit is saved, so `mls_members` still holds the old members.
+/// server's inactivity Removes, and not the lobby or a DM (routine churn). Nor a
+/// pause: a paused device stays a member while it is listed (device-pause). `state`
+/// is the group after the commit. Read before the commit is
+/// saved, so `mls_members` still holds the old members.
 fn own_access_changes(
     conn: &Transaction<'_>,
-    kind: &GroupKind,
-    group_id: &[u8],
+    state: &GroupState,
     caller: &Caller,
     accepted: &AcceptedCommit,
 ) -> Result<Vec<DeviceId>, StoreError> {
+    let group_id = state.group_id();
+    let listed = state.paused_set()?;
     let before = GroupState::members(conn, group_id)?;
-    let in_before = |user: &str| before.iter().any(|m| m.username == user);
+    let paused_before = paused::members(conn, group_id)?;
+    let in_before = |user: &str| {
+        before.iter().any(|m| m.username == user)
+            || paused_before.iter().any(|(_, member)| member == user)
+    };
     let mut wake = Vec::new();
     for removed in &accepted.removed {
+        if accepted.paused.contains(&removed.device_id) {
+            continue;
+        }
         // A removed `@peer` device is woken by its own server, not here.
         if crate::store::records::device(conn, removed.device_id.as_slice())?.is_none() {
             continue;
         }
         let stays = before.iter().any(|m| {
             m.username == removed.username
-                && !accepted.removed.iter().any(|r| r.device_id == m.device_id)
-        });
+                && (accepted.paused.contains(&m.device_id)
+                    || !accepted.removed.iter().any(|r| r.device_id == m.device_id))
+        }) || paused_before
+            .iter()
+            .any(|(id, member)| *member == removed.username && listed.get(id).is_some());
         if removed.username != caller.username
             && !stays
             && !inactivity::is_inactive(conn, &removed.device_id)?
@@ -707,7 +771,7 @@ fn own_access_changes(
             wake.push(removed.device_id);
         }
     }
-    if kind.is_named() {
+    if state.kind().is_named() {
         for added in &accepted.added {
             if !in_before(&added.username) {
                 wake.push(added.device_id);
@@ -717,73 +781,49 @@ fn own_access_changes(
     Ok(wake)
 }
 
-/// group-membership: Inactive devices are kept out; Liveness never shrinks a
-/// group; Admin is told when a member goes inactive (change
-/// `membership-liveness-split`). Marks `device_id` undeliverable: deletes
-/// the application messages queued for it, in every group, keeps its commit-log
-/// entries, and leaves its leaf in every tree.
-/// It issues NO MLS Remove and writes NO `pi_removes` row — a device that is
-/// merely offline or backlogged stays a member. It tells the devices that could
-/// re-add it (the admin in the lobby and named groups, the peer in a DM) that the
-/// member is undeliverable, as an advisory re-add prompt that changes nothing
-/// until a person acts. Returns those admin/peer notices.
+/// While a device is connected its queue may hold this many times `queue_cap`.
+/// A device that comes back with a full queue is still reading it while new
+/// messages arrive; with the plain cap the first of them would mark it
+/// undeliverable again, and it would lose everything sent until its next connect.
+/// The bound stays, for a device that is connected but never acknowledges.
+const CONNECTED_QUEUE_FACTOR: usize = 2;
+
+/// Whether `device_id`'s queue takes no further application message
+/// (message-delivery: Per-device queues).
+pub(crate) fn queue_is_full(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    device_id: &DeviceId,
+) -> Result<bool, StoreError> {
+    let queued = log::application_queue_len(conn, device_id)?;
+    let cap = ctx.limits.queue_cap;
+    Ok(queued >= cap
+        && (queued >= cap.saturating_mul(CONNECTED_QUEUE_FACTOR)
+            || !ctx.hub.is_connected(device_id)))
+}
+
+/// group-membership: Inactive devices are kept out; Liveness never ends a
+/// membership. Marks `device_id` undeliverable: from now on no application
+/// message is queued for it, in any group, until it connects again. What is
+/// already queued stays until it is acknowledged or expires, commits and
+/// proposals go on being queued, and its leaf stays in every tree. Nobody is
+/// prompted: the device returns by itself, and admins see quiet devices in their
+/// list (Admin is told when a member goes inactive).
 pub(crate) fn mark_undeliverable(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
     device_id: &DeviceId,
-) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+) -> Result<(), StoreError> {
     if inactivity::is_inactive(conn, device_id)? {
-        return Ok(Vec::new());
+        return Ok(());
     }
-    let oldest = log::delete_application_deliveries(conn, device_id)?;
-    inactivity::mark(conn, device_id, ctx.now, oldest.unwrap_or(ctx.now))?;
+    inactivity::mark(conn, device_id, ctx.now)?;
     tracing::info!(
         device = %crate::runtime::redact(device_id),
+        queued = log::application_queue_len(conn, device_id)?,
         "marked a device undeliverable"
     );
-    readd_prompts(conn, ctx, device_id)
-}
-
-/// group-membership: Admin is told when a member goes inactive. The advisory
-/// re-add prompt for a device just marked undeliverable: one `RejoinNotice` to
-/// each admin device in the lobby and in each named group the device is in. The
-/// device is not removed (Liveness never shrinks a group); the prompt only lets
-/// the admin re-key it if they judge it gone. DMs are left out — a DM peer is
-/// prompted only when the device itself asks (Re-add into a DM or named group),
-/// not merely because it went quiet. The group is unchanged until a person
-/// confirms, and the server commits nothing itself.
-fn readd_prompts(
-    conn: &Transaction<'_>,
-    ctx: &Context<'_>,
-    device_id: &DeviceId,
-) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
-    let Some(device) = crate::store::records::device(conn, device_id.as_slice())? else {
-        return Ok(Vec::new());
-    };
-    let me = super::stream::device_ref(device_id, &device.username, ctx.server_id);
-    let mut prompts = Vec::new();
-    for row in group::groups_of(conn, device_id)? {
-        if row.kind.is_closed() || row.kind.is_dm() {
-            continue;
-        }
-        let admins = group::admin_usernames(conn, &row.group_id, ctx.server_id)?;
-        for (helper, helper_user) in inactivity::active_members(conn, &row.group_id)? {
-            if super::stream::can_readd(
-                &helper,
-                &helper_user,
-                device_id,
-                &device.username,
-                &admins,
-                false,
-            ) {
-                prompts.push((
-                    helper,
-                    super::stream::rejoin_notice(&row.group_id, me.clone()),
-                ));
-            }
-        }
-    }
-    Ok(prompts)
+    Ok(())
 }
 
 /// group-roster: Reconciler surfaces drift (change `roster-of-record`). For each
@@ -792,7 +832,7 @@ fn readd_prompts(
 /// `RejoinNotice` for each active member missing from the tree (anti-collapse),
 /// a `RemovePrompt` for each non-revoked leaf that is not a roster member. The
 /// group is unchanged; the server commits nothing, a person decides. DMs are
-/// left out here, as in `readd_prompts`. Only `connected` devices are prompted,
+/// left out: a DM has no roster of record. Only `connected` devices are prompted,
 /// each once per group epoch (group-membership: Advisory prompts are not
 /// repeated), so a prompt is recorded only when it can be delivered.
 pub(crate) fn reconcile_prompts(
@@ -846,6 +886,129 @@ pub(crate) fn reconcile_prompts(
         }
     }
     Ok(prompts)
+}
+
+/// Who may agree to add a paused device of `username` back into the open group
+/// `row`: the group's admins and the user's own other devices, and in a DM either
+/// user's (self-rejoin: Return setting, Return limit). A hidden game group follows
+/// its parent.
+fn may_add_back(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    row: &group::GroupRow,
+    username: &str,
+    device_id: &DeviceId,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let governing = match &row.kind {
+        GroupKind::Game {
+            parent_group_id, ..
+        } => group::row(conn, parent_group_id)?.unwrap_or_else(|| row.clone()),
+        _ => row.clone(),
+    };
+    let admins = group::admin_usernames(conn, &governing.group_id, ctx.server_id)?;
+    Ok(inactivity::active_members(conn, &row.group_id)?
+        .into_iter()
+        .filter(|(helper, helper_user)| {
+            super::stream::can_readd(
+                helper,
+                helper_user,
+                device_id,
+                username,
+                &admins,
+                governing.kind.is_dm(),
+            )
+        })
+        .map(|(helper, _)| helper)
+        .collect())
+}
+
+/// The `RejoinNotice`s about the paused devices of `row` that asked to be added
+/// back and may be announced now ([`paused::asking`]), only those in `only`, for
+/// the helpers that are connected, each once per group epoch (group-membership:
+/// Advisory prompts are not repeated).
+pub(crate) fn asking_notices(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    row: &group::GroupRow,
+    only: &[DeviceId],
+) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+    let mut notices = Vec::new();
+    for (device_id, username) in asking(conn, ctx, row)? {
+        if !only.contains(&device_id) {
+            continue;
+        }
+        for helper in may_add_back(conn, ctx, row, &username, &device_id)? {
+            if ctx.hub.is_connected(&helper) {
+                notices.extend(
+                    asking_notice(conn, ctx, row, &helper, &device_id, &username)?
+                        .map(|frame| (helper, frame)),
+                );
+            }
+        }
+    }
+    Ok(notices)
+}
+
+/// The same for one `helper` that just connected, about every device asking.
+pub(crate) fn asking_notices_for(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    row: &group::GroupRow,
+    helper: &DeviceId,
+) -> Result<Vec<pb::ServerFrame>, StoreError> {
+    let mut notices = Vec::new();
+    for (device_id, username) in asking(conn, ctx, row)? {
+        if may_add_back(conn, ctx, row, &username, &device_id)?.contains(helper) {
+            notices.extend(asking_notice(
+                conn, ctx, row, helper, &device_id, &username,
+            )?);
+        }
+    }
+    Ok(notices)
+}
+
+fn asking(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    row: &group::GroupRow,
+) -> Result<Vec<(DeviceId, String)>, StoreError> {
+    let parent = match &row.kind {
+        GroupKind::Game {
+            parent_group_id, ..
+        } => Some(parent_group_id.as_slice()),
+        _ => None,
+    };
+    paused::asking(
+        conn,
+        &row.group_id,
+        parent,
+        ctx.limits.pause_return_limit,
+        ctx.now,
+    )
+}
+
+fn asking_notice(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    row: &group::GroupRow,
+    helper: &DeviceId,
+    device_id: &DeviceId,
+    username: &str,
+) -> Result<Option<pb::ServerFrame>, StoreError> {
+    let due = prompts::due(
+        conn,
+        helper,
+        &row.group_id,
+        device_id,
+        prompts::Kind::Rejoin,
+        row.epoch,
+    )?;
+    Ok(due.then(|| {
+        super::stream::rejoin_notice(
+            &row.group_id,
+            super::stream::device_ref(device_id, username, ctx.server_id),
+        )
+    }))
 }
 
 /// Issues (or reissues) the server's external Remove of `device_id`'s leaf in the

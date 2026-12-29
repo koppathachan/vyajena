@@ -222,7 +222,9 @@ impl Engine {
             let facts = rule::SyncFacts {
                 plays: true,
                 seated: true,
-                own_current: table.as_ref().is_some_and(rule::Table::own_is_current),
+                own_current: table
+                    .as_ref()
+                    .is_some_and(|table| table.own_is_current() && !table.is_outdated()),
                 sync_waiting: store
                     .vyrds_requests(chat, game_id)?
                     .iter()
@@ -258,9 +260,9 @@ impl Engine {
         let sent = (|| -> Result<bool, crate::ClientError> {
             let store = self.store();
             let table = store.vyrds_table(chat, game_id)?;
-            let held = table
-                .as_ref()
-                .is_some_and(|table| !table.public_view.is_empty() && !table.ruleset.is_empty());
+            let held = table.as_ref().is_some_and(|table| {
+                !table.public_view.is_empty() && !table.ruleset.is_empty() && !table.is_outdated()
+            });
             let sync_waiting = store
                 .vyrds_requests(chat, game_id)?
                 .iter()

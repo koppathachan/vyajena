@@ -6,7 +6,9 @@
 //! One module per spec capability in `openspec/specs/`. Each item names the
 //! requirement it comes from. No generated code and no OpenMLS types live here:
 //! each side decodes protobuf and reads OpenMLS itself, then calls these
-//! functions on plain types (server-core design D3).
+//! functions on plain types (server-core design D3). The one exception is the
+//! paused list ([`device_pause`]) and the certificates in it: their bytes are part
+//! of a group's agreed state, so one parser here reads them for both sides.
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +20,7 @@ pub mod cards;
 pub mod channels;
 pub mod device_history_sync;
 pub mod device_identity;
+pub mod device_pause;
 pub mod game_push;
 pub mod games;
 pub mod group_membership;
@@ -33,6 +36,7 @@ pub mod photo_sticker;
 pub mod presence;
 pub mod push_notifier;
 pub mod read_state_sync;
+pub mod self_rejoin;
 pub mod server_federation;
 pub mod service_accounts;
 pub mod sticker_library;

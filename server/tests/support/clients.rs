@@ -787,6 +787,34 @@ impl TestDevice {
             .into_inner())
     }
 
+    /// Authenticates by device id and key alone, as a device does that logged out
+    /// offline.
+    pub async fn try_authenticate_nameless(
+        &self,
+        conn: &Conn,
+    ) -> Result<pb::AuthenticateResponse, tonic::Status> {
+        let nonce = conn
+            .devices()
+            .get_challenge(pb::GetChallengeRequest {})
+            .await?
+            .into_inner()
+            .nonce;
+        let signature = sign_auth_challenge(&self.auth, &nonce, &conn.exporter).to_vec();
+        Ok(conn
+            .devices()
+            .authenticate(pb::AuthenticateRequest {
+                device: Some(pb::DeviceRef {
+                    user_id: None,
+                    device_id: self.device_id.to_vec(),
+                }),
+                nonce,
+                signature,
+                tls_rotation_authority_sha256: Vec::new(),
+            })
+            .await?
+            .into_inner())
+    }
+
     /// Authenticates on `conn` and keeps the token.
     pub async fn authenticate(&mut self, conn: &Conn) {
         let response = self

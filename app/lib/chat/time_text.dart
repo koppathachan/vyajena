@@ -93,3 +93,37 @@ String clockText(BuildContext context, int ms) {
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
   );
 }
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "2 December", with the year once it is another one than now, in local time.
+String dayText(int ms, {DateTime? now}) {
+  final when = DateTime.fromMillisecondsSinceEpoch(ms);
+  final day = '${when.day} ${_months[when.month - 1]}';
+  return when.year == (now ?? DateTime.now()).year ? day : '$day ${when.year}';
+}
+
+/// When a device was last seen: "today", "yesterday" or the day; null when it
+/// never was.
+String? seenDayText(int? ms, {DateTime? now}) {
+  if (ms == null) return null;
+  final today = now ?? DateTime.now();
+  return switch (dayAge(DateTime.fromMillisecondsSinceEpoch(ms), today)) {
+    DayAge.today => 'today',
+    DayAge.yesterday => 'yesterday',
+    _ => dayText(ms, now: today),
+  };
+}

@@ -102,49 +102,26 @@ pub(crate) fn insert_delivery(
 }
 
 /// Application entries queued for `device_id`, all groups together
-/// (message-delivery: Per-device queues, capped at `QUEUE_CAP`;
-/// direct-messages: Inactivity across groups).
+/// (message-delivery: Per-device queues; direct-messages: Inactivity across
+/// groups). Read from the stored length, which the triggers on `deliveries` keep.
 pub(crate) fn application_queue_len(
     conn: &Connection,
     device_id: &DeviceId,
 ) -> Result<usize, StoreError> {
-    let n: i64 = conn.query_row(
-        "SELECT count(*) FROM deliveries d JOIN envelopes e ON e.server_seq = d.server_seq
-         WHERE d.device_id = ?1 AND e.kind = ?2",
-        params![device_id.as_slice(), Kind::Application as i32],
-        |row| row.get(0),
-    )?;
-    Ok(usize::try_from(n).unwrap_or(usize::MAX))
-}
-
-/// Deletes the `APPLICATION` deliveries queued for `device_id`, in every group,
-/// and returns the `accepted_at` of the oldest among them. Commit-log entries
-/// (`COMMIT` / `PROPOSAL` / `WELCOME`) are KEPT, so a device marked undeliverable
-/// can still catch up on return (message-delivery: Commit log); they are bounded
-/// instead by [`expire_commit_log`].
-pub(crate) fn delete_application_deliveries(
-    conn: &Connection,
-    device_id: &DeviceId,
-) -> Result<Option<SystemTime>, StoreError> {
-    let oldest: Option<i64> = conn.query_row(
-        "SELECT min(e.accepted_at) FROM deliveries d
-         JOIN envelopes e ON e.server_seq = d.server_seq
-         WHERE d.device_id = ?1 AND e.kind = ?2",
-        params![device_id.as_slice(), Kind::Application as i32],
-        |row| row.get(0),
-    )?;
-    conn.execute(
-        "DELETE FROM deliveries WHERE device_id = ?1 AND server_seq IN
-             (SELECT server_seq FROM envelopes WHERE kind = ?2)",
-        params![device_id.as_slice(), Kind::Application as i32],
-    )?;
-    Ok(oldest.map(from_unix_millis))
+    let length: Option<i64> = conn
+        .query_row(
+            "SELECT length FROM application_queue WHERE device_id = ?1",
+            params![device_id.as_slice()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(length.map_or(0, |length| usize::try_from(length).unwrap_or(0)))
 }
 
 /// Deletes every delivery queued for `device_id`, of all kinds, in every group.
 /// For a revoked device being evicted ([`super::write::evict_revoked`]): it never
-/// returns, so nothing it has not yet received needs keeping — unlike the merely
-/// undeliverable path, which keeps commit-log entries ([`delete_application_deliveries`]).
+/// returns, so nothing it has not yet received needs keeping. A device merely
+/// marked undeliverable keeps all of it.
 pub(crate) fn delete_all_deliveries(
     conn: &Connection,
     device_id: &DeviceId,
@@ -546,6 +523,9 @@ pub(crate) fn pending(
                 // channels: receivers file a post by its encrypted
                 // `Content.channel_id`, so delivered envelopes do not echo it.
                 channel_id: Vec::new(),
+                // self-rejoin: the group's state is served by
+                // `Keys.GetRejoinInfo`, never with a delivered commit.
+                group_info: Vec::new(),
                 sender,
                 server_seq: seq,
                 accepted_at: Some(to_timestamp(from_unix_millis(at))),
@@ -659,10 +639,11 @@ pub(crate) fn expire(conn: &Connection, cutoff: SystemTime) -> Result<Vec<Device
 
 /// Drops commit-log deliveries (`COMMIT` / `PROPOSAL` / `WELCOME`) older than
 /// `cutoff`, the explicit retention bound that replaces inactivity removal
-/// (message-delivery: Commit log). Membership is untouched: a device behind a
-/// dropped commit stays a member and is restored through manual re-add
-/// (group-membership: Liveness never shrinks a group). The orphaned envelope is
-/// reclaimed by [`collect_garbage`] once no device still needs it.
+/// (message-delivery: Commit log). Membership is untouched (group-membership:
+/// Liveness never ends a membership): a device behind a dropped commit stays a
+/// member and returns as Approved devices return without a person says. The
+/// orphaned envelope is reclaimed by [`collect_garbage`] once no device still
+/// needs it.
 pub(crate) fn expire_commit_log(conn: &Connection, cutoff: SystemTime) -> Result<(), StoreError> {
     let cutoff = unix_millis(cutoff);
     conn.execute(
@@ -677,6 +658,21 @@ pub(crate) fn expire_commit_log(conn: &Connection, cutoff: SystemTime) -> Result
         ],
     )?;
     Ok(())
+}
+
+/// Whether a `COMMIT` of `group_id` is still queued for `device_id`.
+pub(crate) fn has_queued_commit(
+    conn: &Connection,
+    device_id: &DeviceId,
+    group_id: &[u8],
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM deliveries d
+                        JOIN envelopes e ON e.server_seq = d.server_seq
+                        WHERE d.device_id = ?1 AND e.group_id = ?2 AND e.kind = ?3)",
+        params![device_id.as_slice(), group_id, Kind::Commit as i32],
+        |row| row.get(0),
+    )?)
 }
 
 /// The unreported newest expired entry of `device_id` in each group, if any.

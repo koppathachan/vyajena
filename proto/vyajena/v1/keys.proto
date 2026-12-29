@@ -53,6 +53,11 @@ service Keys {
   // called per group on join and after a re-key (design D7). The server never
   // derives or inverts the ref.
   rpc PresentMemberRef(PresentMemberRefRequest) returns (PresentMemberRefResponse);
+
+  // self-rejoin: Fresh group state for a returning device (change
+  // `quiet-devices-self-rejoin`). What a paused or out-of-sync device needs to
+  // put itself back with an external commit.
+  rpc GetRejoinInfo(GetRejoinInfoRequest) returns (GetRejoinInfoResponse);
 }
 
 // invite-verified-identity: Attestation format and signing. The kind of a
@@ -299,3 +304,23 @@ message PresentMemberRefRequest {
 }
 
 message PresentMemberRefResponse {}
+
+// self-rejoin: Fresh group state for a returning device. Answered only to a
+// device with a leaf or a paused entry in the group, everyone else gets
+// `PERMISSION_DENIED`.
+message GetRejoinInfoRequest {
+  bytes group_id = 1;
+}
+
+// self-rejoin: Fresh group state for a returning device. The state of the
+// group's current epoch. The device refuses it when it names another group or an
+// epoch older than its own, when its signer is not a verified member, or when any
+// leaf's certificate does not verify.
+message GetRejoinInfoResponse {
+  // The newest `Envelope.group_info` the server accepted for the group.
+  bytes group_info = 1;
+  // TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3) of `epoch`, the
+  // server's own copy.
+  bytes ratchet_tree = 2;
+  uint64 epoch = 3;
+}

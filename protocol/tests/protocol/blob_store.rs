@@ -49,6 +49,6 @@ fn an_image_reference_fits_the_application_ciphertext_cap() {
 
 // spec: blob-store/expiry-and-ack-delete
 #[test]
-fn a_blob_lives_seven_days() {
-    assert_eq!(BLOB_TTL, Duration::from_secs(7 * 24 * 60 * 60));
+fn a_blob_lives_thirty_days() {
+    assert_eq!(BLOB_TTL, Duration::from_secs(30 * 24 * 60 * 60));
 }

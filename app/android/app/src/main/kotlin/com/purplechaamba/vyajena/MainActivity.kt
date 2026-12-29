@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         WakeRunner.inFront = true
+        LocalNotifications.clearReminder(this)
     }
 
     override fun onPause() {
@@ -52,8 +53,11 @@ class MainActivity : FlutterActivity() {
             null
         }
         val group = intent.getStringExtra(LocalNotifications.EXTRA_GROUP)
+        val notice = intent.getStringExtra(LocalNotifications.EXTRA_NOTICE)
         if (launching) {
-            launchTap = Tap(chat, group)
+            launchTap = Tap(chat, group, notice)
+        } else if (notice != null) {
+            PushChannel.channel?.invokeMethod("notificationTapped", mapOf("notice" to notice))
         } else if (group != null) {
             PushChannel.channel?.invokeMethod("notificationTapped", mapOf("groupId" to group))
         } else {
@@ -83,6 +87,7 @@ class MainActivity : FlutterActivity() {
                 // A headless wake ends (its core stopped) before the app opens
                 // the same database (change `android-wake-fallback`).
                 "dataDir" -> WakeRunner.whenIdle { result.success(coreDataDir().path) }
+                "deviceModel" -> result.success(Build.MODEL)
                 "share" -> {
                     val text = call.argument<String>("text")
                     if (text == null) {
@@ -126,6 +131,20 @@ class MainActivity : FlutterActivity() {
                     WakeRunner.showNotifications(this, call.arguments as? Map<*, *>)
                     result.success(null)
                 }
+                "showDeviceNotice" -> {
+                    LocalNotifications.showDeviceNotice(this, call.arguments as? Map<*, *>)
+                    result.success(null)
+                }
+                "clearDeviceNotice" -> {
+                    (call.arguments as? String)?.let {
+                        LocalNotifications.clearDeviceNotice(this, it)
+                    }
+                    result.success(null)
+                }
+                "saveLastConnected" -> {
+                    LastConnected.save(this, (call.arguments as? Number)?.toLong())
+                    result.success(null)
+                }
                 "showPetNudge" -> {
                     (call.arguments as? String)?.let { LocalNotifications.showPetNudge(this, it) }
                     result.success(null)
@@ -151,7 +170,15 @@ class MainActivity : FlutterActivity() {
                 "takeLaunchTap" -> {
                     val tap = launchTap
                     launchTap = null
-                    result.success(tap?.let { mapOf("chatId" to it.chatId, "groupId" to it.groupId) })
+                    result.success(
+                        tap?.let {
+                            mapOf(
+                                "chatId" to it.chatId,
+                                "groupId" to it.groupId,
+                                "notice" to it.notice,
+                            )
+                        },
+                    )
                 }
                 "wakeDone" -> result.success(null)
                 else -> result.notImplemented()
@@ -295,9 +322,9 @@ class MainActivity : FlutterActivity() {
 
     /**
      * A tapped notification: the conversation it opens, or a game push's group
-     * id (hex), or neither for the chat list.
+     * id (hex), or a device notice's subject, or none of them for the chat list.
      */
-    class Tap(val chatId: Int?, val groupId: String? = null)
+    class Tap(val chatId: Int?, val groupId: String? = null, val notice: String? = null)
 
     private companion object {
         const val NOTIFICATIONS_REQUEST = 7301

@@ -180,6 +180,26 @@ impl Store {
         Ok(())
     }
 
+    /// This device is in the game group `group_id` again. Its Vyrds key is due
+    /// there, and the referee may have answered meanwhile: every table of the
+    /// group's chat is behind, and a request still waiting is asked anew.
+    pub fn vyrds_returned(&self, group_id: &[u8]) -> Result<(), StoreError> {
+        self.clear_vyrds_key_posted(group_id)?;
+        let Some(parent) = self.game_group_parent(group_id)? else {
+            return Ok(());
+        };
+        let chat = self.chat_of(&parent)?;
+        self.clear_vyrds_requests(chat)?;
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT OR IGNORE INTO vyrds_behind (chat, game_id)
+                 SELECT chat, game_id FROM vyrds_tables WHERE chat = ?1",
+                params![chat],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Forgets the key posted in the game group `group_id`: the device was
     /// added to it again, so the key is due there again.
     pub fn clear_vyrds_key_posted(&self, group_id: &[u8]) -> Result<(), StoreError> {
@@ -218,8 +238,10 @@ impl Store {
     pub fn vyrds_table(&self, chat: i64, game_id: &[u8]) -> Result<Option<Table>, StoreError> {
         Ok(self.db.with(|conn| {
             conn.query_row(
-                "SELECT move_number, public_view, own_view, own_move_number, ruleset, refusal
-                 FROM vyrds_tables WHERE chat = ?1 AND game_id = ?2",
+                "SELECT move_number, public_view, own_view, own_move_number, ruleset, refusal,
+                        EXISTS (SELECT 1 FROM vyrds_behind AS b
+                                WHERE b.chat = t.chat AND b.game_id = t.game_id)
+                 FROM vyrds_tables AS t WHERE chat = ?1 AND game_id = ?2",
                 params![chat, game_id],
                 |row| {
                     Ok(Table {
@@ -229,6 +251,7 @@ impl Store {
                         own_move_number: row.get(3)?,
                         ruleset: row.get(4)?,
                         refusal: row.get(5)?,
+                        behind: row.get(6)?,
                     })
                 },
             )
@@ -262,6 +285,14 @@ impl Store {
                     table.ruleset,
                     table.refusal
                 ],
+            )?;
+            conn.execute(
+                if table.behind {
+                    "INSERT OR IGNORE INTO vyrds_behind (chat, game_id) VALUES (?1, ?2)"
+                } else {
+                    "DELETE FROM vyrds_behind WHERE chat = ?1 AND game_id = ?2"
+                },
+                params![chat, game_id],
             )
         })?;
         Ok(())

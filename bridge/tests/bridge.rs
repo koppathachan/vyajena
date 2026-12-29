@@ -42,6 +42,8 @@ mod notifications;
 mod pet;
 #[path = "bridge/push.rs"]
 mod push;
+#[path = "bridge/quiet_devices.rs"]
+mod quiet_devices;
 #[path = "bridge/review_admin_invite.rs"]
 mod review_admin_invite;
 #[path = "bridge/spans.rs"]

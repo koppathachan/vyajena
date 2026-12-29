@@ -26,8 +26,9 @@ pub struct Timers {
     pub upkeep: Option<Upkeep>,
     /// This device's epoch in each group the server named an epoch for.
     pub local_epochs: BTreeMap<Vec<u8>, u64>,
-    /// The stored stalled groups (lobby and open, joined DMs/named groups),
-    /// read only while idle.
+    /// The stored groups this device waits to return to (lobby and open, joined
+    /// DMs/named groups): stalled, or paused while it was away. Read only while
+    /// idle.
     pub stalled: Vec<(Vec<u8>, String)>,
 }
 
@@ -195,6 +196,7 @@ impl<J, E: Sequenced> State<J, E> {
             self.last_link_poll = now;
             out.push(Effect::PollLinks);
         }
+        out.extend(self.due_upkeeps(now));
         out.extend(self.check_wedged(now, &local_epochs, stalled));
         out
     }
@@ -295,7 +297,8 @@ impl<J, E: Sequenced> State<J, E> {
     }
 
     /// Reports a wedged group's chat and held messages out of sync (once
-    /// each) and asks to be re-added to it (once per connection).
+    /// each) and puts this device back or asks to be re-added (once per
+    /// connection).
     pub(super) fn surface(&mut self, surface: Surface) -> Vec<Effect<J, E>> {
         let Surface {
             group_id,
@@ -304,20 +307,7 @@ impl<J, E: Sequenced> State<J, E> {
             chat,
             held,
         } = surface;
-        let mut out = Vec::new();
-        if self.wedged_readd_asked.insert(group_id.clone()) {
-            tracing::info!(reason, "wedged behind a group; asking to be re-added");
-            out.push(Effect::Queue(JobSpec::RequestReadd {
-                refused_seq: 0,
-                reason,
-                wedged: true,
-                group_id: if is_main {
-                    Vec::new()
-                } else {
-                    group_id.clone()
-                },
-            }));
-        }
+        let mut out = self.ask_to_return(&group_id, is_main, reason);
         if self.out_of_sync.insert(group_id) {
             out.push(Effect::Emit(Event::OutOfSync { chat: ChatId(chat) }));
         }

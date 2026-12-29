@@ -13,6 +13,7 @@
 use protocol::device_identity::DeviceId;
 use rusqlite::{Connection, params};
 
+use crate::membership::paused::PAUSED_MEMBERS;
 use crate::store::StoreError;
 use crate::store::records::device_id_from;
 
@@ -132,7 +133,7 @@ pub fn of_group(conn: &Connection, group_id: &[u8]) -> Result<Vec<RemoteMember>,
 /// server-federation: Minimize cross-server exposure (D5/D9). Whether a local user
 /// `username` co-participates, in some group this server HOSTS, with a member whose
 /// server is `requester_server_id`. The home holds the full roster of its own
-/// groups (`mls_members` for local members, `federation_members` for `@peer`
+/// groups (`mls_members` and the paused devices for local members, `federation_members` for `@peer`
 /// members), so it can answer this for groups it hosts. It gates serving the local
 /// user's identity over the link: a server reveals a user's identity to a peer only
 /// when they already share one of its groups, never as a general directory. A group
@@ -144,12 +145,18 @@ pub fn shares_hosted_group_with_server(
     requester_server_id: &str,
 ) -> Result<bool, StoreError> {
     conn.query_row(
-        "SELECT EXISTS (
-             SELECT 1 FROM mls_members m
-             JOIN devices d ON d.device_id = m.device_id
-             JOIN federation_members fm ON fm.group_id = m.group_id
-             WHERE d.username = ?1 AND fm.server_id = ?2
-         )",
+        &format!(
+            "SELECT EXISTS (
+                 SELECT 1 FROM mls_members m
+                 JOIN devices d ON d.device_id = m.device_id
+                 JOIN federation_members fm ON fm.group_id = m.group_id
+                 WHERE d.username = ?1 AND fm.server_id = ?2
+                 UNION ALL
+                 SELECT 1 FROM ({PAUSED_MEMBERS}) p
+                 JOIN federation_members fm ON fm.group_id = p.group_id
+                 WHERE p.username = ?1 AND fm.server_id = ?2
+             )"
+        ),
         params![username, requester_server_id],
         |row| row.get::<_, bool>(0),
     )

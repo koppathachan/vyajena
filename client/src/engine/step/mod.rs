@@ -30,8 +30,10 @@ pub mod game_exit;
 mod handshake;
 pub mod hidden;
 mod order;
+pub mod pause;
 mod read_state;
 mod recovery;
+pub mod rejoin;
 pub mod switches;
 mod tick;
 mod unread;
@@ -45,7 +47,7 @@ use crate::events::{DeviceId, Event, MessageId, UserId};
 use crate::notification::AdminEventKind;
 
 pub use handshake::{
-    DeviceNotice, JoinNotice, Joined, JoinedKind, Merged, RemovedNotice, ServerRemoves,
+    DeviceNotice, JoinNotice, Joined, JoinedKind, Merged, RemovedNotice, ServerRemoves, Standing,
     server_removes,
 };
 pub use order::{GroupRow, OwnOutcome, Rejection};
@@ -130,6 +132,9 @@ pub struct OwnCommit<J> {
     /// How many times merging it after `Accepted` failed (client-runtime: No
     /// commit is skipped).
     pub merge_failures: u32,
+    /// Set for an external commit, by which this device puts itself back
+    /// (self-rejoin: A device returns without help).
+    pub external: Option<rejoin::External>,
 }
 
 impl<J> OwnCommit<J> {
@@ -150,6 +155,7 @@ impl<J> OwnCommit<J> {
             sent: false,
             accepted: None,
             merge_failures: 0,
+            external: None,
         }
     }
 }
@@ -184,6 +190,10 @@ pub struct State<J, E> {
     pub apps_in_flight: BTreeMap<[u8; 16], MessageId>,
     /// The epoch the server said each group is at (from `STALE_EPOCH`).
     pub server_epochs: BTreeMap<Vec<u8>, u64>,
+    /// Groups the server says this device was paused in by a commit it no longer
+    /// keeps, so the own copy still shows the old leaf (self-rejoin: A device
+    /// returns without help).
+    pub unseen_pauses: BTreeSet<Vec<u8>>,
     /// When the rotation and last-resort checks last ran.
     pub last_rotation_check: Option<SystemTime>,
     /// When the lobby's own leaf is rotated (jittered once due).
@@ -195,16 +205,21 @@ pub struct State<J, E> {
     pub out_of_sync: BTreeSet<Vec<u8>>,
     /// Own messages already reported out of sync. Cleared on re-add.
     pub out_of_sync_msgs: BTreeSet<MessageId>,
-    /// Groups a re-add was asked for on this link while wedged.
+    /// Groups this device asked to be back in on this link, by its own external
+    /// commit or a re-add.
     pub wedged_readd_asked: BTreeSet<Vec<u8>>,
     /// Groups this device cannot follow until re-added, with why.
     pub wedged: BTreeMap<Vec<u8>, String>,
     /// Failed attempts to process an envelope, by group and `server_seq`.
     pub apply_failures: BTreeMap<(Vec<u8>, u64), u32>,
-    /// Re-add prompts awaiting the user's confirmation, by group and device.
-    pub readd_prompts: BTreeMap<(Vec<u8>, DeviceId), UserId>,
     /// The blob uploads of queued media messages.
     pub uploads: BTreeMap<MessageId, Upload>,
+    /// Whether this link delivered all the server held for this device.
+    pub backlog: rejoin::Backlog,
+    /// Refused external commits on this link, by group.
+    pub rejoin_refusals: BTreeMap<Vec<u8>, u32>,
+    /// What the server asked for on this link in each group.
+    pub owed_upkeep: BTreeMap<Vec<u8>, pause::OwedUpkeep>,
 }
 
 /// One thing that happened, with the facts the step needs.
@@ -250,18 +265,15 @@ pub enum Input<E> {
     OwnRejected(Rejection),
     /// Merging the accepted own commit failed; the shell put the commit back.
     OwnMergeFailed { error: String },
-    /// The server's advisory rejoin notice.
-    RejoinNotice(DeviceNotice),
-    /// The server's advisory remove prompt (an extra non-roster device).
-    RemovePrompt(DeviceNotice),
-    /// The user confirmed a re-add prompt. `side`: the group is not the
-    /// lobby; `seen`: the device's current lobby leaf key.
-    ConfirmReadd {
-        group_id: Vec<u8>,
-        device: DeviceId,
-        side: bool,
+    /// The server says a device asks to be back in a group. `standing`: what
+    /// this device's own copy says of it; `seen`: its leaf key there.
+    RejoinNotice {
+        notice: DeviceNotice,
+        standing: Standing,
         seen: Option<Vec<u8>>,
     },
+    /// The server's advisory remove prompt (an extra non-roster device).
+    RemovePrompt(DeviceNotice),
     /// A device waits to be added.
     JoinNotice(JoinNotice),
     /// A proposal was stored (or skipped).
@@ -274,6 +286,8 @@ pub enum Input<E> {
     },
     /// The server's "you were unreachable" notice.
     RemovedNotice(RemovedNotice),
+    /// The server paused this device in `group_id` by a commit it no longer keeps.
+    PausedUnseen { group_id: Vec<u8> },
     /// A commit (another member's or the own one) was merged.
     CommitMerged(Merged),
     /// A Welcome cannot be used. `kind`: its group's kind, `None` if it could
@@ -288,6 +302,22 @@ pub enum Input<E> {
     Joined(Joined),
     /// The user asked to re-sync; `stalled`: the stored stalled groups.
     Resync { stalled: Vec<(Vec<u8>, String)> },
+    /// The server answered a heartbeat: all it held was delivered before.
+    BacklogRead,
+    /// The server asks this member to do `owed` in the group, at `due`.
+    MembershipUpkeep {
+        group_id: Vec<u8>,
+        owed: crate::membership::pause::Owed,
+        due: Instant,
+    },
+    /// No external commit could be sent for the group.
+    RejoinFailed {
+        group_id: Vec<u8>,
+        is_main: bool,
+        failure: rejoin::RejoinFailure,
+    },
+    /// The own external commit was accepted and its group joined.
+    Returned { group_id: Vec<u8>, is_main: bool },
 }
 
 /// What the shell does, in order. An effect that fails ends the run; the rest
@@ -351,6 +381,12 @@ pub enum Effect<J, E> {
     SetStalled { group_id: Vec<u8>, reason: String },
     /// Tell the UI.
     Emit(Event),
+    /// Ask the user whether a device may be back in a group.
+    AskReadd {
+        group_id: Vec<u8>,
+        user: UserId,
+        device: DeviceId,
+    },
     /// Store a local admin-event notification for the group.
     AdminEvent {
         kind: AdminEventKind,
@@ -382,6 +418,7 @@ impl<J, E: Sequenced> State<J, E> {
             draining: false,
             apps_in_flight: BTreeMap::new(),
             server_epochs: BTreeMap::new(),
+            unseen_pauses: BTreeSet::new(),
             last_rotation_check: None,
             rotation_at: None,
             last_link_poll: now,
@@ -390,8 +427,10 @@ impl<J, E: Sequenced> State<J, E> {
             wedged_readd_asked: BTreeSet::new(),
             wedged: BTreeMap::new(),
             apply_failures: BTreeMap::new(),
-            readd_prompts: BTreeMap::new(),
             uploads: BTreeMap::new(),
+            backlog: rejoin::Backlog::default(),
+            rejoin_refusals: BTreeMap::new(),
+            owed_upkeep: BTreeMap::new(),
         }
     }
 
@@ -428,14 +467,12 @@ impl<J, E: Sequenced> State<J, E> {
             Input::OwnResult { msg_id, outcome } => self.own_result(msg_id, outcome),
             Input::OwnRejected(rejection) => self.own_rejected(rejection),
             Input::OwnMergeFailed { error } => self.own_merge_failed(&error),
-            Input::RejoinNotice(notice) => self.rejoin_notice(notice),
-            Input::RemovePrompt(notice) => self.remove_prompt(notice),
-            Input::ConfirmReadd {
-                group_id,
-                device,
-                side,
+            Input::RejoinNotice {
+                notice,
+                standing,
                 seen,
-            } => self.confirm_readd(group_id, device, side, seen),
+            } => handshake::rejoin_notice(notice, standing, seen),
+            Input::RemovePrompt(notice) => self.remove_prompt(notice),
             Input::JoinNotice(notice) => self.join_notice(notice),
             Input::ProposalStored {
                 group_id,
@@ -445,6 +482,10 @@ impl<J, E: Sequenced> State<J, E> {
                 is_admin,
             } => proposal_stored(group_id, server_seq, from_server && (is_dm || is_admin)),
             Input::RemovedNotice(notice) => removed_notice(&notice),
+            Input::PausedUnseen { group_id } => {
+                self.unseen_pauses.insert(group_id);
+                Vec::new()
+            }
             Input::CommitMerged(merged) => merged.effects(),
             Input::WelcomeUnusable {
                 group_id,
@@ -454,6 +495,24 @@ impl<J, E: Sequenced> State<J, E> {
             } => welcome_unusable(group_id, server_seq, reason, kind),
             Input::Joined(joined) => self.joined(joined),
             Input::Resync { stalled } => self.resync(stalled),
+            Input::BacklogRead => {
+                self.backlog = rejoin::Backlog::Read;
+                Vec::new()
+            }
+            Input::MembershipUpkeep {
+                group_id,
+                owed,
+                due,
+            } => {
+                self.membership_upkeep(group_id, owed, due);
+                Vec::new()
+            }
+            Input::RejoinFailed {
+                group_id,
+                is_main,
+                failure,
+            } => self.rejoin_failed(group_id, is_main, failure),
+            Input::Returned { group_id, is_main } => self.returned(group_id, is_main),
         }
     }
 
@@ -519,12 +578,12 @@ impl<J, E: Sequenced> State<J, E> {
     }
 
     /// Every group this device cannot follow, with why: the sticky wedges and
-    /// the stored `stalled` groups. Inactivity no longer wedges a group
-    /// (Liveness never shrinks a group).
+    /// the stored `stalled` groups, whose reason counts first. Inactivity does not
+    /// wedge a group (Liveness never ends a membership).
     pub fn wedged_groups(&self, stalled: Vec<(Vec<u8>, String)>) -> Vec<(Vec<u8>, String)> {
         let mut groups = self.wedged.clone();
         for (group_id, why) in stalled {
-            groups.entry(group_id).or_insert(why);
+            groups.insert(group_id, why);
         }
         groups.into_iter().collect()
     }
@@ -534,6 +593,7 @@ impl<J, E: Sequenced> State<J, E> {
     pub fn rejoined(&mut self, group_id: &[u8]) -> bool {
         self.wedged.remove(group_id);
         self.server_epochs.remove(group_id);
+        self.unseen_pauses.remove(group_id);
         self.wedged_readd_asked.remove(group_id);
         self.apply_failures.retain(|(g, _), _| g != group_id);
         let was = self.out_of_sync.remove(group_id);
@@ -583,6 +643,9 @@ impl<J, E: Sequenced> State<J, E> {
         self.deferred.clear();
         self.apps_in_flight.clear();
         self.wedged_readd_asked.clear();
+        self.backlog = rejoin::Backlog::Unknown;
+        self.rejoin_refusals.clear();
+        self.owed_upkeep.clear();
         if let Some(own) = self.own_commit.as_mut() {
             own.sent = false;
         }
@@ -633,8 +696,8 @@ fn proposal_stored<J, E>(group_id: Vec<u8>, server_seq: u64, commit: bool) -> Ve
     out
 }
 
-/// group-membership: Inactive devices are kept out; Liveness never shrinks a
-/// group. Being marked undeliverable does not remove this device: nothing is
+/// group-membership: Inactive devices are kept out; Liveness never ends a
+/// membership. Being marked undeliverable does not remove this device: nothing is
 /// stalled or wedged. Outside a DM, and with a group, the pet starves and the
 /// UI is told since when.
 fn removed_notice<J, E>(notice: &RemovedNotice) -> Vec<Effect<J, E>> {

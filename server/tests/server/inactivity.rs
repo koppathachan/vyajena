@@ -1,11 +1,11 @@
 //! group-membership: Inactive devices are kept out; Automatic re-add;
 //! key-directory: Replenishment signal. Over `Messaging.Connect`, with the
-//! manual clock standing in for a week in a drawer.
+//! manual clock standing in for a month in a drawer.
 
 use std::time::{Duration, SystemTime};
 
 use crate::support::clients::{TestDevice, TestUser};
-use crate::support::harness::TestServer;
+use crate::support::harness::{TestServer, authed};
 use crate::support::messaging::{
     Stream, World, commit_envelope, fetch, offline, receive, reconnect, say, wait_offline, world,
 };
@@ -47,49 +47,59 @@ async fn inactive_count(server: &TestServer) -> i64 {
         .await
 }
 
-/// Bob's phone goes offline right after the admin's message M; the admin,
-/// the laptop and `others` keep connecting. 7 days and a minute later the
-/// sweep marks the phone inactive. Returns M's `accepted_at`.
+/// Bob's phone goes offline; five days later it misses the admin's message M.
+/// The admin, the laptop and `others` keep connecting. 30 days and a minute after
+/// it left, the sweep marks the phone inactive; M is still queued for it. Returns
+/// when it was marked.
 async fn phone_in_drawer(
     w: &mut World,
     others: &mut [(&mut TestDevice, &mut Stream)],
 ) -> SystemTime {
     w.phone_stream = offline(&w.conn, &w.phone).await;
     wait_offline(&w.server, &w.phone).await;
+    w.server.clock.advance(5 * DAY);
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+    for (device, stream) in others.iter_mut() {
+        **stream = reconnect(&w.conn, device).await;
+    }
     say(
         &mut w.admin,
         &mut w.admin_stream,
         b"M, which the phone misses",
     )
     .await;
-    let m_at = w.server.clock_now();
     receive(&mut w.laptop_stream, &mut w.laptop).await;
     for (device, stream) in others.iter_mut() {
         receive(stream, device).await;
     }
-
-    w.server.clock.advance(4 * DAY);
-    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
-    w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
-    for (device, stream) in others.iter_mut() {
-        **stream = reconnect(&w.conn, device).await;
-    }
-    w.server.clock.advance(3 * DAY + Duration::from_secs(60));
+    w.server.clock.advance(25 * DAY + Duration::from_secs(60));
     w.server.sweep().await;
-    m_at
+    w.server.clock_now()
+}
+
+/// Bob's phone, back on `w.phone_stream`, reads M.
+async fn reads_m(w: &mut World) {
+    let m = w.phone_stream.envelope().await;
+    assert_eq!(m.kind, Kind::Application as i32);
+    assert_eq!(
+        w.phone.read_message(&m.ciphertext),
+        b"M, which the phone misses"
+    );
+    w.phone_stream.ack(m.server_seq).await;
 }
 
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn phone_left_in_a_drawer_is_undeliverable() {
     let mut w = world().await;
-    let m_at = phone_in_drawer(&mut w, &mut []).await;
+    let marked_at = phone_in_drawer(&mut w, &mut []).await;
 
-    // Undeliverable: its queue deleted, nothing more queued for it, and the
-    // missed-since stamp points at the message it first missed.
+    // Undeliverable: what is queued for it stays, nothing more is queued, and
+    // the missed-since stamp says from when.
     assert_eq!(inactive_count(&w.server).await, 1);
-    assert_eq!(queued(&w.server, &w.phone).await, 0);
+    assert_eq!(queued(&w.server, &w.phone).await, 1);
     let missed: i64 = w
         .server
         .query(|db| {
@@ -98,9 +108,9 @@ async fn phone_left_in_a_drawer_is_undeliverable() {
             })
         })
         .await;
-    assert_eq!(missed, server::runtime::clock::unix_millis(m_at));
+    assert_eq!(missed, server::runtime::clock::unix_millis(marked_at));
 
-    // Liveness never shrinks a group: the server owes no Remove, so no
+    // Liveness never ends a membership: the server owes no Remove, so no
     // `pi_removes` row, and the phone stays a member. The members reconnect and
     // hear no proposal; a new message is simply not queued for the phone.
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);
@@ -108,7 +118,7 @@ async fn phone_left_in_a_drawer_is_undeliverable() {
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
     say(&mut w.laptop, &mut w.laptop_stream, b"M2").await;
-    assert_eq!(queued(&w.server, &w.phone).await, 0);
+    assert_eq!(queued(&w.server, &w.phone).await, 1);
     assert!(is_member(&w.server, &w.phone).await);
 }
 
@@ -131,9 +141,8 @@ async fn admin_commits(w: &mut World, epoch: u64, commit: Vec<u8>) -> u64 {
 #[tokio::test]
 async fn handshakes_issued_while_undeliverable_are_waiting_on_return() {
     let mut w = world().await;
-    let m_at = phone_in_drawer(&mut w, &mut []).await;
+    let marked_at = phone_in_drawer(&mut w, &mut []).await;
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
-    rejoin_for(w.admin_stream.next().await);
 
     let epoch = w.admin.epoch();
     let update = w.admin.self_update();
@@ -155,7 +164,8 @@ async fn handshakes_issued_while_undeliverable_are_waiting_on_return() {
 
     w.phone.authenticate(&w.conn).await;
     w.phone_stream = Stream::open(&w.conn, &w.phone).await;
-    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    assert_eq!(removed_since(w.phone_stream.next().await), marked_at);
+    reads_m(&mut w).await;
     let got = receive(&mut w.phone_stream, &mut w.phone).await;
     assert_eq!((got.kind, got.server_seq), (Kind::Commit as i32, first));
     let got = receive(&mut w.phone_stream, &mut w.phone).await;
@@ -186,9 +196,10 @@ async fn handshakes_issued_while_undeliverable_expire_too() {
     let epoch = w.admin.epoch();
     let update = w.admin.self_update();
     admin_commits(&mut w, epoch, update).await;
-    assert_eq!(queued(&w.server, &w.phone).await, 1);
+    // M and the commit.
+    assert_eq!(queued(&w.server, &w.phone).await, 2);
 
-    w.server.clock.advance(29 * DAY);
+    w.server.clock.advance(59 * DAY);
     w.server.sweep().await;
     assert_eq!(queued(&w.server, &w.phone).await, 1);
     w.server.clock.advance(2 * DAY);
@@ -231,31 +242,26 @@ fn rejoin_for(frame: Out) -> pb::DeviceRef {
 }
 
 // spec: group-membership/admin-is-told-when-a-member-goes-inactive
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/inactive-devices-are-kept-out
 #[tokio::test]
-async fn back_from_holiday_the_phone_is_a_member_and_the_admin_is_prompted() {
+async fn back_from_holiday_the_phone_is_a_member_and_nobody_was_prompted() {
     let mut w = world().await;
-    let m_at = phone_in_drawer(&mut w, &mut []).await;
-    w.server.clock.advance(3 * DAY);
+    let marked_at = phone_in_drawer(&mut w, &mut []).await;
+    w.server.clock.advance(DAY);
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
 
-    // Bob's phone comes back after 10 days. It is still a member — inactivity
-    // never removed it — and it is told it was undeliverable, with the
-    // since-when.
+    // Bob's phone comes back after 31 days. It is still a member — inactivity
+    // never removed it — it is told it was undeliverable, with the since-when,
+    // and it reads what was queued before that.
     w.phone.authenticate(&w.conn).await;
     w.phone_stream = Stream::open(&w.conn, &w.phone).await;
-    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    assert_eq!(removed_since(w.phone_stream.next().await), marked_at);
+    reads_m(&mut w).await;
     assert!(is_member(&w.server, &w.phone).await);
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);
 
-    // The admin is prompted to re-add it; nothing is committed by the server.
-    // The admin acting on the prompt is tested end to end in
-    // client/tests/manual_readd.rs.
-    assert_eq!(
-        rejoin_for(w.admin_stream.next().await),
-        w.phone.device_ref()
-    );
-    assert!(is_member(&w.server, &w.phone).await);
+    w.admin_stream.sync().await;
+    w.admin_stream.assert_quiet().await;
 }
 
 // group-resync G3: the "undeliverable" notice is durable. A device offline when
@@ -264,26 +270,26 @@ async fn back_from_holiday_the_phone_is_a_member_and_the_admin_is_prompted() {
 #[tokio::test]
 async fn undeliverable_while_offline_is_told_on_next_connect() {
     let mut w = world().await;
-    let m_at = phone_in_drawer(&mut w, &mut []).await;
+    let marked_at = phone_in_drawer(&mut w, &mut []).await;
 
     // The phone was offline the whole time and was never removed. On its next
     // connect the server delivers the undeliverable notice with the since-when,
     // so the app can show it instead of leaving the user with no indication.
     w.phone.authenticate(&w.conn).await;
     w.phone_stream = Stream::open(&w.conn, &w.phone).await;
-    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    assert_eq!(removed_since(w.phone_stream.next().await), marked_at);
     assert!(is_member(&w.server, &w.phone).await);
 }
 
-// The admin confirms the re-add before the phone is back: the phone is active
-// again, yet it still hears, once, since when messages were not kept, and hears
-// it before the Welcome.
+// The admin re-adds the phone on its own accord before it is back: the phone is
+// active again, yet it still hears, once, since when messages were not kept, and
+// hears it before the Welcome.
 // spec: direct-messages/inactivity-across-groups
-// spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test]
 async fn re_added_while_away_is_still_told_on_next_connect() {
     let mut w = world().await;
-    let m_at = admin_prompted_on_connect(&mut w).await;
+    let marked_at = phone_in_drawer(&mut w, &mut []).await;
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
 
     let key_packages = fetch(&w.conn, &w.admin, &w.bob).await;
     let epoch = w.admin.epoch();
@@ -297,7 +303,8 @@ async fn re_added_while_away_is_still_told_on_next_connect() {
 
     w.phone.authenticate(&w.conn).await;
     w.phone_stream = Stream::open(&w.conn, &w.phone).await;
-    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    assert_eq!(removed_since(w.phone_stream.next().await), marked_at);
+    reads_m(&mut w).await;
     let envelope = w.phone_stream.envelope().await;
     assert_eq!(envelope.kind, Kind::Welcome as i32);
     assert_eq!(envelope.server_seq, seq);
@@ -308,9 +315,10 @@ async fn re_added_while_away_is_still_told_on_next_connect() {
     w.phone_stream.assert_quiet().await;
 }
 
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/inactive-devices-are-kept-out
+// spec: group-membership/admin-is-told-when-a-member-goes-inactive
 #[tokio::test]
-async fn only_the_admin_is_prompted_to_re_add_in_the_lobby() {
+async fn nobody_is_prompted_about_a_quiet_phone_on_connect() {
     let mut w = world().await;
     phone_in_drawer(&mut w, &mut []).await;
     w.server.clock.advance(DAY);
@@ -318,22 +326,15 @@ async fn only_the_admin_is_prompted_to_re_add_in_the_lobby() {
     wait_offline(&w.server, &w.admin).await;
     wait_offline(&w.server, &w.laptop).await;
     w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
 
-    // Alice's laptop is not an admin: it may not re-add Bob's phone in the
-    // lobby and is told nothing about it (Manual re-add: an admin owns lobby
-    // membership).
-    w.laptop_stream.sync().await;
-    w.laptop_stream.assert_quiet().await;
-
-    // Only the admin, on its next connect, is prompted to re-add the still-away
-    // phone — a durable prompt, so an admin offline at the sweep still hears.
-    // The server commits nothing: the phone stays a member, with no proposal.
-    w.admin.authenticate(&w.conn).await;
-    w.admin_stream = Stream::open(&w.conn, &w.admin).await;
-    assert_eq!(
-        rejoin_for(w.admin_stream.next().await),
-        w.phone.device_ref()
-    );
+    // Neither Alice's laptop nor the admin, who was offline at the sweep, hears
+    // of the still-away phone, on connect or at a later sweep.
+    w.server.sweep().await;
+    for stream in [&mut w.laptop_stream, &mut w.admin_stream] {
+        stream.sync().await;
+        stream.assert_quiet().await;
+    }
     assert!(is_member(&w.server, &w.phone).await);
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);
 }
@@ -370,21 +371,34 @@ async fn device_low_on_keypackages_is_told_when_it_connects() {
     }
 }
 
-/// The admin's next connect after the phone went undeliverable while every
-/// helper was away: it carries the re-add prompt for the phone. Returns when
-/// the message the phone first missed was accepted.
-async fn admin_prompted_on_connect(w: &mut World) -> SystemTime {
-    let m_at = phone_in_drawer(w, &mut []).await;
-    w.server.clock.advance(DAY);
+/// Bob's phone asks to be added to the lobby again while the admin is away; the
+/// admin's next connect carries the prompt for it (Re-add into a DM or named
+/// group).
+async fn admin_prompted_on_connect(w: &mut World) {
+    w.admin_stream = offline(&w.conn, &w.admin).await;
     wait_offline(&w.server, &w.admin).await;
-    wait_offline(&w.server, &w.laptop).await;
-    w.admin.authenticate(&w.conn).await;
+    let response = w
+        .conn
+        .keys()
+        .request_readd(authed(
+            w.phone.token(),
+            pb::RequestReaddRequest {
+                refused_welcome_seq: 0,
+                reason: "a commit could not be applied".into(),
+                key_packages: (0..5).map(|_| w.phone.key_package()).collect(),
+                last_resort_key_package: w.phone.key_package(),
+                group_id: Vec::new(),
+            },
+        ))
+        .await
+        .check("RequestReadd")
+        .into_inner();
+    assert_eq!(response.outcome(), pb::ReaddOutcome::Asked);
     w.admin_stream = Stream::open(&w.conn, &w.admin).await;
     assert_eq!(
         rejoin_for(w.admin_stream.next().await),
         w.phone.device_ref()
     );
-    m_at
 }
 
 // spec: group-membership/advisory-prompts-are-not-repeated
@@ -409,8 +423,8 @@ async fn a_new_epoch_prompts_again() {
     let mut w = world().await;
     admin_prompted_on_connect(&mut w).await;
 
-    // A commit moves the lobby to its next epoch while the phone is still
-    // undeliverable: the admin is prompted once more on its next connect, and
+    // A commit moves the lobby to its next epoch while the phone still waits to
+    // be added again: the admin is prompted once more on its next connect, and
     // only once.
     let epoch = w.admin.epoch();
     let update = w.admin.self_update();

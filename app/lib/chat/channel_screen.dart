@@ -9,6 +9,7 @@ import '../core/core_service.dart';
 import '../shell/desktop_pane.dart';
 import 'chat_model.dart';
 import 'chat_screen.dart';
+import 'group_info_screen.dart';
 import 'share_mention.dart';
 
 /// The banner of an archived channel.
@@ -85,6 +86,7 @@ enum ChannelMenuEntry {
   join('Join channel'),
   leave('Leave channel'),
   share('Share channel'),
+  info('Channel info'),
   archive('Archive channel');
 
   const ChannelMenuEntry(this.label);
@@ -100,6 +102,7 @@ enum ChannelMenuEntry {
     if (!joined && !archived) join,
     if (joined) leave,
     if (!archived) share,
+    info,
     if (admin && !archived) archive,
   ];
 
@@ -113,6 +116,7 @@ enum ChannelMenuEntry {
     join => setChannelJoined(context, core, chatId, true),
     leave => setChannelJoined(context, core, chatId, false),
     share => shareChannel(context, core, chatId),
+    info => showGroupInfo(context, core, chatId, title: title, channel: true),
     archive => confirmArchiveChannel(context, core, chatId, title),
   };
 }

@@ -11,11 +11,11 @@ use crate::DAY;
 
 /// A member device that has not connected for this long is inactive
 /// (Inactive devices are kept out).
-pub const INACTIVITY_TIMEOUT: Duration = Duration::from_secs(7 * DAY);
+pub const INACTIVITY_TIMEOUT: Duration = Duration::from_secs(30 * DAY);
 
 /// A device commits an update of its own leaf once its leaf is this old (Own
-/// leaf rotation; open decision #4). Matches [`INACTIVITY_TIMEOUT`], so a quiet
-/// group still moves its keys forward weekly.
+/// leaf rotation; open decision #4), so a quiet group still moves its keys forward
+/// weekly.
 pub const OWN_LEAF_MAX_AGE: Duration = Duration::from_secs(7 * DAY);
 
 /// How often a connected device checks whether its leaf is due, besides on
@@ -264,6 +264,15 @@ pub fn parse_channels_extension(data: &[u8]) -> bool {
     data == b"channels"
 }
 
+/// MLS extension type of the group context extension that lists the group's
+/// paused devices (device-pause: Paused list in the group context, change
+/// `quiet-devices-self-rejoin`). Its `extension_data` is a
+/// [`PausedSet`](crate::device_pause::PausedSet). A core that lists this type in
+/// the capabilities of its KeyPackages and leaves knows pauses and self-rejoins;
+/// a group may use either only while every leaf lists it (device-pause: Pause
+/// needs every member's app).
+pub const PAUSE_EXTENSION_TYPE: u16 = 0xF0AA;
+
 /// The kind of a group the server holds (group-membership: Membership state on
 /// the server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,6 +401,13 @@ pub enum ProposalKind<'a> {
         /// User id of the removed device.
         target_user: &'a str,
     },
+    /// Removes the leaf of a device the same commit records as paused, whosever
+    /// it is. Only for a device that
+    /// [`check_paused_change`](crate::device_pause::check_paused_change) returned.
+    Pause,
+    /// Replaces the group context extensions in a way
+    /// [`check_paused_change`](crate::device_pause::check_paused_change) allowed.
+    PausedList,
     /// Any other proposal type (PreSharedKey, ReInit, ExternalInit,
     /// GroupContextExtensions, custom ...), by its RFC 9420 code point.
     Other {
@@ -445,7 +461,9 @@ pub struct CommitAuthorityError {
 ///   only updates the committer's leaf through its path, is always allowed);
 /// - an Add of a device certified for the committer's own user;
 /// - a Remove of a device of the committer's own user;
-/// - a Remove the server issued as external sender, whatever its target.
+/// - a Remove the server issued as external sender, whatever its target;
+/// - a pause or another change of the paused list that
+///   [`check_paused_change`](crate::device_pause::check_paused_change) allowed.
 ///
 /// Returns the first proposal that breaks the rule. Proposal order does not
 /// matter (OpenMLS does not keep it).
@@ -469,6 +487,7 @@ fn member_violation(committer: &Committer<'_>, proposal: &Proposal<'_>) -> Optio
         (ProposalSender::Server, ProposalKind::Remove { .. }) => None,
         (ProposalSender::Server | ProposalSender::Other, _) => Some(Violation::NotAllowed),
         (ProposalSender::Member { .. }, ProposalKind::Other { .. }) => Some(Violation::NotAllowed),
+        (ProposalSender::Member { .. }, ProposalKind::Pause | ProposalKind::PausedList) => None,
         (ProposalSender::Member { leaf_index }, ProposalKind::Update) => {
             (leaf_index != committer.leaf_index).then_some(Violation::UpdateOfAnotherLeaf)
         }

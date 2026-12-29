@@ -25,7 +25,7 @@ use super::log;
 use super::write::{self, Context, Outcome};
 use crate::auth::Caller;
 use crate::dms;
-use crate::membership::{group, inactivity, joins, prompts};
+use crate::membership::{group, inactivity, joins, paused, prompts, upkeep};
 use crate::pb;
 use crate::pb::client_frame::Frame as In;
 use crate::pb::envelope::Kind;
@@ -128,10 +128,22 @@ impl Session {
         let now = self.state.clock.now();
         let server_id = self.state.config.server_id.clone();
         let protocol_version = self.protocol_version;
+        let keys = self.state.keys.clone();
+        let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let info = self
             .store(move |conn| {
                 let tx = conn.transaction()?;
-                let info = connect_info(&tx, &caller, &server_id, protocol_version, now)?;
+                let ctx = Context {
+                    server_id: &server_id,
+                    keys: &keys,
+                    now,
+                    limits,
+                    referee: referee.as_deref(),
+                    hub: &hub,
+                };
+                let info = connect_info(&tx, &ctx, &caller, protocol_version)?;
                 tx.commit()?;
                 Ok(info)
             })
@@ -367,6 +379,7 @@ impl Session {
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
                 let referee = self.state.config.game.referee.clone();
+                let hub = self.state.hub.clone();
                 let gid = group_id.clone();
                 let step = self
                     .store(move |conn| {
@@ -440,6 +453,7 @@ impl Session {
                             now,
                             limits,
                             referee: referee.as_deref(),
+                            hub: &hub,
                         };
                         let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
                         if matches!(outcome, Outcome::Accepted { .. }) {
@@ -587,11 +601,11 @@ pub(crate) fn can_readd(
 
 fn connect_info(
     conn: &rusqlite::Connection,
+    ctx: &Context<'_>,
     caller: &Caller,
-    server_id: &str,
     protocol_version: u32,
-    now: std::time::SystemTime,
 ) -> Result<ConnectInfo, StoreError> {
+    let (server_id, now) = (ctx.server_id, ctx.now);
     let device_id = caller.device_id;
     inactivity::touch(conn, &device_id, now)?;
     log::clear_alerted(conn, &device_id)?;
@@ -605,7 +619,7 @@ fn connect_info(
         let missed_since = inactivity::take_missed_notice(conn, &device_id)?
             .or(inactive.as_ref().map(|inactive| inactive.missed_since));
         if let Some(missed_since) = missed_since {
-            // It was undeliverable while away. Liveness never shrinks a group,
+            // It was undeliverable while away. Liveness never ends a membership,
             // so it never left: tell it once it was unreachable and since when
             // (per group and DM), then — if it only went quiet — clear the mark
             // so the server queues for it again and it resumes as a full member.
@@ -645,17 +659,15 @@ fn connect_info(
             }
             // channels: Everyone is in the channels group; its admins add.
             frames.extend(crate::channels::notices_for(conn, &device_id, server_id)?);
-            // group-membership: Admin is told when a member goes inactive. The
-            // admin learns of every member of this group still undeliverable and
-            // may re-add one it judges gone — durable, so an admin that was
-            // offline at the sweep still hears. A member that came back on its
-            // own was already cleared and is not offered. Once per lobby epoch
-            // (Advisory prompts are not repeated).
-            for (down, user) in inactivity::undeliverable(conn, &group_id)? {
+            // group-membership: Re-add into a DM or named group. A lobby member
+            // that asked to be added again while this device was away. Once per
+            // lobby epoch (Advisory prompts are not repeated). A member that is
+            // only undeliverable raises nothing (Inactive devices are kept out).
+            for (waiting, user) in inactivity::asked_for_readd(conn, &group_id)? {
                 if can_readd(
                     &device_id,
                     &caller.username,
-                    &down,
+                    &waiting,
                     &user,
                     &lobby_admins,
                     false,
@@ -663,13 +675,13 @@ fn connect_info(
                     conn,
                     &device_id,
                     &group_id,
-                    &down,
+                    &waiting,
                     prompts::Kind::Rejoin,
                     lobby_epoch,
                 )? {
                     frames.push(rejoin_notice(
                         &group_id,
-                        device_ref(&down, &user, server_id),
+                        device_ref(&waiting, &user, server_id),
                     ));
                 }
             }
@@ -710,6 +722,21 @@ fn connect_info(
                         ));
                     }
                 }
+                // self-rejoin: Return setting, Return limit. A paused device that
+                // asked while this helper was away.
+                frames.extend(write::asking_notices_for(conn, ctx, &row, &device_id)?);
+            }
+        }
+        // self-rejoin: A device returns without help. A device that stayed away past
+        // `commit_log_ttl` no longer gets the commit that paused it, so it hears of
+        // the pause here, on every connect until it is back. No `missed_since`: that
+        // is told once, above.
+        for group_id in paused::groups_of(conn, &device_id)? {
+            if !log::has_queued_commit(conn, &device_id, &group_id)? {
+                frames.push(frame(Out::RemovedNotice(pb::RemovedNotice {
+                    group_id,
+                    missed_since: None,
+                })));
             }
         }
         for (group_id, at) in log::gaps(conn, &device_id)? {
@@ -737,6 +764,15 @@ fn connect_info(
             &caller.username,
             server_id,
         )?);
+    }
+    // device-pause: A quiet device is paused. What this device is asked to commit
+    // in each of its groups; a stream below version 7 does not know the frame.
+    if protocol_version >= protocol::wire_transport::MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION {
+        for row in group::groups_of(conn, &device_id)? {
+            if upkeep::helpers(conn, &row.group_id)?.contains(&device_id) {
+                frames.extend(upkeep::owed(conn, &ctx.commit(), &row)?);
+            }
+        }
     }
     // key-directory: Replenishment signal, for a count that dropped while
     // the device was away.

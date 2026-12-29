@@ -428,6 +428,8 @@ fn log_config(config: &Config) {
         queue_entry_ttl_secs = l.queue_entry_ttl.as_secs(),
         commit_log_ttl_secs = l.commit_log_ttl.as_secs(),
         queue_cap = l.queue_cap as u64,
+        pause_enabled = l.pause_enabled,
+        pause_return_limit_secs = l.pause_return_limit.as_secs(),
         stream_idle_timeout_secs = l.stream_idle_timeout.as_secs(),
         http2_keepalive_interval_secs = l.http2_keepalive_interval.as_secs(),
         http2_keepalive_timeout_secs = l.http2_keepalive_timeout.as_secs(),
@@ -455,6 +457,17 @@ fn log_config(config: &Config) {
         game_referee = config.game.referee.as_deref().unwrap_or("-"),
         "effective configuration"
     );
+    // message-delivery: Commit log. A device paused after `inactivity_timeout`
+    // still holds messages up to `queue_entry_ttl` old when it returns, and needs
+    // the commits from before them to read them.
+    let needed = l.inactivity_timeout.saturating_add(l.queue_entry_ttl);
+    if l.commit_log_ttl < needed {
+        tracing::warn!(
+            commit_log_ttl_secs = l.commit_log_ttl.as_secs(),
+            needed_secs = needed.as_secs(),
+            "commit_log_ttl is shorter than inactivity_timeout + queue_entry_ttl: a returning device may not be able to read messages still held for it"
+        );
+    }
     // wire-transport: Minimum app version is enforced. Clients drop their
     // per-leaf capability gates on the strength of the minimum (change
     // `referee-always-on`, D2), so an unset one is worth a warning.

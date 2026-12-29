@@ -11,7 +11,7 @@ use rusqlite::Transaction;
 
 use super::log;
 use super::write::{self, Context};
-use crate::membership::{GroupState, group, inactivity};
+use crate::membership::{GroupState, group, inactivity, upkeep};
 use crate::pb;
 use crate::push::Skip;
 use crate::runtime::State;
@@ -29,10 +29,12 @@ struct Swept {
     /// notifiable entry.
     skipped: Vec<(DeviceId, Skip, Option<u64>)>,
     gaps: Vec<(DeviceId, SystemTime, Vec<u8>)>,
-    /// Advisory re-add prompts to admin/peer devices for members marked
-    /// undeliverable this sweep (group-membership: Admin is told when a member
-    /// goes inactive).
-    rejoin: Vec<(DeviceId, pb::ServerFrame)>,
+    /// Advisory prompts to admin devices about roster drift (group-roster:
+    /// Reconciler surfaces drift).
+    drift: Vec<(DeviceId, pb::ServerFrame)>,
+    /// What connected member devices are asked to commit (device-pause: A quiet
+    /// device is paused).
+    upkeep: Vec<(DeviceId, pb::ServerFrame)>,
 }
 
 fn before(now: SystemTime, by: Duration) -> SystemTime {
@@ -52,11 +54,10 @@ fn sweep_in(
     }
     let mut notify = Vec::new();
     let mut gaps = Vec::new();
-    let mut rejoin = Vec::new();
     let stale =
         inactivity::stale_members(conn, before(now, ctx.limits.inactivity_timeout), connected)?;
     for device_id in &stale {
-        rejoin.extend(write::mark_undeliverable(conn, ctx, device_id)?);
+        write::mark_undeliverable(conn, ctx, device_id)?;
     }
     for row in group::open_groups(conn)? {
         if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty()
@@ -79,7 +80,18 @@ fn sweep_in(
     }
     // group-roster: Reconciler surfaces drift (change `roster-of-record`). The
     // group is unchanged; these only prompt the admin/peer to act.
-    rejoin.extend(write::reconcile_prompts(conn, ctx, connected)?);
+    let drift = write::reconcile_prompts(conn, ctx, connected)?;
+    let mut owed = Vec::new();
+    for row in group::open_groups_with_channels(conn)? {
+        let Some(frame) = upkeep::owed(conn, &ctx.commit(), &row)? else {
+            continue;
+        };
+        for helper in upkeep::helpers(conn, &row.group_id)? {
+            if connected.contains(&helper) {
+                owed.push((helper, frame.clone()));
+            }
+        }
+    }
     log::expire_commit_log(conn, before(now, ctx.limits.commit_log_ttl))?;
     log::dedup_prune(conn, before(now, ctx.limits.dedup_min_retention))?;
     log::collect_garbage(conn)?;
@@ -120,14 +132,17 @@ fn sweep_in(
         catch_up,
         skipped,
         gaps,
-        rejoin,
+        drift,
+        upkeep: owed,
     })
 }
 
 /// Runs one sweep at the clock's current time: marks devices inactive that
-/// have not connected for 7 days, reissues the server's pending Removes, expires
-/// week-old application entries (sending connected devices their gap notice
-/// now; the others get it when they connect), and prunes dedup records.
+/// have not connected for `inactivity_timeout`, reissues the server's pending
+/// Removes, expires application entries past `queue_entry_ttl` (sending
+/// connected devices their gap notice now; the others get it when they connect),
+/// asks connected members for the membership upkeep their groups are owed, and
+/// prunes dedup records.
 pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let connected: Vec<DeviceId> = state
         .hub
@@ -140,6 +155,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let server_id = state.config.server_id.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let swept = state
         .store
         .call(move |conn| {
@@ -150,6 +166,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let swept = sweep_in(&tx, &ctx, &connected)?;
             tx.commit()?;
@@ -170,9 +187,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 .await?;
         }
     }
-    // group-membership: Admin is told when a member goes inactive. The group is
-    // unchanged; this only prompts the admin/peer to re-add if they choose to.
-    for (device, notice) in swept.rejoin {
+    for (device, notice) in swept.drift.into_iter().chain(swept.upkeep) {
         state.hub.send_frame(&device, notice);
     }
     for (device_id, skip, newest) in swept.skipped {

@@ -7,6 +7,8 @@
 //! need, runs them inside a store transaction, sends the result and merges or
 //! clears it when the server answers.
 
+pub mod pause;
+
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::{
     KeyPackage, KeyPackageIn, LeafNodeIndex, LeafNodeParameters, MlsGroup, Proposal,
@@ -18,8 +20,9 @@ use openmls_traits::signatures::Signer;
 use crate::events::{DeviceId, UserId};
 use crate::identity::VerifiedCertificate;
 use crate::identity::certificate;
+use crate::mls::group::{self as mls_group, wire};
 use crate::mls::verify::{LeafClaim, LeafProblem, members};
-use crate::mls::{MlsError, MlsProvider, group::wire};
+use crate::mls::{MlsError, MlsProvider};
 use crate::pb;
 
 /// A commit this device staged (pending in OpenMLS until the server answers).
@@ -31,6 +34,9 @@ pub struct StagedOwnCommit {
     pub commit: Vec<u8>,
     /// The TLS-serialized Welcome, when it adds devices.
     pub welcome: Option<Vec<u8>>,
+    /// The TLS-serialized GroupInfo of the epoch it creates, when every leaf then
+    /// lists `0xF0AA` (self-rejoin: Fresh group state for a returning device).
+    pub group_info: Option<Vec<u8>>,
 }
 
 /// What to put in one commit.
@@ -46,10 +52,13 @@ pub struct CommitPlan {
     /// admin-roles: Group admins change their group's admin set. The new
     /// group context extensions, as one GroupContextExtensions proposal.
     pub context: Option<openmls::prelude::Extensions<openmls::prelude::GroupContext>>,
+    /// device-pause: what the commit changes in the paused list on purpose.
+    pub paused: pause::PausePlan,
 }
 
 /// Stages a commit with `plan` plus every pending proposal (the server's
-/// inactivity Removes; OpenMLS commits the proposal store by reference).
+/// Removes; OpenMLS commits the proposal store by reference). The paused list
+/// follows the devices that leave and come ([`pause::paused_after`]).
 pub fn stage(
     group: &mut MlsGroup,
     provider: &MlsProvider,
@@ -57,8 +66,17 @@ pub fn stage(
     plan: CommitPlan,
 ) -> Result<StagedOwnCommit, MlsError> {
     let epoch = group.epoch().as_u64();
+    let context = match pause::paused_after(group, &plan)? {
+        Some(paused) => {
+            let extensions = plan.context.as_ref().unwrap_or(group.extensions());
+            Some(mls_group::with_paused_set(extensions, &paused)?)
+        }
+        None => plan.context,
+    };
+    let adds_devices = !plan.adds.is_empty();
+    let others_pause = others_pause_after(group, &plan.adds, &plan.removes, &plan.paused.pause);
     let mut builder = group.commit_builder();
-    if let Some(extensions) = plan.context {
+    if let Some(extensions) = context {
         builder = builder
             .propose_group_context_extensions(extensions)
             .map_err(|e| MlsError::new("proposing the group context", e))?;
@@ -67,27 +85,70 @@ pub fn stage(
     if plan.force_path {
         builder = builder.leaf_node_parameters(
             LeafNodeParameters::builder()
-                .with_capabilities(crate::mls::group::capabilities())
+                .with_capabilities(mls_group::capabilities())
                 .build(),
         );
     }
     let bundle = builder
         .propose_adds(plan.adds)
-        .propose_removals(plan.removes)
+        .propose_removals(plan.removes.into_iter().chain(plan.paused.pause))
         .force_self_update(plan.force_path)
         .consume_proposal_store(true)
         .load_psks(provider.storage())
         .map_err(|e| MlsError::new("loading PSKs", e))?
+        // A Welcome needs the tree; a returning device gets the server's copy.
+        .use_ratchet_tree_extension(adds_devices)
+        .create_group_info(true)
         .build(provider.rand(), provider.crypto(), signer, |_| true)
         .map_err(|e| MlsError::new("building a commit", e))?
         .stage_commit(provider)
         .map_err(|e| MlsError::new("staging a commit", e))?;
-    let welcome = bundle.to_welcome_msg().map(|w| wire(&w)).transpose()?;
+    let own_pauses = group
+        .pending_commit()
+        .and_then(|staged| staged.update_path_leaf_node())
+        .or_else(|| group.own_leaf_node())
+        .is_some_and(mls_group::leaf_pauses);
+    let (commit, welcome, group_info) = bundle.into_messages();
     Ok(StagedOwnCommit {
         epoch,
-        commit: wire(bundle.commit())?,
-        welcome,
+        commit: wire(&commit)?,
+        welcome: welcome.as_ref().map(wire).transpose()?,
+        group_info: group_info
+            .filter(|_| own_pauses && others_pause)
+            .as_ref()
+            .map(wire)
+            .transpose()?,
     })
+}
+
+/// Whether every leaf but this device's own lists `0xF0AA` once a commit with
+/// these Adds and Removes, and every pending Remove, is applied.
+fn others_pause_after(
+    group: &MlsGroup,
+    adds: &[KeyPackage],
+    removes: &[LeafNodeIndex],
+    pauses: &[LeafNodeIndex],
+) -> bool {
+    let by_server = pending_removals(group);
+    let own = group.own_leaf_index();
+    let stays = |leaf: &LeafNodeIndex| {
+        *leaf != own
+            && !removes.contains(leaf)
+            && !pauses.contains(leaf)
+            && !by_server.contains(leaf)
+    };
+    group
+        .members()
+        .filter(|member| stays(&member.index))
+        .all(|member| {
+            group
+                .public_group()
+                .leaf(member.index)
+                .is_some_and(mls_group::leaf_pauses)
+        })
+        && adds
+            .iter()
+            .all(|added| mls_group::leaf_pauses(added.leaf_node()))
 }
 
 /// A KeyPackage the server handed out, checked before it is added
@@ -177,7 +238,7 @@ pub fn pending_removals(group: &MlsGroup) -> Vec<LeafNodeIndex> {
         .collect()
 }
 
-/// group-membership: Liveness never shrinks a group. The leaves the server's
+/// group-membership: Liveness never ends a membership. The leaves the server's
 /// pending Remove proposals target in `group` (external sender `server`). With
 /// inactivity issuing no proposal, every such Remove is of a revoked or re-keyed
 /// leaf and any member commits it; the caller uses this only to spare its own
@@ -226,6 +287,7 @@ pub fn commit_envelope(
             welcome,
             recipients,
         }),
+        group_info: staged.group_info.unwrap_or_default(),
         ..Default::default()
     };
     let encoded = envelope.encode_to_vec();

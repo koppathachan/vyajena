@@ -9,6 +9,7 @@ package vyajena.v1;
 
 import "google/protobuf/timestamp.proto";
 import "vyajena/v1/common.proto";
+import "vyajena/v1/membership.proto";
 
 // buf:lint:ignore SERVICE_SUFFIX
 // Service name as used in the specs and design D11.
@@ -117,6 +118,10 @@ message ServerFrame {
     // device of this user's sealed read state, addressed to this device;
     // `source` is server-filled.
     ReadStateUpdate read_state_update = 18;
+    // device-pause: A quiet device is paused (change
+    // `quiet-devices-self-rejoin`). What this member device is to commit for one
+    // group. Sent only to streams that negotiated protocol version 7+.
+    MembershipUpkeep membership_upkeep = 19;
   }
 }
 
@@ -181,7 +186,7 @@ message Envelope {
 
   // Client-generated, 16 bytes, unique per sending device (vyajena_proto::
   // MSG_ID_LEN). message-delivery: Idempotent sends. The server deduplicates
-  // accepted envelopes on (sender device, `msg_id`) for at least 7 days; a
+  // accepted envelopes on (sender device, `msg_id`) for at least 30 days; a
   // retry with identical ciphertext gets the original result and creates no new
   // entries, a retry with different ciphertext is rejected with
   // `REJECTION_REASON_DUPLICATE_MISMATCH`. Rejected envelopes leave no dedup
@@ -232,6 +237,16 @@ message Envelope {
   // missing on a non-`silent` channels-group `APPLICATION`. Receivers file the
   // post by the encrypted id, never by this one. Empty everywhere else.
   bytes channel_id = 13;
+
+  // self-rejoin: Fresh group state for a returning device (change
+  // `quiet-devices-self-rejoin`). `COMMIT` only, in a group where every leaf
+  // lists `0xF0AA`: the TLS-serialized MLS `MLSMessage` with the GroupInfo of the
+  // epoch the commit creates, with its `external_pub`, and without the ratchet
+  // tree unless the commit adds a device. The server keeps the newest one per
+  // group and serves it with `Keys.GetRejoinInfo`. It counts toward the
+  // envelope's size limit. Unset on every other kind, and on every envelope the
+  // server sends.
+  bytes group_info = 14;
 
   // --- Set by the server when it accepts the envelope; ignored if a client sets
   // them. ---
@@ -324,7 +339,7 @@ message Ack {
 message Heartbeat {}
 
 // message-delivery: Expiry and gap notice. Sent when the device connects after
-// `APPLICATION` entries for it expired (7 days after `accepted_at`) so it can
+// `APPLICATION` entries for it expired (30 days by default after `accepted_at`) so it can
 // show "messages before X expired".
 message GapNotice {
   bytes group_id = 1;
@@ -347,7 +362,9 @@ message LowKeyPackages {
 message RemovedNotice {
   bytes group_id = 1;
   // The start of the period whose messages this device will not receive, so
-  // the app can show that messages since then were not kept.
+  // the app can show that messages since then were not kept. Unset when the
+  // notice only says that the device is paused in the group (self-rejoin: A device
+  // returns without help).
   google.protobuf.Timestamp missed_since = 2;
 }
 

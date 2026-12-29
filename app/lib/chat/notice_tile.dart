@@ -29,8 +29,8 @@ String noticeText(
     'Messages up to ${timeText(context, newestExpiredAtMs)} expired before '
         'this phone fetched them.',
   RemovedNotice(:final missedSinceMs) =>
-    'This phone was away too long and was removed from the group. Messages '
-        'since ${timeText(context, missedSinceMs)} were not kept.',
+    'This phone was away for a long time. Messages since '
+        '${timeText(context, missedSinceMs)} were not kept for it.',
   RejoinedNotice() => 'This phone is back in the group.',
   KeyChangedNotice(:final user, :final acknowledged) =>
     acknowledged

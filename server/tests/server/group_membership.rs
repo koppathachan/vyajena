@@ -15,7 +15,9 @@ use openmls::prelude::CredentialWithKey;
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls_basic_credential::SignatureKeyPair;
 use server::auth::Caller;
-use server::membership::{AcceptedCommit, GroupState, HandshakeRejection};
+use server::membership::{AcceptedCommit, CommitContext, GroupState, HandshakeRejection};
+use server::messaging::Hub;
+use server::runtime::config::Limits;
 use tonic::Code;
 
 const GROUP_ID: &[u8] = b"the-one-group";
@@ -47,7 +49,15 @@ async fn submit(
             let Some(mut group) = GroupState::load_main(&tx)? else {
                 panic!("no group");
             };
-            let result = group.check_commit(&tx, &caller, "chat", None, &commit)?;
+            let hub = Hub::new();
+            let ctx = CommitContext {
+                server_id: "chat",
+                referee: None,
+                now: std::time::SystemTime::now(),
+                limits: Limits::default(),
+                hub: &hub,
+            };
+            let result = group.check_commit(&tx, &caller, &ctx, &commit)?;
             if result.is_ok() {
                 group.save(&tx)?;
                 tx.commit()?;

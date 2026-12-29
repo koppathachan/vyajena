@@ -13,7 +13,7 @@
 //! only moves forward, and unseen mentions at or below it clear (design B11).
 //! The server relays ciphertext between a user's own devices and keeps nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use openmls_traits::OpenMlsProvider as _;
@@ -27,7 +27,11 @@ use protocol::read_state_sync as rss;
 
 use super::step::ReadPush;
 use super::{Engine, EngineError, Out};
+use crate::clock::{from_unix_millis, unix_millis};
+use crate::device_names::{DeviceName, GUESSED, replaces, valid};
 use crate::events::{ChatId, Event, UserId};
+use crate::identity::certificate::from_timestamp;
+use crate::membership::pause::member_devices;
 use crate::mls::{CIPHERSUITE, MlsError, verify};
 use crate::pb;
 
@@ -74,6 +78,7 @@ impl Engine {
     /// device. Makes this connection's keypair, forgets the keys learned on the
     /// previous one, and sends a signed `ReadStateRequest`.
     pub(super) async fn request_read_state(&mut self) -> Result<(), EngineError> {
+        self.drop_old_device_names()?;
         let (private_key, public_key) = self.derive_request_keypair()?;
         let signature = self
             .keys
@@ -157,6 +162,7 @@ impl Engine {
             );
             return Ok(());
         }
+        self.merge_device_names(&device, &payload.device_names)?;
         let changed = self.merge_read_marks(&device, &payload.reads)?;
         tracing::debug!(
             marks = payload.reads.len(),
@@ -214,6 +220,104 @@ impl Engine {
         );
         for device in peers {
             self.send_read_state(&device, &marks).await?;
+        }
+        Ok(())
+    }
+
+    /// read-state-sync: Device names stay between a user's own devices. Sends the
+    /// names after a rename to every own device whose key is known; the others
+    /// get them with the next exchange.
+    pub(super) async fn push_device_names(&mut self) -> Result<(), EngineError> {
+        if self.link.is_none() {
+            return Ok(());
+        }
+        let peers: Vec<DeviceId> = self.read_state.peers.keys().copied().collect();
+        for device in peers {
+            self.send_read_state(&device, &[]).await?;
+        }
+        Ok(())
+    }
+
+    /// Every name this device knows, its own included.
+    fn known_device_names(&self) -> Result<Vec<pb::DeviceName>, EngineError> {
+        let mut names = self.store().device_names()?;
+        names
+            .entry(self.account.device_id)
+            .or_insert_with(|| self.guessed_name());
+        Ok(names
+            .into_iter()
+            .map(|(device, name)| pb::DeviceName {
+                device_id: device.to_vec(),
+                name: name.name,
+                set_at: Some(prost_types::Timestamp::from(from_unix_millis(name.set_at))),
+            })
+            .collect())
+    }
+
+    fn guessed_name(&self) -> DeviceName {
+        DeviceName {
+            name: self.shared.guessed_name.to_owned(),
+            set_at: GUESSED,
+        }
+    }
+
+    /// Takes the names `sender`, another own device, knows, where they are newer
+    /// and of a device of this user.
+    fn merge_device_names(
+        &self,
+        sender: &DeviceId,
+        received: &[pb::DeviceName],
+    ) -> Result<(), EngineError> {
+        let own = self.own_devices();
+        let mut held = self.store().device_names()?;
+        held.entry(self.account.device_id)
+            .or_insert_with(|| self.guessed_name());
+        let mut changed = false;
+        for entry in received {
+            let Ok(device) = DeviceId::try_from(entry.device_id.as_slice()) else {
+                continue;
+            };
+            let (true, Some(name)) = (own.contains(&device), valid(&entry.name)) else {
+                continue;
+            };
+            let name = DeviceName {
+                name: name.to_owned(),
+                set_at: entry
+                    .set_at
+                    .as_ref()
+                    .map_or(GUESSED, |at| unix_millis(from_timestamp(at))),
+            };
+            if replaces(held.get(&device), &name, device == *sender) {
+                self.store().set_device_name(&device, &name)?;
+                held.insert(device, name);
+                changed = true;
+            }
+        }
+        if changed {
+            self.emit(Event::DeviceNamesChanged);
+        }
+        Ok(())
+    }
+
+    /// This device and every other device of this user that is a member, paused
+    /// or not, of a group this device holds. A revoked one is in none.
+    fn own_devices(&self) -> BTreeSet<DeviceId> {
+        let me = self.user();
+        self.groups
+            .values()
+            .flat_map(member_devices)
+            .filter(|(user, _)| *user == me)
+            .map(|(_, device)| device)
+            .chain([self.account.device_id])
+            .collect()
+    }
+
+    /// Drops the names of devices that are no longer this user's: after a commit,
+    /// and on connect, as a group may have been entered anew. Not without a
+    /// lobby, which holds every device.
+    pub(super) fn drop_old_device_names(&self) -> Result<(), EngineError> {
+        if self.main.is_some() && self.store().keep_device_names(&self.own_devices())? {
+            self.emit(Event::DeviceNamesChanged);
         }
         Ok(())
     }
@@ -423,7 +527,7 @@ impl Engine {
         Ok(marks)
     }
 
-    /// Seals `marks` (in updates of at most
+    /// Seals every device name this device knows and `marks` (in updates of at most
     /// [`MAX_MARKS_PER_UPDATE`](rss::MAX_MARKS_PER_UPDATE), at least one so the
     /// peer learns this device's key) to `device`'s known key and sends them.
     async fn send_read_state(
@@ -442,13 +546,15 @@ impl Engine {
             .as_ref()
             .map(|(_, public)| public.clone())
             .unwrap_or_default();
+        let names = self.known_device_names()?;
         let mut updates = Vec::new();
         let mut chunks = marks.chunks(rss::MAX_MARKS_PER_UPDATE).peekable();
         if chunks.peek().is_none() {
-            updates.push(self.seal_read_state(&[], &reply, &key)?);
+            updates.push(self.seal_read_state(&[], &names, &reply, &key)?);
         }
         for chunk in chunks {
-            updates.push(self.seal_read_state(chunk, &reply, &key)?);
+            let names = if updates.is_empty() { &names[..] } else { &[] };
+            updates.push(self.seal_read_state(chunk, names, &reply, &key)?);
         }
         for sealed in updates {
             self.send(Out::ReadStateUpdate(pb::ReadStateUpdate {
@@ -461,17 +567,19 @@ impl Engine {
         Ok(())
     }
 
-    /// One encoded `SealedReadState`: `marks` and `reply` sealed to `key` and
+    /// One encoded `SealedReadState`: `marks`, `names` and `reply` sealed to `key` and
     /// signed with this device's key.
     fn seal_read_state(
         &self,
         marks: &[pb::ConversationReadMark],
+        names: &[pb::DeviceName],
         reply: &[u8],
         key: &[u8],
     ) -> Result<Vec<u8>, EngineError> {
         let payload = pb::ReadStatePayload {
             reads: marks.to_vec(),
             reply_hpke_key: reply.to_vec(),
+            device_names: names.to_vec(),
         };
         let sealed = self
             .store()

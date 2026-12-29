@@ -150,7 +150,7 @@ App tests never touch your local server or its invite:
 
 ```bash
 cd app && flutter analyze && flutter test        # widget tests, a fake core
-app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds]   # the real app on a device
+app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|quiet]   # the real app on a device
 ```
 
 `run.sh` starts its own temporary server on a free port in a temp folder (never
@@ -161,8 +161,10 @@ automatically, "hi" ⏳ → ✓, "hey" received. `images`: send a picture, open 
 admin's (blur, download, viewer), send one while offline (it queues, uploads,
 then sends), "Resend picture". `vyrds`: the script also starts a game server,
 a federation link and `refereed`; Bob turns Vyrds on, starts a game with the
-admin, moves twice and sees the result when the admin resigns. It stops what it
-started and removes the folder when done.
+admin, moves twice and sees the result when the admin resigns. `quiet`: a device
+is quiet after seconds; Bob's phone is paused while away, comes back alone, and
+Bob evicts a quiet phone. It stops what it started and removes the folder when
+done.
 
 **No screenshots, no tapping:** `make test-ios` and `make test-android` run the
 `images` scenario (`SCENARIO=chat` for the other) on scratch devices, a

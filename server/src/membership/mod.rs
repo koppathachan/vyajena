@@ -10,11 +10,13 @@ pub mod group;
 pub mod inactivity;
 pub mod joins;
 pub mod named;
+pub mod paused;
 pub mod prompts;
 pub mod readd;
 pub mod roster;
+pub mod upkeep;
 
 pub use group::{
-    AcceptedCommit, CIPHERSUITE, CreateGroupError, GroupState, HandshakeRejection, MemberDevice,
-    external_sender, external_sender_credential,
+    AcceptedCommit, CIPHERSUITE, CommitContext, CreateGroupError, GroupState, HandshakeRejection,
+    MemberDevice, external_sender, external_sender_credential,
 };

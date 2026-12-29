@@ -35,7 +35,11 @@ class RustCoreService extends CoreService {
     // wire-transport: Minimum app version is enforced. The core states this
     // store version on every request; the server refuses one below its minimum.
     final appVersion = (await PackageInfo.fromPlatform()).version;
-    final core = await rust.Core.open(dataDir: dataDir, appVersion: appVersion);
+    final core = await rust.Core.open(
+      dataDir: dataDir,
+      appVersion: appVersion,
+      deviceModel: await _deviceModel(),
+    );
     // lock-safe-db-reads: the Rust core opened its SQLite database in WAL mode,
     // creating the `-shm` wal-index. Relax ONLY that content-free file to
     // NSFileProtectionCompleteUntilFirstUserAuthentication so the core's
@@ -62,6 +66,17 @@ class RustCoreService extends CoreService {
     }
     _core = core;
     _subscription = core.events().listen(handleEvent);
+  }
+
+  /// What the platform says this device is (`iPad13,4`, `Pixel 9`), for the name
+  /// it has until its user names it; never the system's own device name, which
+  /// often holds the owner's. Without it the core names the device by its system.
+  Future<String?> _deviceModel() async {
+    try {
+      return await platformChannel.invokeMethod<String>('deviceModel');
+    } on Object {
+      return null;
+    }
   }
 
   @override
@@ -105,6 +120,33 @@ class RustCoreService extends CoreService {
   Future<void> confirmReadd(int chatId, String device) async {
     await _core?.confirmReadd(chatId: chatId, device: device);
   }
+
+  @override
+  Future<List<ReaddQuestionView>> readdQuestions() => _c.readdQuestions();
+
+  @override
+  Future<void> dismissReadd(int chatId, String device) =>
+      _c.dismissReadd(chatId: chatId, device: device);
+
+  @override
+  Future<WaitingReturnView?> waitingReturn(int chatId) =>
+      _c.waitingReturn(chatId: chatId);
+
+  @override
+  Future<void> dismissWaitingReturn(int chatId) =>
+      _c.dismissWaitingReturn(chatId: chatId);
+
+  @override
+  Future<ReturnSettingView?> returnSetting(int chatId) =>
+      _c.returnSetting(chatId: chatId);
+
+  @override
+  Future<void> setAutoReturn(int chatId, bool on) =>
+      _c.setAutoReturn(chatId: chatId, enabled: on);
+
+  @override
+  Future<List<UserRef>> awayMembers(int chatId) =>
+      _c.awayMembers(chatId: chatId);
 
   @override
   Future<Uint8List> startGame(
@@ -238,6 +280,19 @@ class RustCoreService extends CoreService {
   @override
   Future<String> approveLink(String requestText) =>
       _c.approveLink(requestText: requestText);
+
+  @override
+  Future<List<OwnDeviceView>> ownDevices() => _c.ownDevices();
+
+  @override
+  Future<List<OwnDeviceView>> refreshOwnDevices() => _c.refreshOwnDevices();
+
+  @override
+  Future<List<DeviceNameView>> deviceNames() => _c.deviceNames();
+
+  @override
+  Future<void> renameDevice(String device, String name) =>
+      _c.renameDevice(device: device, name: name);
 
   @override
   Future<void> revokeDevice(String device) => _c.revokeDevice(device: device);
@@ -707,6 +762,27 @@ class RustCoreService extends CoreService {
 
   @override
   Future<bool> isServerAdmin() => _c.isServerAdmin();
+
+  @override
+  Future<List<QuietUserView>> quietDevices() => _c.quietDevices();
+
+  @override
+  Future<void> dismissQuietDevice(String device) =>
+      _c.dismissQuietDevice(device: device);
+
+  @override
+  Future<int> newQuietDevices() => _c.newQuietDevices();
+
+  @override
+  Future<void> quietDevicesAnnounced() => _c.quietDevicesAnnounced();
+
+  @override
+  Future<NudgeResult> nudgeDevice(UserRef user, String device) =>
+      _c.nudgeDevice(user: user, device: device);
+
+  @override
+  Future<void> evictDevice(UserRef user, String device) =>
+      _c.evictDevice(user: user, device: device);
 
   @override
   Future<void> promoteServerAdmin(UserRef user) =>

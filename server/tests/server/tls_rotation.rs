@@ -422,7 +422,7 @@ async fn devices_report_the_authority_and_status_gates_on_it() {
         .check("status");
     assert!(stranded.passes());
 
-    let later = now + Duration::from_secs(8 * 24 * 3600);
+    let later = now + Duration::from_secs(31 * 24 * 3600);
     let quiet = rotation::status(config, later, &[]).await.check("status");
     assert!(
         quiet.passes(),

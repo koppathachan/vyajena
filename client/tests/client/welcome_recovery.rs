@@ -3,7 +3,7 @@
 //! the private keys of the KeyPackages it uploaded (what the iPhone in
 //! design D1 may have hit), refuses the Welcome that adds it, asks the server to
 //! be added again, and the admin's device re-adds it after the admin confirms
-//! the prompt (group-membership: Manual re-add by explicit action).
+//! the prompt (group-membership: Approved devices return without a person).
 
 use crate::support::Check;
 use crate::support::device::{self, member};
@@ -32,7 +32,7 @@ fn lose_key_package_keys(dir: &std::path::Path) {
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 #[tokio::test(flavor = "multi_thread")]
 async fn bobs_phone_refuses_its_welcome_and_is_re_added() {
     let server = TestServer::start().await;
@@ -66,25 +66,19 @@ async fn bobs_phone_refuses_its_welcome_and_is_re_added() {
         "{reason}"
     );
 
-    // It asks; the admin is prompted and, on confirming, re-adds it from a
-    // fresh KeyPackage (manual re-add, not automatic).
+    // It asks; the admin's phone has its leaf and re-adds it from a fresh
+    // KeyPackage with nobody asked.
     bob.wait_event("the refusal ask", asked(ReaddOutcome::Asked))
         .await;
-    let prompt = admin
-        .wait_event("a re-add prompt", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt { chat, device, .. } = prompt else {
-        unreachable!()
-    };
-    admin
-        .client
-        .confirm_readd(chat, device)
-        .check("confirm re-add");
     bob.wait_event("bob joined", joined).await;
     admin.wait_members(&[member(&admin), member(&bob)]).await;
     bob.wait_members(&[member(&admin), member(&bob)]).await;
+    assert!(
+        !admin
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::ReaddPrompt { .. }))
+    );
     // No "removed for inactivity" for a device that was never in.
     assert!(
         !bob.events()

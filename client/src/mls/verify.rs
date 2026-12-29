@@ -17,14 +17,18 @@
 use std::collections::BTreeMap;
 
 use openmls::prelude::{
-    Credential, LeafNodeIndex, MlsGroup, Proposal, Sender, SenderExtensionIndex, StagedCommit,
+    Credential, LeafNodeIndex, MlsGroup, Proposal, ProposalType, Sender, SenderExtensionIndex,
+    StagedCommit,
 };
+use protocol::device_pause::PausedChangeError;
 use protocol::group_membership::{
     Committer, ProposalKind, ProposalSender, check_commit_authority, check_dm_commit_authority,
 };
 use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
+use protocol::self_rejoin::RejoinError;
 use protocol::service_accounts::AccountClass;
 
+use super::pause::{Removal, check_paused_list};
 use crate::events::{DeviceId, UserId};
 use crate::identity::certificate::{self, CertificateProblem, VerifiedCertificate};
 use crate::pb;
@@ -53,6 +57,13 @@ pub enum LeafProblem {
     /// The commit breaks commit authority.
     #[error("the commit breaks commit authority: {0}")]
     Authority(String),
+    /// The commit changes the paused list in a way it may not (device-pause:
+    /// Paused list in the group context).
+    #[error("the commit breaks the paused list rule: {0}")]
+    PausedList(#[from] PausedChangeError),
+    /// An external commit its device may not make (self-rejoin: Who may rejoin).
+    #[error("the external commit is not allowed: {0}")]
+    Rejoin(#[from] RejoinError),
     /// The group context does not name the admin or does not list the server.
     #[error("the group context is not this server's group: {0}")]
     Context(&'static str),
@@ -193,8 +204,43 @@ pub struct CommitReview {
     /// Devices removed by the server's inactivity Removes (a subset of
     /// `removed`).
     pub server_removed: Vec<DeviceId>,
+    /// Devices the commit pauses (a subset of `removed`): they stay members
+    /// (device-pause: A paused device stays a member).
+    pub paused: Vec<DeviceId>,
+    /// Devices whose paused entry the commit turns back into a leaf (a subset of
+    /// `added`): they were members all along.
+    pub returned: Vec<DeviceId>,
     /// Whether this device is removed.
     pub self_removed: bool,
+}
+
+impl CommitReview {
+    /// The users of the devices the commit takes out of the group: not those it
+    /// pauses, nor one that replaced its own old leaf.
+    pub fn evicted_users(&self) -> Vec<UserId> {
+        let stayed = self.stayed();
+        self.removed
+            .iter()
+            .filter(|(_, device)| !stayed.contains(device))
+            .map(|(user, _)| user.clone())
+            .collect()
+    }
+
+    /// The devices in `added` or `removed` that were members before and still
+    /// are: paused, returned, or with a fresh leaf in place of the old one.
+    pub fn stayed(&self) -> Vec<DeviceId> {
+        let replaced = self
+            .removed
+            .iter()
+            .filter(|removed| self.added.contains(removed))
+            .map(|(_, device)| *device);
+        self.paused
+            .iter()
+            .chain(&self.returned)
+            .copied()
+            .chain(replaced)
+            .collect()
+    }
 }
 
 /// What this device's own staged commit changes, before it is merged. Its
@@ -232,8 +278,40 @@ pub fn own_commit_changes(
             _ => {}
         }
     }
+    review.paused = newly_paused(group, staged, &review.removed);
+    review.returned = returning(group, &review.added);
     review.self_removed = staged.self_removed();
     review
+}
+
+/// The devices among `added` that are paused in `group`.
+pub(super) fn returning(group: &MlsGroup, added: &[(UserId, DeviceId)]) -> Vec<DeviceId> {
+    let Ok(paused) = super::group::paused_set(group.extensions()) else {
+        return Vec::new();
+    };
+    added
+        .iter()
+        .map(|(_, device)| *device)
+        .filter(|device| paused.get(device).is_some() && leaf_of(group, device).is_none())
+        .collect()
+}
+
+/// The devices among `removed` that `staged` records as paused.
+fn newly_paused(
+    group: &MlsGroup,
+    staged: &StagedCommit,
+    removed: &[(UserId, DeviceId)],
+) -> Vec<DeviceId> {
+    let before = super::group::paused_set(group.extensions());
+    let after = super::group::paused_set(staged.group_context().extensions());
+    let (Ok(before), Ok(after)) = (before, after) else {
+        return Vec::new();
+    };
+    removed
+        .iter()
+        .map(|(_, device)| *device)
+        .filter(|device| after.get(device).is_some() && before.get(device).is_none())
+        .collect()
 }
 
 /// What the review of a commit in a hidden game group reads about its chat
@@ -255,7 +333,9 @@ pub struct HiddenParent<'a> {
 enum Kind {
     Add(String),
     Update,
-    Remove(String),
+    Remove(String, LeafNodeIndex),
+    Pause,
+    PausedList,
     Other(u16),
 }
 
@@ -337,7 +417,7 @@ pub fn review_commit(
                 review
                     .removed
                     .push((claim.user().clone(), claim.claimed.device_id));
-                Kind::Remove(claim.user().to_string())
+                Kind::Remove(claim.user().to_string(), remove.removed())
             }
             Proposal::SelfRemove => {
                 let ProposalSender::Member { leaf_index } = sender else {
@@ -347,7 +427,7 @@ pub fn review_commit(
                 review
                     .removed
                     .push((claim.user().clone(), claim.claimed.device_id));
-                Kind::Remove(claim.user().to_string())
+                Kind::Remove(claim.user().to_string(), LeafNodeIndex::new(leaf_index))
             }
             Proposal::Update(update) => {
                 let ProposalSender::Member { leaf_index } = sender else {
@@ -366,6 +446,47 @@ pub fn review_commit(
         proposals.push((sender, kind));
     }
 
+    let rule = Committer {
+        user: &committer_user,
+        is_admin: match hidden {
+            Some(hidden) => hidden.parent_admins.contains(&committer_user),
+            None => dm.is_none() && admins.contains(&committer_user),
+        },
+        leaf_index: committer.u32(),
+    };
+    let is_dm = match hidden {
+        Some(hidden) => matches!(hidden.parent, Parent::Dm { .. }),
+        None => dm.is_some(),
+    };
+    let mut removals = Vec::new();
+    for (sender, kind) in &proposals {
+        if let Kind::Remove(_, leaf) = kind {
+            removals.push(Removal {
+                leaf: *leaf,
+                is_service: class(member_claim(group, *leaf)?.user()).is_service(),
+                by_server: matches!(sender, ProposalSender::Server),
+            });
+        }
+    }
+    let pause = check_paused_list(group, staged, &rule, is_dm, &removals)?;
+    for (_, kind) in &mut proposals {
+        match kind {
+            Kind::Remove(_, leaf) => {
+                let device = member_claim(group, *leaf)?.claimed.device_id;
+                if pause.paused.contains(&device) {
+                    *kind = Kind::Pause;
+                }
+            }
+            Kind::Other(kind_code)
+                if *kind_code == u16::from(ProposalType::GroupContextExtensions)
+                    && pause.only_the_list =>
+            {
+                *kind = Kind::PausedList;
+            }
+            _ => {}
+        }
+    }
+
     let rule_proposals: Vec<protocol::group_membership::Proposal<'_>> = proposals
         .iter()
         .map(|(sender, kind)| protocol::group_membership::Proposal {
@@ -373,56 +494,46 @@ pub fn review_commit(
             kind: match kind {
                 Kind::Add(user) => ProposalKind::Add { target_user: user },
                 Kind::Update => ProposalKind::Update,
-                Kind::Remove(user) => ProposalKind::Remove { target_user: user },
+                Kind::Remove(user, _) => ProposalKind::Remove { target_user: user },
+                Kind::Pause => ProposalKind::Pause,
+                Kind::PausedList => ProposalKind::PausedList,
                 Kind::Other(proposal_type) => ProposalKind::Other {
                     proposal_type: *proposal_type,
                 },
             },
         })
         .collect();
-    let rule = Committer {
-        user: &committer_user,
-        is_admin: dm.is_none() && admins.contains(&committer_user),
-        leaf_index: committer.u32(),
-    };
     match (hidden, &dm) {
-        (Some(hidden), _) => {
-            let rule = Committer {
-                is_admin: hidden.parent_admins.contains(&committer_user),
-                ..rule
-            };
-            check_game_group_commit_authority(
-                &rule,
-                hidden.parent,
-                hidden.referee,
-                hidden.is_parent_member,
-                &rule_proposals,
-            )
-            .map_err(|e| e.to_string())
-            .and_then(|()| {
-                let member_removes =
-                    proposals
-                        .iter()
-                        .filter_map(|(sender, kind)| match (sender, kind) {
-                            (ProposalSender::Member { .. }, Kind::Remove(user)) => {
-                                Some(user.as_str())
-                            }
-                            _ => None,
-                        });
-                let is_dm = matches!(hidden.parent, Parent::Dm { .. });
-                if !is_dm
-                    || crate::engine::step::hidden::dm_removes_allowed(
-                        &committer_user,
-                        member_removes,
-                        hidden.games_off,
-                    )
-                {
-                    Ok(())
-                } else {
-                    Err("a Remove of the other DM user, whose games are on".to_owned())
-                }
-            })
-        }
+        (Some(hidden), _) => check_game_group_commit_authority(
+            &rule,
+            hidden.parent,
+            hidden.referee,
+            hidden.is_parent_member,
+            &rule_proposals,
+        )
+        .map_err(|e| e.to_string())
+        .and_then(|()| {
+            let member_removes =
+                proposals
+                    .iter()
+                    .filter_map(|(sender, kind)| match (sender, kind) {
+                        (ProposalSender::Member { .. }, Kind::Remove(user, _)) => {
+                            Some(user.as_str())
+                        }
+                        _ => None,
+                    });
+            if !is_dm
+                || crate::engine::step::hidden::dm_removes_allowed(
+                    &committer_user,
+                    member_removes,
+                    hidden.games_off,
+                )
+            {
+                Ok(())
+            } else {
+                Err("a Remove of the other DM user, whose games are on".to_owned())
+            }
+        }),
         (None, None) => check_commit_authority(&rule, &rule_proposals).map_err(|e| e.to_string()),
         (None, Some(users)) => {
             check_dm_commit_authority(&rule, (&users.0, &users.1), &rule_proposals)
@@ -430,6 +541,8 @@ pub fn review_commit(
         }
     }
     .map_err(LeafProblem::Authority)?;
+    review.paused = pause.paused;
+    review.returned = returning(group, &review.added);
     review.self_removed = staged.self_removed();
     Ok(review)
 }

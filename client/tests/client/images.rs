@@ -326,10 +326,10 @@ async fn an_image_that_waited_longer_than_a_blob_lives_is_not_sent() {
         .await
         .check("send_image offline");
 
-    // Eight days offline: the policy is that such a picture is stale.
+    // 31 days offline: the policy is that such a picture is stale.
     alice
         .clock
-        .advance(std::time::Duration::from_secs(8 * 24 * 60 * 60));
+        .advance(std::time::Duration::from_secs(31 * 24 * 60 * 60));
     alice.client.start().await.check("start");
     let reason = wait_failed(&mut alice, id).await;
     assert!(reason.contains("in time"), "{reason}");
@@ -364,7 +364,7 @@ async fn an_expired_picture_shows_as_expired_and_the_sender_can_resend_it() {
     let received = wait_image(&mut bob).await;
     let first_blob = image_of(&received).blob_id;
 
-    // The server's 7 days are up. (The server's own tests move its clock; here the
+    // The server's 30 days are up. (The server's own tests move its clock; here the
     // blob's expiry is brought forward, so no session token runs out too.)
     server
         .query(|db| db.execute("UPDATE blobs SET expires_at = 1", []))

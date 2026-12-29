@@ -178,7 +178,7 @@ flowchart TB
 - **Devices:** every MLS member is a device. Each user has one Ed25519 identity key, held by their first device, which signs a certificate for each device; the certificate is the device's MLS credential. Losing the first device means an admin-driven reset (remove the user, new invite).
 - **Credentials:** OpenMLS does not check credentials, so the core verifies every new or changed leaf's certificate against the user's pinned identity key, and that the certificate's MLS key equals the leaf's signature key.
 - **Handshakes in the clear:** Commits and Proposals are MLS `PublicMessage`, so the server can check them with OpenMLS `PublicGroup` (signature, sender, commit rule) without any group secret. Application messages stay `PrivateMessage`.
-- **Commit rule:** in the lobby and in a named group (change `lobby-multi-group`, owner-approved 2026-11-20), admin devices may commit anything. Other devices may commit only their own leaf update, adding or removing their own user's devices, and the server's Removes of revoked or re-keyed leaves (never inactivity Removes — see "Membership, deliverability and validity" below).
+- **Commit rule:** in the lobby and in a named group (change `lobby-multi-group`, owner-approved 2026-11-20), admin devices may commit anything. Other devices may commit only their own leaf update, adding or removing their own user's devices, and the server's Removes of revoked or re-keyed leaves (never inactivity Removes). Any member may also commit the pause of a quiet device, and a paused device its own return (see "Membership, deliverability and validity" below).
   - **In a DM** (change `dms`, owner-approved 2026-11-17):
     - any member device may commit its own leaf update, an Add of a device of either of the two users, a Remove of its own user's devices, and the server's Removes of revoked or re-keyed leaves
     - nobody has more: there is no admin, and never a third user
@@ -187,7 +187,7 @@ flowchart TB
   - **Group context:** `0xF0A1` names the admin (so the admin commit rule applies unchanged) and `0xF0A3` marks a named group. The lobby is the old main group, relabelled `system` on the server, with no re-key.
   - **Old apps kept out:** protocol version 3, and a version 3 core lists `0xF0A3` in every KeyPackage and leaf. OpenMLS refuses to add a leaf without it to a named group, at the committer (spike S1), so a version 1 or 2 core never gets a named group's Welcome; the server also hands out only such KeyPackages for a named group.
   - **Closing:** `Admin.CloseGroup` mirrors the DM close: `closed_at`, no more routing, a `GroupClosed` notice until acknowledged.
-  - **Re-add is manual (change `membership-liveness-split`):** a device that was undeliverable and is back is not re-added automatically. It may *ask* (`Keys.RequestReadd`), and the server raises an advisory prompt, but nothing is added to the lobby, a named group or a DM until a person confirms — an admin in the lobby and named groups, the peer in a DM. On confirm the core verifies the device's certificate against the user's pinned identity key, then commits Add + Welcome.
+  - **Coming back needs no person (change `quiet-devices-self-rejoin`, owner 2026-12-28):** a paused device returns by its own external commit. Where that is not possible (an old app in the group), another member's core adds it back without a tap if its own copy of the group knows the device. A person is asked only after 180 days paused, when the group's return setting is off, or when no local record of the device exists; the question is a notification and an entry in the app, never a dialog. The core always verifies the device's certificate against the user's pinned identity key.
 - **DMs (change `dms`):**
   - **Group id:** random, and the server keeps one open DM per pair. It is not a hash of the pair: after a user reset, the new DM needs a new id.
   - **Group context:** the DM extension `0xF0A2` names the two users; a DM has no admin extension.
@@ -225,21 +225,23 @@ Three facts about a device were once conflated; they are now kept apart, each wi
 
 **Why this matters.** Inactivity is a deliverability fact; it used to drive a Remove (a membership change). When a member's only device went offline, the server proposed cross-group Removes that a lone active co-member committed, so a small named group could collapse to its owner alone. Deliverability must never shrink the tree. Only validity (revoke / re-key) and a device's own-leaf rotation may.
 
-- **Inactive = undeliverable, still a member.** The 7-day sweep and a full queue mark the device undeliverable: the server stops queueing application messages for it and drops the queued ones; commits and proposals are still queued. It writes no `pi_removes` row, proposes no Remove, and leaves `mls_members` unchanged.
+- **Quiet = paused, still a member (change `quiet-devices-self-rejoin`, owner 2026-12-28).** After 30 days without a connection the server asks connected members (`MembershipUpkeep`) to pause the device: one member's commit removes the leaf and records the device in the `PausedSet` of the group context (`0xF0AA`), so every client agrees on who may return. Member lists, DMs and pickers count leaves plus paused entries. The server never removes a leaf for quietness itself.
+- **A paused device returns alone.** It fetches the current GroupInfo (`Keys.GetRejoinInfo`) and joins by an external commit. OpenMLS checks no permission there, so one rule in `protocol/` is applied by the server and by every client. It needs `0xF0AA` in every leaf of the group; until then the older re-add applies, without a tap.
+- **Nudge and evict.** A server admin sees how many of a user's devices are quiet and since when, never a name, and may send one content-free wake per device a day or revoke the device.
 - **Only revoked/re-keyed leaves are server-removed.** `inactivity::needing_proposal` returns revoked devices only. A revoked device (account deletion, device revoke) is still removed from every group; its certificate no longer verifies against the user's pinned key, which is the signal every client checks.
 - **The server enforces it; a client guards only itself.** The server issues an external Remove only for a revoked or re-keyed leaf, and any member commits it without re-checking the certificate: revocation and account deletion keep the identity key, so a still-valid certificate is no proof a device was not revoked. A client refuses only a server Remove of its own still-valid leaf, so no server can make a device evict itself. A compromised server could still have honest clients evict another valid member; that is an open follow-up (`membership-liveness-split` design).
-- **Forward secrecy of a lingering leaf (owner, D4).** A leaf that stays while its device is gone means new epochs still encrypt to a key that device holds (`max_past_epochs = 0` already bars past epochs). Accepted: the device is a legitimate member who was merely offline; no new policy.
+- **Forward secrecy of a lingering leaf (owner, D4; narrowed by `quiet-devices-self-rejoin`).** A silent device's leaf now stays at most about 30 days: the pause removes it and new epochs no longer encrypt to it. A group with an app too old for pausing keeps the leaf, as before.
 
 ```mermaid
 flowchart TD
   A[device stops connecting] --> B{why?}
-  B -->|offline / full queue| C[mark undeliverable]
-  C --> C1[stop queueing, drop queued entries]
-  C --> C2[leaf STAYS in tree]
-  C --> C3[tell admin: member undeliverable, offer re-add]
+  B -->|30 days offline| C[server asks a member to pause it]
+  C --> C1[Remove + PausedSet entry in one commit]
+  C1 --> C2[leaf GONE, membership STAYS]
+  C2 -.returns.-> E{180 days paused, or setting off?}
+  E -->|no| F[own external commit]
+  E -->|yes| G[a person agrees, then Add + Welcome]
   B -->|revoked / re-keyed| D[external Remove in every group]
-  C2 -.returns.-> E[admin / peer CONFIRMS re-add]
-  E --> F[commit Add + Welcome]
 ```
 
 ### Verified identity — attestations (change `invite-verified-identity`, owner 2026-12-07)
@@ -266,14 +268,14 @@ The server is the single authority for routing, ordering and membership, and nev
 - **Review server exception — reusable admin invite (change `review-admin-invite`, owner 2026-11-27):** the store reviewers' server (change `review-server`) holds no real data, and reviewers must be able to join as its admin and re-join any number of times without the owner resetting anything. A server whose config sets `[review] reusable_admin_invite = true` keeps **one** admin invite that never expires and is never used up; each `Devices.Register` with it takes over the admin seat in one transaction, running the same steps as `server admin-reset` (revoke the admin's devices and single-use invites, re-seed the lobby) and then re-keying the admin. **Last join wins**: the previous reviewer's device is revoked. This is the one exception to "no network path re-seats the admin": setting the flag is the operator's consent, given with host access, and without it a reusable invite row is unknown. The invite comes only from the host-only `server review-invite` subcommand, never from a log line or an RPC. The real server must never set `[review]`; the owner's private hardening check fails if it does. No proto, app or core change: it is an ordinary `InvitePayload`. Replaces the open-mode onboarding of PR koppathachan/vyajena#71, which could not re-join an existing admin and left the app without a server address.
 - **Ordering:** checks the epoch on every envelope, gives each accepted one the next `server_seq` for the group, and appends Commits and Proposals to the commit log.
 - **Queues:** per-device store-and-forward queue of application ciphertext.
-- **Blobs (change `media-blobs`, owner 2026-11-19):** the `Blobs` service stores a picture as opaque XChaCha20-Poly1305 ciphertext the sending device made under a fresh key that travels only inside MLS. Upload and download are checked against group membership; a blob is deleted when every member device has acked it or after 7 days. The bytes go through a pluggable backend, so a bucket or other cheap storage can replace the first one, the local filesystem at one stable path (the owner's auto-mounted drive); the metadata, access rules and expiry stay in the server's SQLite whatever the backend. With no backend, or one that is absent, `Blobs` answers `UNAVAILABLE` and messaging goes on.
+- **Blobs (change `media-blobs`, owner 2026-11-19):** the `Blobs` service stores a picture as opaque XChaCha20-Poly1305 ciphertext the sending device made under a fresh key that travels only inside MLS. Upload and download are checked against group membership; a blob is deleted when every member device has acked it or after 30 days. The bytes go through a pluggable backend, so a bucket or other cheap storage can replace the first one, the local filesystem at one stable path (the owner's auto-mounted drive); the metadata, access rules and expiry stay in the server's SQLite whatever the backend. With no backend, or one that is absent, `Blobs` answers `UNAVAILABLE` and messaging goes on.
 - **Push (change `push`, owner 2026-11-16):** sends a wake ping when a device with no open stream gets a new entry, at most once a minute. Android: FCM HTTP v1 with a service account. iOS: APNs directly, with a `.p8` key the server signs its own ES256 JWT with; no Firebase SDK on iOS. Every ping is a visible notification with the one fixed text "New message" and nothing else; a new one replaces the shown one. A token the platform calls invalid is cleared; 429/5xx back off and retry. The server stays loopback-only: pings leave through an egress CONNECT proxy that reaches only the FCM, Google OAuth and APNs hosts on 443. Keys live only on the owner's Mac and the host. The review server only logs pings. The app registers its token through the core on every connect and asks for notification permission once, at its first connect after joining.
 
-**What it stores:** users and their identity public keys, devices with their certificates, KeyPackages (each flagged DM-capable or not), invite codes, push tokens, session token hashes, for each group (the main group and each DM, with a DM's two usernames and when it was closed) the group id + epoch + member devices + public ratchet tree and group context, the commit log with a cursor per device, pending ciphertext, and dedup records (sender device, `msg_id`) for 7 days; and, for each picture blob, its id, group, uploader, size, ciphertext hash and times (the ciphertext itself is in the blob backend, not the database). Nothing else.
+**What it stores:** users and their identity public keys, devices with their certificates, KeyPackages (each flagged DM-capable or not), invite codes, push tokens, session token hashes, for each group (the main group and each DM, with a DM's two usernames and when it was closed) the group id + epoch + member devices + public ratchet tree and group context, the commit log with a cursor per device, pending ciphertext, and dedup records (sender device, `msg_id`) for 30 days; and, for each picture blob, its id, group, uploader, size, ciphertext hash and times (the ciphertext itself is in the blob backend, not the database). Nothing else.
 
 ## Delivery and limits
 
-Messages wait on the server at most 7 days and are deleted as soon as the recipient device acknowledges them.
+Messages wait on the server at most 30 days and are deleted as soon as the recipient device acknowledges them.
 
 Life of one application message on the server (Commits, Proposals and Welcomes skip the cap and expiry):
 
@@ -286,32 +288,34 @@ stateDiagram-v2
   Queued --> Delivered: device online, or woken by push
   Delivered --> Queued: disconnects before acking
   Delivered --> Deleted: device acks
-  Queued --> Dropped: device undeliverable, 7 days offline or queue at 1,000
-  Queued --> Expired: connected 7 days without an ack
+  Queued --> Dropped: queue at 20,000
+  Queued --> Expired: 30 days without an ack
   Rejected --> [*]: sender is told
   Deleted --> [*]
-  Dropped --> [*]: device still a member, re-added on manual confirm
+  Dropped --> [*]: device still a member
   Expired --> [*]: device shows messages before X expired
 ```
 
 | Rule | Value |
 | --- | --- |
-| Message expiry | 7 days, a backstop for a device that connects but never acks |
-| Queue cap | 1,000 application messages per recipient device |
-| Inactivity | A device offline 7 days, or whose queue reaches 1,000, is marked **undeliverable**: the server stops queueing and drops its queue. It stays a member; it is re-added only when a person confirms on its return (change `membership-liveness-split`) |
+| Message expiry | 30 days, for a paused device too |
+| Queue cap | 20,000 application messages per recipient device |
+| Inactivity | A device offline 30 days is **paused** by a member's commit and stays a member; it returns by itself (change `quiet-devices-self-rejoin`) |
+| Return limit | After 180 days paused a person must agree (`pause_return_limit`) |
+| Paused devices | At most 256 per group |
 | Max message size | 64 KB of application ciphertext |
 | Picture | At most 2048 px on the long edge, at most 2 MB of WebP; its blob is at most that plus 40 bytes |
 | Video | MP4 (H.264 + AAC), 480p/~1 Mbps, ≤ 30 s; its blob is capped by the server's configured `max_video_blob_bytes` (video-messages) |
 | Max blob size | One server-enforced cap for every blob, read from `max_video_blob_bytes` in the server config at startup and clamped to `[the 2 MB image cap, protocol::video::MAX_VIDEO_BYTES (8 MiB)]`; default 5 MiB. Advertised in `ServerInfo.Limits`; a client refuses a video whose blob would exceed it and enforces the 30 s duration itself. A **documented departure** from "limits live compile-time in `protocol/`": the cap is config-tunable within the `protocol/` ceiling, so changing it is a config edit and restart, no rebuild |
-| Blob lifetime | 7 days from upload, or until every member device has acked it |
+| Blob lifetime | 30 days from upload, or until every member device has acked it |
 | Handshake size | 256 KB per Commit or Proposal envelope, a Commit's Welcome included |
 | Commits, Proposals and Welcomes | Exempt from expiry and cap; deleted once every device that must receive them has acknowledged |
 
 - **Accepted** = the server has durably written the envelope and all its queue and log entries before it acknowledges.
-- **Idempotent sends:** each envelope carries a client-generated id; the server deduplicates on (sender device, id) for 7 days, so retries never create duplicates.
+- **Idempotent sends:** each envelope carries a client-generated id; the server deduplicates on (sender device, id) for 30 days, so retries never create duplicates.
 - **Never blocked by one device:** a send is never rejected because of another device's queue. The full device is marked undeliverable instead.
-- **Undeliverable devices (change `membership-liveness-split`):** the server stops queueing application messages for the device and drops the queued ones, but keeps its commit-log entries, keeps adding the group's new commits and proposals (change `undeliverable-handshakes`), and leaves it a member — no Remove, no `pi_removes` row, `mls_members` unchanged. A device back within `commit_log_ttl` catches up from its kept commits with no re-add. Past that bound its commits are dropped and it falls back to the manual re-add prompt (admin in the lobby and named groups, the peer in a DM), which verifies the device's certificate before Add + Welcome. The app shows "messages since X were not kept".
-- **Commit-log retention (change `commit-log-retention`):** inactivity no longer removes a device, so it no longer bounds commit-log growth; `commit_log_ttl` (default 30 days, `>= queue_entry_ttl`) is the explicit bound. A commit-log entry is kept until every device that must receive it acks it, or until the TTL after its `accepted_at`, whichever comes first; then the lagging device's delivery is dropped without touching its membership, and the envelope is reclaimed once no device needs it.
+- **Undeliverable devices (change `membership-liveness-split`):** the server stops queueing application messages for the device and drops the queued ones, but keeps its commit-log entries, keeps adding the group's new commits and proposals (change `undeliverable-handshakes`), and leaves it a member — no Remove, no `pi_removes` row, `mls_members` unchanged. A device back within `commit_log_ttl` catches up from its kept commits with no re-add. Past that bound its commits are dropped; it hears of its pause on connect and returns by itself (change `quiet-devices-self-rejoin`). The app shows "messages since X were not kept".
+- **Commit-log retention (change `commit-log-retention`):** inactivity no longer removes a device, so it no longer bounds commit-log growth; `commit_log_ttl` (default 60 days, `>= queue_entry_ttl`) is the explicit bound. A commit-log entry is kept until every device that must receive it acks it, or until the TTL after its `accepted_at`, whichever comes first; then the lagging device's delivery is dropped without touching its membership, and the envelope is reclaimed once no device needs it.
 - **Catch-up:** a returning device gets everything after its cursor, commits, Welcomes and queued messages merged in `server_seq` order, before live traffic. (Replaying all commits first would leave older-epoch messages undecryptable, since `max_past_epochs = 0`.)
 - **Expired gap:** messages that expired before a connected device acked them are lost; the app shows "messages before X expired".
 
@@ -378,9 +382,9 @@ The contract is package `vyajena.v1` in `proto/vyajena/v1/`.
 | Service | RPCs |
 | --- | --- |
 | `Messaging` | `Connect` (bidi stream): protocol version hello (1, 2 or 3; the server lists them all, 2 means it knows `Dms` and 3 means named groups), envelopes of every group both ways (one `server_seq` across groups), send results, acks, catch-up, gap / removed / rejoin / join / low-KeyPackage / `DmClosed` / `GroupClosed` notices (`JoinNotice`: a new user's device waits for the admin's device to add it, or a DM waits for a device), heartbeats |
-| `Devices` | `GetServerInfo` (server id, protocol versions, size limits, external sender, and the optional `latest_app_version` / `min_app_version` advisories — change `update-nudge`), `Register` (invite), `GetChallenge`, `Authenticate`, `LinkDevice`, `GetSelf`, `RevokeDevice`, `UpdatePushToken` |
-| `Keys` | `UploadKeyPackages` (a new device's first upload triggers the `JoinNotice`), `FetchKeyPackages` (one user, optionally only some devices; with a DM's `group_id`, only KeyPackages that list `0xF0A2`; with a named group's, only those that list `0xF0A3`), `GetIdentityKeys` (identity keys only, consumes nothing), `RequestReadd` (a device that could not use its Welcome asks to be re-added, with fresh KeyPackages; welcome-recovery) |
-| `Admin` | `CreateInvite`, `ListInvites`, `RevokeInvite`, `CreateGroup`, `CreateNamedGroup`, `CloseGroup`, `RemoveUser` (also closes the user's DMs) |
+| `Devices` | `GetServerInfo` (server id, protocol versions, size limits, external sender, and the optional `latest_app_version` / `min_app_version` advisories — change `update-nudge`), `Register` (invite), `GetChallenge`, `Authenticate`, `LinkDevice`, `GetSelf`, `ListMyDevices`, `RevokeDevice`, `UpdatePushToken` |
+| `Keys` | `UploadKeyPackages` (a new device's first upload triggers the `JoinNotice`), `FetchKeyPackages` (one user, optionally only some devices; with a DM's `group_id`, only KeyPackages that list `0xF0A2`; with a named group's, only those that list `0xF0A3`), `GetIdentityKeys` (identity keys only, consumes nothing), `RequestReadd` (a device that could not use its Welcome asks to be re-added, with fresh KeyPackages; welcome-recovery), `GetRejoinInfo` (the GroupInfo a paused or stuck device returns with) |
+| `Admin` | `CreateInvite`, `ListInvites`, `RevokeInvite`, `CreateGroup`, `CreateNamedGroup`, `CloseGroup`, `RemoveUser` (also closes the user's DMs), `ListQuietDevices`, `NudgeDevice`, `EvictDevice` |
 | `Blobs` | `UploadBlob`, `DownloadBlob`, `AckBlob` (change `media-blobs`): unary, a blob up to the server's configured `max_video_blob_bytes` (video-messages; default 5 MiB, was a fixed 2 MB), only for a member device of the blob's group; `UNAVAILABLE` while the blob backend is absent or off |
 | `Dms` | `CreateDm` (any member; `created = false` with the open DM's id when the peer opened it first; change `dms`) |
 

@@ -38,6 +38,12 @@ pub enum ReviewedKind {
         /// The removed device.
         device_id: DeviceId,
     },
+    /// Removes the leaf of a device the same commit pauses
+    /// (`protocol::device_pause::check_paused_change` allowed it).
+    Pause,
+    /// Replaces the group context extensions in a way that rule allowed: only the
+    /// paused list changes.
+    PausedList,
     /// Any other proposal type.
     Other(u16),
 }
@@ -61,6 +67,8 @@ impl ReviewedProposal {
             ReviewedKind::Remove { user_id, .. } => ProposalKind::Remove {
                 target_user: user_id,
             },
+            ReviewedKind::Pause => ProposalKind::Pause,
+            ReviewedKind::PausedList => ProposalKind::PausedList,
             ReviewedKind::Other(proposal_type) => ProposalKind::Other {
                 proposal_type: *proposal_type,
             },
@@ -94,7 +102,7 @@ pub enum ParentRule {
 pub struct GameParent {
     /// The parent's rule.
     pub rule: ParentRule,
-    /// The user ids with a leaf in the parent (hidden-game-groups: A hidden game
+    /// The user ids with a member device in the parent (hidden-game-groups: A hidden game
     /// group mirrors its chat).
     pub members: Vec<String>,
     /// The referee this server offers, if any.

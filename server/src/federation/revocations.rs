@@ -185,6 +185,7 @@ pub async fn on_peer_device_revoked(
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let now = state.clock.now();
     let peer = peer_server_id.to_owned();
     let applied = state
@@ -197,6 +198,7 @@ pub async fn on_peer_device_revoked(
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let applied = apply(&tx, &ctx, &device_id, &username, &peer)?;
             tx.commit()?;
@@ -288,6 +290,21 @@ fn groups_holding(
         groups.push(row?);
     }
     Ok(groups)
+}
+
+/// Whether the peer `server_id` reported the device of its user `username` revoked.
+pub(crate) fn is_revoked(
+    conn: &Connection,
+    device_id: &DeviceId,
+    username: &str,
+    server_id: &str,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM federation_revoked_devices
+                        WHERE device_id = ?1 AND username = ?2 AND server_id = ?3)",
+        params![device_id.as_slice(), username, server_id],
+        |row| row.get(0),
+    )?)
 }
 
 /// The `@peer` leaves of `group_id` owed the server's Remove, revoked or waiting to

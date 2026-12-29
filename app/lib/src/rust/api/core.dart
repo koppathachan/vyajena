@@ -119,6 +119,10 @@ abstract class Core implements RustOpaqueInterface {
   /// kept.
   Future<void> archiveChannel({required PlatformInt64 chatId});
 
+  /// device-pause: A paused device stays a member. The members of `chat_id`
+  /// who are away: every device of theirs is paused. Works offline.
+  Future<List<UserRef>> awayMembers({required PlatformInt64 chatId});
+
   /// Begins the game `game_id` in `chat_id` early (starter only, once at least
   /// two players have joined); closes the remaining invites and open seats.
   Future<void> beginGame({
@@ -217,7 +221,7 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Confirm an advisory re-add prompt (`CoreEvent::ReaddPrompt`): verify the
   /// device's certificate and commit its re-add to the chat (group-membership:
-  /// Manual re-add by explicit action). A no-op if no matching prompt is
+  /// Approved devices return without a person). A no-op if no matching prompt is
   /// pending.
   Future<void> confirmReadd({
     required PlatformInt64 chatId,
@@ -279,9 +283,28 @@ abstract class Core implements RustOpaqueInterface {
   /// This device's id (hex), once registered or linked.
   Future<String?> deviceId();
 
+  /// read-state-sync: Device names stay between a user's own devices. The
+  /// names this device knows, its own always included. Works offline.
+  Future<List<DeviceNameView>> deviceNames();
+
   /// hidden-game-groups: drops the own games in `chat_id` that failed to set
   /// up; they were never sent.
   Future<void> dismissGameSetup({required PlatformInt64 chatId});
+
+  /// Hides a quiet device (hex id) until it was seen again and goes quiet
+  /// anew. Works offline.
+  Future<void> dismissQuietDevice({required String device});
+
+  /// The user does not want `device` (hex) back in `chat_id`, or takes back an
+  /// agreement. Works offline.
+  Future<void> dismissReadd({
+    required PlatformInt64 chatId,
+    required String device,
+  });
+
+  /// The user puts the banner of `chat_id` away; the device still comes back.
+  /// Held messages are deleted with [`Core::delete_message`]. Works offline.
+  Future<void> dismissWaitingReturn({required PlatformInt64 chatId});
 
   /// How to show `user`: "Ali (alice)", or the username alone.
   Future<String> displayName({required UserRef user});
@@ -316,6 +339,10 @@ abstract class Core implements RustOpaqueInterface {
   /// the first call gets it; later calls fail with
   /// [`CoreErrorKind::EventsTaken`].
   Stream<CoreEvent> events();
+
+  /// Revokes one device (hex id) of `user`: it leaves every group and cannot
+  /// return.
+  Future<void> evictDevice({required UserRef user, required String device});
 
   /// game-exit: Every game has a way out on this device. Takes the game
   /// `game_id` of `chat_id`, of either kind, by its one way out. It is cleared
@@ -502,6 +529,10 @@ abstract class Core implements RustOpaqueInterface {
   /// only then.
   Future<bool> namedGroupsAvailable();
 
+  /// How many quiet devices the admin was not notified of yet, for the one
+  /// notification.
+  Future<int> newQuietDevices();
+
   /// What to show as notifications right now (local-notifications: The device
   /// builds the notification locally): per conversation with unread messages
   /// its type and unread count, plus pending admin-events. Metadata only: it
@@ -509,6 +540,12 @@ abstract class Core implements RustOpaqueInterface {
   /// it is recomputed from the unread state each time, so a repeated or
   /// missed wake never changes the count.
   Future<NotificationSummaryView> notificationSummary();
+
+  /// Sends a quiet device (hex id) of `user` one content-free wake.
+  Future<NudgeResult> nudgeDevice({
+    required UserRef user,
+    required String device,
+  });
 
   /// service-accounts: The server offers one referee to its clients. The
   /// referee the server named, if it is on another server.
@@ -520,16 +557,25 @@ abstract class Core implements RustOpaqueInterface {
   /// keeps out of backups and encrypts at rest (app-ui: Data on the phone),
   /// so the cache is too. `app_version` is the app's store version, stated on
   /// every request (wire-transport: Minimum app version is enforced).
+  /// `device_model` is what the platform says this device is (`iPhone16,2`,
+  /// `Pixel 9`), for the name it has until its user names it; never the
+  /// system's own device name.
   static Future<Core> open({
     required String dataDir,
     required String appVersion,
+    String? deviceModel,
   }) => RustLib.instance.api.crateApiCoreCoreOpen(
     dataDir: dataDir,
     appVersion: appVersion,
+    deviceModel: deviceModel,
   );
 
   /// The open DM with `user`, opened first if there is none; its chat id.
   Future<PlatformInt64> openDm({required UserRef user});
+
+  /// app-ui: Your devices. This user's devices as last listed, the device
+  /// in use first, then the oldest. Works offline.
+  Future<List<OwnDeviceView>> ownDevices();
 
   /// Admin: the typeable "paper invite" fields for an invite `code` that
   /// creates `user` — relay address, user id, code and the short TLS pin
@@ -588,6 +634,13 @@ abstract class Core implements RustOpaqueInterface {
   /// The owner makes `user` a server-admin; no group changes.
   Future<void> promoteServerAdmin({required UserRef user});
 
+  /// The quiet devices as last listed, without the dismissed ones. The core
+  /// lists them anew on every connect and once a day. Works offline.
+  Future<List<QuietUserView>> quietDevices();
+
+  /// The admin was notified of every quiet device, or is looking at the list.
+  Future<void> quietDevicesAnnounced();
+
   /// pet-reactions: React with a pet pose. Reacts to message `id` of chat
   /// `chat_id`; the pose the user already has there removes it.
   Future<void> react({
@@ -595,6 +648,11 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 id,
     required ReactionPose pose,
   });
+
+  /// group-membership: Approved devices return without a person. The devices
+  /// waiting for this user's agreement to be back in a chat, oldest first.
+  /// Works offline.
+  Future<List<ReaddQuestionView>> readdQuestions();
 
   /// The network is back (a connectivity change): connect now instead of
   /// waiting out the backoff; does nothing while connected or after
@@ -604,6 +662,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Fetches and caches the stored attestations of `users` so their badges
   /// can be shown (the server cannot forge them).
   Future<void> refreshAttestations({required List<UserRef> users});
+
+  /// Asks the server for this user's devices, keeps the answer and returns it.
+  Future<List<OwnDeviceView>> refreshOwnDevices();
 
   /// Signs up this device from an invite text (app-ui: Join from an
   /// invite). Call [`Core::start`] next.
@@ -639,6 +700,10 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: removes `user` from the group and the server.
   Future<void> removeUser({required UserRef user});
+
+  /// Names one of this user's devices (hex id), offline as well.
+  /// `InvalidDeviceName` for a name it cannot have.
+  Future<void> renameDevice({required String device, required String name});
 
   /// Admin: sets the name of the named group `chat_id` for every member.
   Future<PlatformInt64> renameGroup({
@@ -692,6 +757,10 @@ abstract class Core implements RustOpaqueInterface {
   /// hidden-game-groups: queues the own games in `chat_id` that failed to set
   /// up again, with a fresh wait.
   Future<void> retryGameSetup({required PlatformInt64 chatId});
+
+  /// self-rejoin: Return setting. The setting of the lobby, a named group or,
+  /// for a channel, the channels group; unset for a DM. Works offline.
+  Future<ReturnSettingView?> returnSetting({required PlatformInt64 chatId});
 
   /// Admin: revokes `user`'s verified badge.
   Future<void> revokeBadge({required UserRef user});
@@ -916,6 +985,14 @@ abstract class Core implements RustOpaqueInterface {
   /// mutes.
   Future<void> setAppMuted({required bool muted});
 
+  /// A group admin turns the return setting of `chat_id` on or off. `Offline`
+  /// without a connection, and then nothing is left waiting; `MemberAppTooOld`
+  /// while a member must update.
+  Future<void> setAutoReturn({
+    required PlatformInt64 chatId,
+    required bool enabled,
+  });
+
   /// Mutes or unmutes the conversation `chat_id` (notification-prefs: Mute a
   /// conversation): tells the server, then records it here and on the user's
   /// other devices. A muted conversation raises no wake push and no in-app
@@ -1085,4 +1162,10 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
+
+  /// self-rejoin: A waiting return never blocks the user. Whether this device
+  /// waits to be back in `chat_id`, for the chat's banner; unset once it is
+  /// back or the user dismissed it. Re-read on `OutOfSync`, `ReaddRequested`,
+  /// `Rejoined` and `ChatsChanged`. Works offline.
+  Future<WaitingReturnView?> waitingReturn({required PlatformInt64 chatId});
 }
