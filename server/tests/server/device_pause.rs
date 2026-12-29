@@ -447,8 +447,8 @@ async fn with_pause_enabled_off_nobody_is_paused_but_the_paused_return() {
         .await
         .check("restart");
     w.conn = w.server.connect().await;
-    w.server.clock.advance(QUIET_TIME);
     come_back(&w.conn, &mut w.admin, &mut w.admin_stream).await;
+    w.server.clock.advance(QUIET_TIME);
     w.server.sweep().await;
     w.admin_stream.sync().await;
     w.admin_stream.assert_quiet().await;
