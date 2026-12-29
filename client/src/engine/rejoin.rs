@@ -43,6 +43,14 @@ fn refused(why: impl std::fmt::Display) -> Stop {
     Stop::Failed(RejoinFailure::Refused(why.to_string()))
 }
 
+/// A lookup the server did not answer: no return for now, as for a refusal.
+fn lookup(error: EngineError) -> Stop {
+    match error {
+        EngineError::Lookup(error) => refused(error),
+        other => Stop::Engine(other),
+    }
+}
+
 impl From<RejoinProblem> for Stop {
     fn from(problem: RejoinProblem) -> Self {
         match problem {
@@ -156,7 +164,11 @@ impl Engine {
         let credential = self.credential();
         let own_key = match repinned.iter().find(|(changed, _)| *changed == user) {
             Some((_, key)) => Some(key.clone()),
-            None => self.resolve_users([user.clone()]).await?.remove(&user),
+            None => self
+                .resolve_users([user.clone()])
+                .await
+                .map_err(lookup)?
+                .remove(&user),
         };
         state.allows(&credential, own_key.as_deref())?;
 
@@ -217,7 +229,10 @@ impl Engine {
         user: &UserId,
         state: &RejoinState,
     ) -> Result<Vec<(UserId, Vec<u8>)>, Stop> {
-        let mut pinned = self.resolve_users(state.users().into_keys()).await?;
+        let mut pinned = self
+            .resolve_users(state.users().into_keys())
+            .await
+            .map_err(lookup)?;
         let classes = self.classes_of(pinned.keys());
         let class = |user: &UserId| classes.get(user).copied().unwrap_or(AccountClass::User);
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
@@ -244,6 +259,7 @@ impl Engine {
                 Some(user) => self
                     .changed_identity_key(&user)
                     .await
+                    .map_err(lookup)?
                     .map(|key| (user, key)),
                 None => None,
             };

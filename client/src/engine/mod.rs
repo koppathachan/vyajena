@@ -54,7 +54,7 @@ use std::time::{Duration, Instant, SystemTime};
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::{
     ExternalSender, MlsGroup, MlsMessageBodyIn, MlsMessageIn, ProcessedMessageContent,
-    ProtocolMessage, Sender, SenderExtensionIndex, StagedWelcome,
+    ProtocolMessage, Sender, SenderExtensionIndex,
 };
 use openmls_traits::OpenMlsProvider as _;
 use parking_lot::Mutex;
@@ -72,6 +72,7 @@ use crate::identity::DeviceKeys;
 use crate::keystore::{KeyName, KeyStore};
 use crate::membership::pause as paused_list;
 use crate::mls::verify::{self, LeafProblem};
+use crate::mls::welcome::{OpenError, OpenedWelcome};
 use crate::mls::{MlsError, group as mls_group};
 use crate::net::{Backoff, Conn, NetError, Session};
 use crate::pb;
@@ -237,6 +238,10 @@ pub(crate) enum EngineError {
     /// The link broke while sending.
     #[error("the connection broke")]
     LinkLost,
+    /// key-directory: A failed key lookup decides nothing. The server did not
+    /// answer an identity key lookup.
+    #[error("cannot look up identity keys: {0}")]
+    Lookup(NetError),
 }
 
 impl From<EngineError> for ClientError {
@@ -244,7 +249,7 @@ impl From<EngineError> for ClientError {
         match error {
             EngineError::Store(e) => ClientError::Store(e),
             EngineError::Mls(e) => ClientError::Mls(e),
-            EngineError::Net(e) => ClientError::Net(e),
+            EngineError::Net(e) | EngineError::Lookup(e) => ClientError::Net(e),
             EngineError::Media(e) => ClientError::Media(e),
             EngineError::LinkLost => ClientError::Offline,
         }
@@ -280,6 +285,10 @@ pub(crate) struct Engine {
     /// written again (client-runtime: Resume across restart).
     saved_resume: Option<crate::net::ResumeToken>,
     backoff: Backoff,
+    /// key-directory: A failed key lookup decides nothing. One failed since the
+    /// server last answered a heartbeat: a new link then does not reset
+    /// `backoff`.
+    lookup_failed: bool,
     next_attempt: Instant,
     /// A pin mismatch or a revoked device stops connecting until the client
     /// starts again.
@@ -442,6 +451,7 @@ impl Engine {
             saved_resume: resume.clone(),
             resume,
             backoff: Backoff::new(),
+            lookup_failed: false,
             next_attempt: Instant::now(),
             halted: false,
             jobs: VecDeque::new(),
@@ -946,7 +956,7 @@ impl Engine {
     fn on_error(&mut self, error: EngineError) {
         // wire-transport: Minimum app version is enforced. A request the
         // running engine sends can be refused like the connect.
-        if let EngineError::Net(ref net) = error
+        if let EngineError::Net(ref net) | EngineError::Lookup(ref net) = error
             && let Some(min) = net.update_required()
         {
             self.update_required(min.to_owned());
@@ -955,6 +965,11 @@ impl Engine {
         match error {
             EngineError::LinkLost => self.drop_link("the connection broke"),
             EngineError::Net(NetError::Connect(why)) => self.drop_link(&why),
+            EngineError::Lookup(ref net) => {
+                tracing::warn!(error = %net, "cannot look up identity keys; will retry");
+                self.lookup_failed = true;
+                self.drop_link("an identity key lookup failed");
+            }
             // The database file is momentarily unreadable (the OS locked it — iOS
             // Data Protection while the device is locked). It is not a real
             // failure: the connection is opened without memory mapping so this
@@ -975,7 +990,9 @@ impl Engine {
         let attempt = tokio::time::timeout(CONNECT_TIMEOUT, self.open_link()).await;
         match attempt {
             Ok(Ok(link)) => {
-                self.backoff.reset();
+                if !self.lookup_failed {
+                    self.backoff.reset();
+                }
                 *self.shared.session.lock() = Some(link.session.clone());
                 // Keep the token to resume the next reconnect with (wire-transport:
                 // Session resume).
@@ -1749,6 +1766,7 @@ impl Engine {
             }
             Some(In::Heartbeat(_)) => {
                 self.step.step(Input::BacklogRead);
+                self.lookup_failed = false;
                 self.settle_absence()
             }
             None => Ok(()),
@@ -1905,7 +1923,8 @@ impl Engine {
     /// One envelope from the stream, in order. If it cannot be processed (a
     /// store error, a failed merge), nothing after it is processed or acked: the
     /// link drops and the server delivers it again; the step decides when the
-    /// group stalls instead (client-runtime: No commit is skipped).
+    /// group stalls instead (client-runtime: No commit is skipped). A failed key
+    /// lookup never counts towards that.
     async fn on_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
         let group_id = envelope.group_id.clone();
         let server_seq = envelope.server_seq;
@@ -1917,7 +1936,7 @@ impl Engine {
         }
         let outcome = match self.on_envelope_inner(envelope).await {
             Ok(()) => Ok(()),
-            Err(EngineError::LinkLost) => return Err(EngineError::LinkLost),
+            Err(error @ (EngineError::LinkLost | EngineError::Lookup(_))) => return Err(error),
             Err(error) => Err(error.to_string()),
         };
         let effects = self.step.step(Input::Applied {
@@ -2157,7 +2176,7 @@ impl Engine {
             let new_key = match user {
                 Some(user) => self
                     .changed_identity_key(&user)
-                    .await
+                    .await?
                     .map(|key| (user, key)),
                 None => None,
             };
@@ -2410,15 +2429,10 @@ impl Engine {
                 return self.ack(&envelope.group_id, seq).await;
             }
         };
-        let staged = StagedWelcome::build_from_welcome(
-            self.store().mls(),
-            &mls_group::join_config(),
-            welcome,
-        )
-        .and_then(|builder| builder.replace_old_group().build());
-        let staged = match staged {
-            Ok(staged) => staged,
-            Err(error) => {
+        let opened = match OpenedWelcome::open(self.store(), welcome) {
+            Ok(opened) => opened,
+            Err(OpenError::Store(error)) => return Err(error.into()),
+            Err(OpenError::Unusable(error)) => {
                 tracing::warn!(server_seq = seq, %error, "cannot use a Welcome");
                 let effects = self.step.step(Input::WelcomeUnusable {
                     group_id: envelope.group_id,
@@ -2429,6 +2443,7 @@ impl Engine {
                 return self.run_effects(effects).await;
             }
         };
+        let staged = opened.staged();
         // change `dms`: a DM's Welcome names its two users instead of an
         // admin.
         let group_kind = mls_group::kind_of(staged.group_context().extensions());
@@ -2476,12 +2491,13 @@ impl Engine {
             let new_key = match user {
                 Some(user) => self
                     .changed_identity_key(&user)
-                    .await
+                    .await?
                     .map(|key| (user, key)),
                 None => None,
             };
             let Some((user, key)) = new_key else {
                 self.note_key_change(&problem).await;
+                opened.use_up(self.store().mls())?;
                 tracing::warn!(server_seq = seq, %problem, "refused a Welcome");
                 let effects = self.step.step(Input::WelcomeUnusable {
                     group_id: envelope.group_id,
@@ -2496,10 +2512,10 @@ impl Engine {
             repinned.push((user, key));
         }
         if let Some(peer) = dm_peer {
-            return self.join_dm(&envelope, staged, peer, repinned).await;
+            return self.join_dm(&envelope, opened, peer, repinned).await;
         }
         if is_named {
-            return self.join_named(&envelope, staged, repinned).await;
+            return self.join_named(&envelope, opened, repinned).await;
         }
         let rejoined = self.store().group()?.is_some();
         let now = self.now();
@@ -2508,9 +2524,7 @@ impl Engine {
             for (user, key) in &repinned {
                 store.repin_identity_key(&user.to_string(), key, now)?;
             }
-            let group = staged
-                .into_group(store.mls())
-                .map_err(|e| MlsError::new("joining from a Welcome", e))?;
+            let group = opened.join(store.mls())?;
             store.set_group(group.group_id().as_slice(), now, seq)?;
             store.set_processed_seq(seq)?;
             store.end_waiting_return(group.group_id().as_slice())?;
@@ -2548,7 +2562,7 @@ impl Engine {
     async fn join_dm(
         &mut self,
         envelope: &pb::Envelope,
-        staged: StagedWelcome,
+        opened: OpenedWelcome,
         peer: UserId,
         repinned: Vec<(UserId, Vec<u8>)>,
     ) -> Result<(), EngineError> {
@@ -2559,9 +2573,7 @@ impl Engine {
             for (user, key) in &repinned {
                 store.repin_identity_key(&user.to_string(), key, now)?;
             }
-            let group = staged
-                .into_group(store.mls())
-                .map_err(|e| MlsError::new("joining a DM from a Welcome", e))?;
+            let group = opened.join(store.mls())?;
             store.set_dm_joined(group.group_id().as_slice(), &peer.to_string(), now, seq)?;
             store.end_waiting_return(group.group_id().as_slice())?;
             Ok(group)
@@ -2594,7 +2606,7 @@ impl Engine {
     async fn join_named(
         &mut self,
         envelope: &pb::Envelope,
-        staged: StagedWelcome,
+        opened: OpenedWelcome,
         repinned: Vec<(UserId, Vec<u8>)>,
     ) -> Result<(), EngineError> {
         let seq = envelope.server_seq;
@@ -2604,9 +2616,7 @@ impl Engine {
             for (user, key) in &repinned {
                 store.repin_identity_key(&user.to_string(), key, now)?;
             }
-            let group = staged
-                .into_group(store.mls())
-                .map_err(|e| MlsError::new("joining a named group from a Welcome", e))?;
+            let group = opened.join(store.mls())?;
             // A game group is a named group carrying the game marker 0xF0A4
             // (game-referee D5); record the game flag so the referee recognises it.
             // The channels group carries 0xF0A5 (channels: The channels group).
@@ -2694,7 +2704,8 @@ impl Engine {
 
     /// The pinned identity key of each user, pinning on first sight with a
     /// key looked up with `Keys.GetIdentityKeys` (key-directory: Identity key
-    /// lookup; design D5 clarification "Learning identity keys").
+    /// lookup; design D5 clarification "Learning identity keys"). A user the
+    /// server knows no key for is left out; a lookup it did not answer fails.
     async fn resolve_users(
         &self,
         users: impl IntoIterator<Item = UserId>,
@@ -2728,7 +2739,7 @@ impl Engine {
                     }
                 }
             }
-            Err(error) => tracing::warn!(%error, "cannot look up identity keys"),
+            Err(error) => return Err(EngineError::Lookup(error)),
         }
         Ok(keys)
     }
@@ -2737,27 +2748,27 @@ impl Engine {
     /// pinned one. A served account class that differs from the pinned one is
     /// never taken this way (service-accounts: a class flip is a changed
     /// identity, which only the user accepts).
-    async fn changed_identity_key(&self, user: &UserId) -> Option<Vec<u8>> {
-        let session = self.session().ok()?;
-        let found = match crate::keys::identity_keys(&session, std::slice::from_ref(user)).await {
-            Ok(found) => found,
-            Err(error) => {
-                tracing::warn!(user = %user, %error, "cannot look up an identity key");
-                return None;
-            }
+    async fn changed_identity_key(&self, user: &UserId) -> Result<Option<Vec<u8>>, EngineError> {
+        let session = self.session()?;
+        let found = crate::keys::identity_keys(&session, std::slice::from_ref(user))
+            .await
+            .map_err(EngineError::Lookup)?;
+        let Some((key, class)) = found.get(user).cloned() else {
+            return Ok(None);
         };
-        let (key, class) = found.get(user)?.clone();
-        let pinned = self.store().pinned_identity_key(&user.to_string()).ok()??;
+        let Some(pinned) = self.store().pinned_identity_key(&user.to_string())? else {
+            return Ok(None);
+        };
         if protocol::service_accounts::class_conflict(pinned.class, class) {
-            if let Ok(PinOutcome::Changed) =
+            if let PinOutcome::Changed =
                 self.store()
-                    .pin_identity(&user.to_string(), &key, class, self.now())
+                    .pin_identity(&user.to_string(), &key, class, self.now())?
             {
                 self.identity_key_changed(user.clone());
             }
-            return None;
+            return Ok(None);
         }
-        (pinned.key != key).then_some(key)
+        Ok((pinned.key != key).then_some(key))
     }
 
     /// After a certificate failed against a pinned key in something this
@@ -2770,8 +2781,13 @@ impl Engine {
         let Some(user) = parse_user_id(user) else {
             return;
         };
-        let Some(key) = self.changed_identity_key(&user).await else {
-            return;
+        let key = match self.changed_identity_key(&user).await {
+            Ok(Some(key)) => key,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(user = %user, %error, "cannot tell whether a key changed");
+                return;
+            }
         };
         let class = self
             .store()
