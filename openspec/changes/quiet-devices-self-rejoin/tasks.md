@@ -93,8 +93,8 @@ before this change is archived. No deploy step: the owner decides that.
   rule, D4 of `membership-liveness-split`, the limits table
 - [x] 8.2 Replace the two renamed requirement titles in code comments, `// spec:` tags and
   open changes; correct "7-day" in `activity-pet: The pet can die and be chosen again`
-- [ ] 8.3 (text written, waits for the owner) `docs/privacy-policy.md` and
+- [x] 8.3 `docs/privacy-policy.md` and
   `app/store/privacy.md`: undelivered messages and pictures are kept at most 30
-  days, not 7; the owner approves the text before the server release
+  days, not 7; the owner approved the text on 2026-12-29
 - [x] 8.4 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
   `openspec validate quiet-devices-self-rejoin --strict`
