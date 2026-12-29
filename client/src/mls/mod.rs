@@ -1,13 +1,14 @@
 //! OpenMLS on the device: the encrypted storage provider (design D3), the
 //! group's configuration ([`group`]) and the checks OpenMLS does not do
-//! ([`verify`], [`pause`], [`rejoin`]). The engine ([`crate::engine`]) drives the
-//! group itself.
+//! ([`verify`], [`pause`], [`rejoin`]) and how a Welcome is opened
+//! ([`welcome`]). The engine ([`crate::engine`]) drives the group itself.
 
 pub mod group;
 pub mod pause;
 pub mod rejoin;
 mod storage;
 pub mod verify;
+pub mod welcome;
 
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::OpenMlsProvider;

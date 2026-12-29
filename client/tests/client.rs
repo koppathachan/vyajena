@@ -58,6 +58,8 @@ mod engine_recovery;
 mod engine_rejoin;
 #[path = "client/engine_tick.rs"]
 mod engine_tick;
+#[path = "client/failed_key_lookup.rs"]
+mod failed_key_lookup;
 #[path = "client/federation.rs"]
 mod federation;
 #[path = "client/forward_media.rs"]
