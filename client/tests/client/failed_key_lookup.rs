@@ -101,6 +101,29 @@ async fn wait_queued(server: &TestServer, device: [u8; 16]) {
     }
 }
 
+/// Waits until the Welcome of the one group of `kind` is queued for `device`.
+/// Any queued entry is not enough: a device that stops right after it joined the
+/// lobby may not have acknowledged that Welcome yet.
+async fn wait_invited(server: &TestServer, device: [u8; 16], kind: &'static str) {
+    let deadline = Instant::now() + WAIT;
+    while !server
+        .query(move |db| {
+            db.query_row(
+                "SELECT EXISTS (SELECT 1 FROM deliveries d
+                 JOIN envelopes e ON e.server_seq = d.server_seq
+                 JOIN mls_groups g ON g.group_id = e.group_id
+                 WHERE d.device_id = ?1 AND d.welcome = 1 AND g.kind = ?2)",
+                rusqlite::params![device.as_slice(), kind],
+                |row| row.get::<_, bool>(0),
+            )
+        })
+        .await
+    {
+        assert!(Instant::now() < deadline, "no {kind} invite was queued");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
 fn refused(device: &Device) -> bool {
     device
         .events()
@@ -196,7 +219,7 @@ async fn invited_to_a_named_group(server: &TestServer) -> (Device, Device) {
         .create_named_group(Some("Weekend"), &[user("bob")])
         .await
         .check("create the group");
-    wait_queued(server, bob.device_id()).await;
+    wait_invited(server, bob.device_id(), "named").await;
     admin.client.stop();
     server.wait_disconnected(&admin.device_id()).await;
     (admin, bob)
@@ -206,7 +229,7 @@ async fn invited_to_a_named_group(server: &TestServer) -> (Device, Device) {
 async fn invited_to_a_dm(server: &TestServer) -> (Device, Device) {
     let (admin, bob) = bob_away(server).await;
     admin.client.open_dm(&user("bob")).await.check("open a DM");
-    wait_queued(server, bob.device_id()).await;
+    wait_invited(server, bob.device_id(), "dm").await;
     admin.client.stop();
     server.wait_disconnected(&admin.device_id()).await;
     (admin, bob)
