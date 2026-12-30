@@ -20,7 +20,7 @@ use crate::membership::pause;
 use crate::mls::group as mls_group;
 use crate::net::NetError;
 use crate::pb;
-use crate::store::{MAIN_CHAT, OutgoingMessage};
+use crate::store::{MAIN_CHAT, OutgoingMessage, Store};
 
 /// What the engine knows about a chat that can have a hidden game group.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,31 @@ pub(crate) struct ParentFacts {
     pub away: BTreeSet<String>,
     /// The referee this device's server offers, if it may be one.
     pub referee: Option<String>,
+}
+
+/// hidden-game-groups: Removal from a game group never decides a game. Each of
+/// `removed` left with no member device in `group` is recorded as removed at
+/// `server_seq` of the log of `chat`, where the group's games are stored, so the
+/// fold voids the games they still take part in. Runs in the transaction that
+/// merges the commit: a merged commit is never handled again. Returns whether
+/// it recorded any.
+pub(super) fn record_game_removals(
+    store: &Store,
+    chat: i64,
+    group: &openmls::prelude::MlsGroup,
+    removed: &[UserId],
+    server_seq: u64,
+) -> Result<bool, EngineError> {
+    let members = pause::member_users(group);
+    let mut any = false;
+    for user in removed.iter().filter(|user| !members.contains(user)) {
+        store.mark_game_removal(chat, &user.to_string(), server_seq)?;
+        any = true;
+    }
+    if any {
+        tracing::info!(chat, server_seq, "a user left a game group");
+    }
+    Ok(any)
 }
 
 impl ParentFacts {
@@ -616,49 +641,33 @@ impl Engine {
         Ok(still_waiting)
     }
 
-    /// hidden-game-groups: Removal from a game group never decides a game.
-    /// After a commit at `server_seq` merged in `group`: each of `removed` left
-    /// with no member device there is recorded as removed at that point of the log of
-    /// the chat its games are stored in, so the fold voids the games they
-    /// still take part in. Nothing for a group without the game marker.
-    pub(super) fn record_game_removals(
+    /// The chat the games of `group` are stored in, if it is a game group.
+    pub(super) fn chat_of_game_group(
         &self,
         group: &openmls::prelude::MlsGroup,
-        removed: &[UserId],
-        server_seq: u64,
-    ) -> Result<(), EngineError> {
-        if removed.is_empty() || !mls_group::is_game(group.extensions()) {
-            return Ok(());
+    ) -> Result<Option<i64>, EngineError> {
+        if !mls_group::is_game(group.extensions()) {
+            return Ok(None);
         }
         let group_id = group.group_id().as_slice();
-        let chat = match self.parent_facts(group_id) {
-            Some(facts) => facts.chat,
-            None => match self.store().dm_by_group(group_id)? {
-                Some(row) => row.chat,
-                None => return Ok(()),
-            },
-        };
-        let mut any = false;
-        for user in removed {
-            if !pause::member_users(group).contains(user) {
-                self.store()
-                    .mark_game_removal(chat, &user.to_string(), server_seq)?;
-                any = true;
-            }
+        if let Some(facts) = self.parent_facts(group_id) {
+            return Ok(Some(facts.chat));
         }
-        if any {
-            tracing::info!(chat, server_seq, "a user left a game group");
-            let is_channels = self
-                .store()
-                .channels_group()?
-                .is_some_and(|row| row.chat == chat);
-            if is_channels {
-                for channel in self.store().channels()? {
-                    self.emit_games_changed(channel.chat)?;
-                }
-            } else {
-                self.emit_games_changed(chat)?;
-            }
+        Ok(self.store().dm_by_group(group_id)?.map(|row| row.chat))
+    }
+
+    /// Tells the app about the games in `chat` that the removals
+    /// [`record_game_removals`] recorded there may have ended.
+    pub(super) fn game_removals_recorded(&self, chat: i64) -> Result<(), EngineError> {
+        let is_channels = self
+            .store()
+            .channels_group()?
+            .is_some_and(|row| row.chat == chat);
+        if !is_channels {
+            return self.emit_games_changed(chat);
+        }
+        for channel in self.store().channels()? {
+            self.emit_games_changed(channel.chat)?;
         }
         Ok(())
     }

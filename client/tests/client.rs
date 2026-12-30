@@ -68,6 +68,8 @@ mod forward_media;
 mod game_exit;
 #[path = "client/game_push.rs"]
 mod game_push;
+#[path = "client/game_removal_crash.rs"]
+mod game_removal_crash;
 #[path = "client/game_settings.rs"]
 mod game_settings;
 #[path = "client/game_switches.rs"]
