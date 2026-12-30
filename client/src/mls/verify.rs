@@ -7,7 +7,7 @@
 //!   against its user's pinned identity key, names a user of this server, and
 //!   whose MLS key equals the leaf's signature key.
 //! - A member's own leaf never changes its certificate or key.
-//! - The commit passes `protocol::group_membership::check_commit_authority`.
+//! - The commit passes `protocol::invite_proof::check_lobby_commit_authority`.
 //!
 //! The checks are pure: the engine first collects the users whose identity
 //! keys are needed ([`users_in_commit`], [`users_in_welcome`]), pins them
@@ -22,9 +22,10 @@ use openmls::prelude::{
 };
 use protocol::device_pause::PausedChangeError;
 use protocol::group_membership::{
-    Committer, ProposalKind, ProposalSender, check_commit_authority, check_dm_commit_authority,
+    Committer, ProposalKind, ProposalSender, check_dm_commit_authority,
 };
 use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
+use protocol::invite_proof::{InvitedDevice, check_lobby_commit_authority};
 use protocol::self_rejoin::RejoinError;
 use protocol::service_accounts::AccountClass;
 
@@ -329,6 +330,18 @@ pub struct HiddenParent<'a> {
     pub games_off: &'a (dyn Fn(&str) -> bool + Sync),
 }
 
+/// What a commit's authority rests on beside the group's own state.
+#[derive(Clone, Copy)]
+pub enum CommitRule<'a> {
+    /// Nothing else.
+    Group,
+    /// The chat of a linked hidden game group.
+    Hidden(&'a HiddenParent<'a>),
+    /// The device a valid invite proof in a lobby commit lets in (invite-proof:
+    /// Every device checks the proof itself).
+    Invited(&'a InvitedDevice),
+}
+
 /// Owned form of a proposal for the rule.
 enum Kind {
     Add(String),
@@ -344,8 +357,7 @@ enum Kind {
 ///
 /// `committer` is the sender leaf, `server` the server's position in the external
 /// senders, `pinned` the pinned identity keys, `class` the pinned account
-/// classes, and `hidden` the chat of a linked hidden game group, whose rule
-/// then applies instead of the group's own.
+/// classes, and `rule` what decides beside the group itself.
 pub fn review_commit(
     group: &MlsGroup,
     staged: &StagedCommit,
@@ -353,8 +365,13 @@ pub fn review_commit(
     server: Option<u32>,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
     class: &dyn Fn(&UserId) -> AccountClass,
-    hidden: Option<&HiddenParent<'_>>,
+    rule: CommitRule<'_>,
 ) -> Result<CommitReview, LeafProblem> {
+    let (hidden, invited) = match rule {
+        CommitRule::Group => (None, None),
+        CommitRule::Hidden(parent) => (Some(parent), None),
+        CommitRule::Invited(device) => (None, Some(device)),
+    };
     let has_game_marker = super::group::is_game(group.extensions());
     let committer_claim = member_claim(group, committer)?;
     let committer_user = committer_claim.user().to_string();
@@ -534,7 +551,9 @@ pub fn review_commit(
                 Err("a Remove of the other DM user, whose games are on".to_owned())
             }
         }),
-        (None, None) => check_commit_authority(&rule, &rule_proposals).map_err(|e| e.to_string()),
+        (None, None) => {
+            check_lobby_commit_authority(&rule, &rule_proposals, invited).map_err(|e| e.to_string())
+        }
         (None, Some(users)) => {
             check_dm_commit_authority(&rule, (&users.0, &users.1), &rule_proposals)
                 .map_err(|e| e.to_string())

@@ -1040,6 +1040,24 @@ pub enum CoreEvent {
     DeviceNamesChanged,
     /// On a server admin's device: re-read `Core::quiet_devices`.
     QuietDevicesChanged,
+    /// On a lobby admin's device: re-read `Core::waiting_people`.
+    WaitingPeopleChanged,
+    /// invite-proof: somebody came into the lobby with an invite this device
+    /// revoked, or that let in another person before.
+    InviteMisused {
+        /// Who came in.
+        user: UserRef,
+    },
+    /// admin-recovery: Admin re-key forces peer re-trust. The admin's key
+    /// changed; this device stays out of their lobby until the user compared the
+    /// safety number (`Core::held_admin`).
+    LobbyHeld {
+        /// The admin.
+        user: UserRef,
+    },
+    /// invite-proof: the server offered a lobby nobody known signed; this device
+    /// did not join it.
+    FalseLobby,
     /// group-roster: Reconciler surfaces drift (change `roster-of-record`). A
     /// non-revoked device is in a group but its user is not a current member of
     /// the roster of record. The app shows a prompt; the admin may remove it with
@@ -1357,6 +1375,33 @@ pub struct PaperInvite {
     pub code: String,
     /// The short TLS pin fingerprint, grouped for reading.
     pub fingerprint: String,
+}
+
+/// Why a person waits for the admin (invite-proof: People without a valid proof
+/// wait for the admin).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitingReasonView {
+    /// The server has no proof of an invite: an old app, or an invite nobody made.
+    NoProof,
+    /// The proof is not valid.
+    FalseProof,
+    /// The invite has expired.
+    Expired,
+    /// The invite was revoked.
+    Revoked,
+    /// The invite let in somebody else before.
+    UsedByAnother,
+}
+
+/// A person who waits for the admin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingPersonView {
+    /// Who the server says it is.
+    pub user: UserRef,
+    /// Why they are not in.
+    pub reason: WaitingReasonView,
+    /// Since when they wait.
+    pub since_ms: i64,
 }
 
 /// An invite the admin created.

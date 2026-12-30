@@ -1664,6 +1664,23 @@ pub struct CreateInviteRequest {
     /// and serves it from `Keys.GetChallenge`.
     #[prost(string, tag = "2")]
     pub challenge_question: ::prost::alloc::string::String,
+    /// invite-proof: Invites are authorized by an admin's device (change
+    /// `invite-proof`). The code the inviting device derived from the invite's
+    /// secret (22 base64url characters). The secret itself never travels here.
+    /// Empty from an app that does not sign its invites; the server then makes the
+    /// code. Set together with `authorization`.
+    #[prost(string, tag = "3")]
+    pub code: ::prost::alloc::string::String,
+    /// The signed `InviteAuthorization`, in the one encoding
+    /// `protocol::invite_proof` defines. It must name the calling device and the
+    /// invited user.
+    #[prost(bytes = "vec", tag = "4")]
+    pub authorization: ::prost::alloc::vec::Vec<u8>,
+    /// Whether to revoke a pending invite for the same username that has another
+    /// code. Without it such an invite is answered with `ALREADY_EXISTS`: only the
+    /// device that made it can show it again.
+    #[prost(bool, tag = "5")]
+    pub replace: bool,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateInviteResponse {
@@ -1719,6 +1736,25 @@ pub struct InvitePayload {
     /// the approving device holds.
     #[prost(bytes = "vec", tag = "5")]
     pub tls_rotation_authority: ::prost::alloc::vec::Vec<u8>,
+    /// invite-proof: The invite carries the secret and the owner's key. The 16-byte
+    /// invite secret, from which the joining device derives `invite_code` and the
+    /// key that signs its claim. The inviting device fills in this and the two
+    /// fields below; a server never knows the secret and always leaves all three
+    /// empty, and a value in a server's answer is ignored.
+    #[prost(bytes = "vec", tag = "6")]
+    pub invite_secret: ::prost::alloc::vec::Vec<u8>,
+    /// The owner-admin's user id and identity public key (Ed25519, 32 bytes), as
+    /// the inviting device has them pinned. The joining device pins them before it
+    /// connects.
+    #[prost(message, optional, tag = "7")]
+    pub owner: ::core::option::Option<UserId>,
+    #[prost(bytes = "vec", tag = "8")]
+    pub owner_identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// Only in a device-link approval: the identity public key (Ed25519, 32 bytes)
+    /// of the user in `user_id`, so the new device does not take its own user's key
+    /// from the server.
+    #[prost(bytes = "vec", tag = "9")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListInvitesRequest {}
@@ -4041,11 +4077,39 @@ pub struct RegisterRequest {
     /// A certificate for this device, signed by `identity_public_key`.
     #[prost(message, optional, tag = "3")]
     pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+    /// invite-proof: The joining device proves it holds the invite (change
+    /// `invite-proof`). The signed `InviteClaim`, in the one encoding
+    /// `protocol::invite_proof` defines. Empty from an app that does not know it,
+    /// and for an invite without an authorization; the user then waits for an
+    /// admin.
+    #[prost(bytes = "vec", tag = "4")]
+    pub claim: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RegisterResponse {
     #[prost(message, optional, tag = "1")]
     pub user_id: ::core::option::Option<UserId>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteRequest {
+    /// `InvitePayload.invite_code`.
+    #[prost(string, tag = "1")]
+    pub invite_code: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteResponse {
+    /// The signed `InviteAuthorization` stored with the invite; empty if it has
+    /// none.
+    #[prost(bytes = "vec", tag = "1")]
+    pub authorization: ::prost::alloc::vec::Vec<u8>,
+    /// The owner-admin's user id and identity public key, for a paper invite, whose
+    /// fingerprint covers them (invite-verified-identity: Paper invite is typeable
+    /// and preserves pinned TLS). A device that has them from its invite ignores
+    /// these.
+    #[prost(message, optional, tag = "2")]
+    pub owner: ::core::option::Option<UserId>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub owner_identity_public_key: ::prost::alloc::vec::Vec<u8>,
 }
 /// service-accounts: Service device registers without an invite. Accepted only
 /// if `identity_public_key` equals the key the server's config names for its
@@ -4406,6 +4470,33 @@ pub mod devices_client {
                 .insert(GrpcMethod::new("vyajena.v1.Devices", "Register"));
             self.inner.unary(req, path, codec).await
         }
+        /// Unauthenticated. What a joining device needs to sign its claim, by the code
+        /// of a usable invite (invite-proof: The joining device proves it holds the
+        /// invite). `NOT_FOUND` for a code that is unknown, used, revoked or expired.
+        pub async fn get_invite(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetInviteRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetInviteResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Devices/GetInvite",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Devices", "GetInvite"));
+            self.inner.unary(req, path, codec).await
+        }
         /// Unauthenticated. Registers the device of the server's service account, the
         /// game referee, with no invite (service-accounts: Service device registers
         /// without an invite).
@@ -4680,6 +4771,16 @@ pub mod devices_server {
             tonic::Response<super::RegisterResponse>,
             tonic::Status,
         >;
+        /// Unauthenticated. What a joining device needs to sign its claim, by the code
+        /// of a usable invite (invite-proof: The joining device proves it holds the
+        /// invite). `NOT_FOUND` for a code that is unknown, used, revoked or expired.
+        async fn get_invite(
+            &self,
+            request: tonic::Request<super::GetInviteRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetInviteResponse>,
+            tonic::Status,
+        >;
         /// Unauthenticated. Registers the device of the server's service account, the
         /// game referee, with no invite (service-accounts: Service device registers
         /// without an invite).
@@ -4917,6 +5018,49 @@ pub mod devices_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = RegisterSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/vyajena.v1.Devices/GetInvite" => {
+                    #[allow(non_camel_case_types)]
+                    struct GetInviteSvc<T: Devices>(pub Arc<T>);
+                    impl<T: Devices> tonic::server::UnaryService<super::GetInviteRequest>
+                    for GetInviteSvc<T> {
+                        type Response = super::GetInviteResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::GetInviteRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as Devices>::get_invite(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = GetInviteSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(
@@ -7713,6 +7857,14 @@ pub struct JoinNotice {
     /// The device to add.
     #[prost(message, optional, tag = "2")]
     pub device: ::core::option::Option<DeviceRef>,
+    /// invite-proof: Every device checks the proof itself (change `invite-proof`).
+    /// For the system lobby, the authorization and the claim the device's user
+    /// registered with, both empty if there are none. The receiving device adds
+    /// the device only if they check out against its own state of the lobby.
+    #[prost(bytes = "vec", tag = "3")]
+    pub authorization: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "4")]
+    pub claim: ::prost::alloc::vec::Vec<u8>,
 }
 /// direct-messages: DM closed on user removal. Sent on every connect to each
 /// device of the other user that was a member of the DM, until the device sends

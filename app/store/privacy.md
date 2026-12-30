@@ -17,6 +17,7 @@ keys and hands pushes to Apple and Google). Nothing goes to anyone else.
 |---|---|---|---|
 | Message text, group name, display names, "about" text | End-to-end encrypted (MLS, RFC 9420) ciphertext; the server cannot read it | The owner's server | Until every recipient device has it, at most 30 days |
 | Username (chosen by the group's admin) | Readable | The owner's server | While the user is in the group |
+| Who invited the user (a signed note that proves the invite was real) | Readable | The owner's server | While the user is in the group |
 | Identity and device public keys, device certificates, KeyPackages | Readable (public keys) | The owner's server | While the user or device is in the group |
 | IP address | The network connection itself | The owner's server | Not stored (only in a debug log when a TLS handshake fails, off by default) |
 | Push token (FCM registration token on Android, APNs device token on iPhone) | Readable | The owner's server, which sends Google (FCM) or Apple (APNs), through the notifier, a wake-up whose only text is "New message": no sender, group or content | While the device is in the group; cleared when notifications are refused or the device is removed |

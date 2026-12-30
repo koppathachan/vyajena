@@ -2392,6 +2392,12 @@ class FakeCoreService extends CoreService {
   @override
   Future<InviteInfo> createInvite(String username) async {
     _call('createInvite', username);
+    if (inviteElsewhere) {
+      throw const CoreError(
+        kind: CoreErrorKind.inviteOnAnotherDevice,
+        message: 'another device holds the open invite',
+      );
+    }
     return InviteInfo(
       code: 'code-$username',
       user: UserRef(username: username, serverId: 'chat'),
@@ -2427,6 +2433,101 @@ class FakeCoreService extends CoreService {
 
   /// The last answer passed to [answerChallenge].
   String? answeredChallenge;
+
+  /// Another phone holds the open invite: [createInvite] fails.
+  bool inviteElsewhere = false;
+
+  @override
+  Future<InviteInfo> replaceInvite(String username) async {
+    _call('replaceInvite', username);
+    inviteElsewhere = false;
+    return createInvite(username);
+  }
+
+  /// What [inviters] returns.
+  List<UserRef>? invitersValue;
+
+  /// What [peopleWithOldApps] returns.
+  List<UserRef> oldApps = [];
+
+  /// What [waitingPeople] returns.
+  List<WaitingPersonView> waiting = [];
+
+  /// What [heldAdmin] returns.
+  UserRef? held;
+
+  /// The digits of everybody's safety number.
+  static const safetyDigits = [
+    '00000', '11111', '22222', '33333', '44444', '55555', //
+    '66666', '77777', '88888', '99999', '12345', '67890',
+  ];
+
+  /// Wrong entries so far; three leave only the whole number.
+  int wrongEntries = 0;
+  static const _askedGroups = [1, 4, 7, 10];
+
+  @override
+  Future<List<UserRef>?> inviters() async => invitersValue;
+
+  @override
+  Future<List<UserRef>> peopleWithOldApps() async => oldApps;
+
+  @override
+  Future<void> setInviters(List<UserRef> people) async {
+    _call('setInviters', people);
+    invitersValue = people;
+  }
+
+  @override
+  Future<List<WaitingPersonView>> waitingPeople() async => waiting;
+
+  void _notWaiting(UserRef user) {
+    waiting = [
+      for (final person in waiting)
+        if (person.user != user) person,
+    ];
+    if (held == user) held = null;
+    emit(const CoreEvent.waitingPeopleChanged());
+  }
+
+  @override
+  Future<void> refuseWaiting(UserRef user) async {
+    _call('refuseWaiting', user);
+    _notWaiting(user);
+  }
+
+  @override
+  Future<List<String>?> safetyNumber(UserRef user) async => safetyDigits;
+
+  @override
+  Future<List<int>?> beginComparison(UserRef user) async =>
+      wrongEntries < 3 ? _askedGroups : null;
+
+  @override
+  Future<bool> confirmTyped(UserRef user, List<String> groups) async {
+    _call('confirmTyped', groups);
+    final same =
+        groups.join() == [for (final i in _askedGroups) safetyDigits[i]].join();
+    same ? _notWaiting(user) : wrongEntries++;
+    return same;
+  }
+
+  @override
+  Future<bool> confirmWhole(UserRef user, String digits) async {
+    _call('confirmWhole', digits);
+    final same = digits == safetyDigits.join();
+    if (same) _notWaiting(user);
+    return same;
+  }
+
+  @override
+  Future<UserRef?> heldAdmin() async => held;
+
+  @override
+  Future<void> refuseHeldAdmin(UserRef user) async {
+    _call('refuseHeldAdmin', user);
+    held = null;
+  }
 
   @override
   Future<InviteInfo> createInviteWithChallenge(

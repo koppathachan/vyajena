@@ -87,7 +87,7 @@ async fn the_core_reconnects_on_its_own_and_catches_up_in_order() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_session_token_is_renewed_before_it_expires() {
     let server = TestServer::start().await;
-    let mut admin = device::admin(&server).await;
+    let mut admin = device::admin_with_group(&server).await;
     let id = admin.device_id();
     let sessions = move |server: &TestServer| {
         let state = server.state.clone();

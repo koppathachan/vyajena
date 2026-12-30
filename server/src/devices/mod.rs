@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use protocol::device_identity::DeviceId;
 use protocol::device_identity::{PushTokenKind, push_token_problem};
+use protocol::invite_proof::MAX_PROOF_BYTES;
 use protocol::service_accounts::{ServiceRefusedRpc, check_register_service, refusal_message};
 use protocol::wire_transport::{
     CHALLENGE_NONCE_LEN, MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES,
@@ -238,6 +239,9 @@ impl Devices for DevicesService {
         let signed = request
             .certificate
             .ok_or_else(|| Status::invalid_argument("certificate is required"))?;
+        if request.claim.len() > MAX_PROOF_BYTES {
+            return Err(Status::invalid_argument("the invite claim is too long"));
+        }
         let server_id = self.state.config.server_id.clone();
         let reusable_on = self.state.config.review.reusable_admin_invite;
         let now = self.state.clock.now();
@@ -263,6 +267,12 @@ impl Devices for DevicesService {
                     Ok(done) => done,
                     Err(status) => return Ok(Err(status)),
                 };
+                crate::membership::proof::keep(
+                    &tx,
+                    &username,
+                    &request.invite_code,
+                    &request.claim,
+                )?;
                 // group-membership: Revoked devices leave every group. The
                 // re-keyed user's old leaves no longer verify against the new
                 // identity key; the server's Remove of each goes out now, so
@@ -309,6 +319,43 @@ impl Devices for DevicesService {
                 username,
                 server_id: self.state.config.server_id.clone(),
             }),
+        }))
+    }
+
+    // invite-proof: The joining device proves it holds the invite.
+    async fn get_invite(
+        &self,
+        request: Request<pb::GetInviteRequest>,
+    ) -> Result<Response<pb::GetInviteResponse>, Status> {
+        let code = request.into_inner().invite_code;
+        let now = self.state.clock.now();
+        let owner = self.state.config.admin_username.clone();
+        let owner_id = pb::UserId {
+            username: owner.clone(),
+            server_id: self.state.config.server_id.clone(),
+        };
+        let found = self
+            .state
+            .store
+            .call(move |conn| {
+                let Some(authorization) =
+                    crate::admin::invites::authorization_of_usable(conn, &code, now)?
+                else {
+                    return Ok(None);
+                };
+                let owner = records::user(conn, &owner)?.filter(|user| !user.removed);
+                Ok(Some((authorization, owner)))
+            })
+            .await?;
+        let Some((authorization, owner)) = found else {
+            return Err(Status::not_found("no usable invite with this code"));
+        };
+        Ok(Response::new(pb::GetInviteResponse {
+            authorization: authorization.unwrap_or_default(),
+            owner: owner.is_some().then_some(owner_id),
+            owner_identity_public_key: owner
+                .map(|user| user.identity_public_key)
+                .unwrap_or_default(),
         }))
     }
 
@@ -699,7 +746,8 @@ impl Devices for DevicesService {
                 // username), which frees the username for a fresh invite and
                 // keeps the revoked devices revoked.
                 tx.execute(
-                    "UPDATE users SET removed_at = coalesce(removed_at, ?2) WHERE username = ?1",
+                    "UPDATE users SET removed_at = coalesce(removed_at, ?2),
+                         invite_authorization = NULL, invite_claim = NULL WHERE username = ?1",
                     params![username, unix_millis(now)],
                 )?;
                 let invites = crate::admin::invites::revoke_unused_for(&tx, &username, now)?;

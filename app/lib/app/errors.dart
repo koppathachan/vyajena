@@ -23,6 +23,13 @@ String errorText(Object error) {
     CoreErrorKind.memberAppTooOld =>
       'A member must update the app before this group can have another '
           'admin.',
+    CoreErrorKind.appsTooOld =>
+      'Some members must update their app before this can be turned on.',
+    CoreErrorKind.notProven =>
+      'Nothing proves who this is. Compare safety numbers first.',
+    CoreErrorKind.inviteOnAnotherDevice =>
+      "Another admin's phone, or another phone of yours, holds the open "
+          'invite for this user. Show it there, or replace it.',
     CoreErrorKind.invalidDeviceName =>
       'That name cannot be used. Try a shorter one.',
     CoreErrorKind.lastAdmin => 'A group needs at least one admin.',

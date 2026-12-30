@@ -39,6 +39,8 @@ mod group_membership;
 mod group_roster;
 #[path = "protocol/hidden_game_groups.rs"]
 mod hidden_game_groups;
+#[path = "protocol/invite_proof.rs"]
+mod invite_proof;
 #[path = "protocol/invite_verified_identity.rs"]
 mod invite_verified_identity;
 #[path = "protocol/key_directory.rs"]

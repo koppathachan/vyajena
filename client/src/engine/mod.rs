@@ -32,6 +32,7 @@
 //! it commits (client-runtime: Local message store). Commits and Welcomes are
 //! checked with [`crate::mls::verify`] first.
 
+pub(crate) mod admission;
 mod games_off;
 mod guard;
 mod hidden_game_groups;
@@ -87,6 +88,7 @@ pub(crate) use hidden_game_groups::ParentFacts;
 use hidden_game_groups::record_game_removals;
 pub(crate) use jobs::Job;
 
+use admission::WelcomeSigner;
 use step::{EnvelopeKind, Input, OwnCommit, Sequenced};
 
 /// How often the engine looks at its timers. Deadlines are read from the
@@ -141,6 +143,9 @@ pub(crate) enum Command {
     /// read-state-sync: Device names stay between a user's own devices. The user
     /// named a device: tell this user's other connected devices.
     DeviceRenamed,
+    /// admin-recovery: Admin re-key forces peer re-trust. The user decided about a
+    /// held lobby: have the server deliver it again.
+    LobbyDecided,
 }
 
 /// What every part of the client shares.
@@ -311,6 +316,9 @@ pub(crate) struct Engine {
     /// queued for members who turned games off, with when, so each is queued
     /// once at a time and again if it did not land.
     games_off_removing: BTreeMap<(Vec<u8>, String), SystemTime>,
+    /// What was kept of a confirmed lobby is being processed
+    /// ([`Engine::process_released`]).
+    releasing: bool,
     /// hidden-game-groups: The system keeps the game group in sync. The sync
     /// actions this device queued per hidden game group, with when, so each is
     /// queued once at a time and again if it did not land.
@@ -318,6 +326,9 @@ pub(crate) struct Engine {
     /// Re-adds in a DM that wait for the server's Remove of the old leaf
     /// (group-membership: Re-add into a DM or named group).
     readds_waiting: Vec<Job>,
+    /// Adds to the channels group of people the lobby does not know yet
+    /// (invite-proof: The channels group follows the lobby).
+    adds_waiting: Vec<Job>,
     /// hidden-game-groups: when this device last asked a chat's admins for its
     /// hidden game group, by the chat's group id.
     game_group_requested: BTreeMap<Vec<u8>, SystemTime>,
@@ -391,7 +402,7 @@ fn automatic_changes(
 /// extension it supports, the pause extension `0xF0AA` included (an older core's
 /// "hidden_game_group_key_packages" flag does not count, so it uploads a fresh
 /// set on its first run with pause, as it did for hidden game groups).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "pause_key_packages";
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "invite_proof_key_packages";
 
 /// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
 /// is a server-admin (the owner always is).
@@ -459,8 +470,10 @@ impl Engine {
             history_requests: BTreeMap::new(),
             read_state: read_state::ReadState::default(),
             games_off_removing: BTreeMap::new(),
+            releasing: false,
             game_sync_pending: BTreeMap::new(),
             readds_waiting: Vec::new(),
+            adds_waiting: Vec::new(),
             game_group_requested: BTreeMap::new(),
             connected_at: None,
             game_setup_checked: Instant::now(),
@@ -520,7 +533,14 @@ impl Engine {
         // still waiting for its first add. Not the admin's: before the group
         // exists the admin's first device creates it, and a linked admin
         // device asks when it refuses its Welcome.
-        if !engine.account.is_admin && engine.shared.store.group()?.is_none() {
+        // Nor one that holds a lobby back: it has its Welcome.
+        let holds_lobby = engine
+            .shared
+            .store
+            .held_lobbies()?
+            .iter()
+            .any(|held| held.is_lobby && !held.refused);
+        if !engine.account.is_admin && engine.shared.store.group()?.is_none() && !holds_lobby {
             engine.push_job(Job::RequestReadd {
                 refused_seq: 0,
                 reason: "no group at start".into(),
@@ -764,7 +784,7 @@ impl Engine {
             store.clear_flag(SERVER_ADMIN_FLAG)
         }
         .and_then(|()| match me.owner.as_ref() {
-            Some(owner) => store.set_owner_user_id(&UserId::from_pb(owner).to_string()),
+            Some(owner) => admission::learn_owner(store, &UserId::from_pb(owner)),
             None => Ok(()),
         })
         .and_then(|()| {
@@ -913,6 +933,7 @@ impl Engine {
                             self.on_error(error);
                         }
                     }
+                    Some(Command::LobbyDecided) => self.reconnect_after_decision(),
                     Some(Command::SetPresence(status)) => {
                         if let Err(error) = self.on_set_presence(status).await {
                             self.on_error(error);
@@ -1012,6 +1033,10 @@ impl Engine {
                 if let Err(error) = self.run_effects(resend).await {
                     self.on_error(error);
                 }
+                if let Err(error) = self.process_released().await {
+                    self.on_error(error);
+                }
+                self.refresh_waiting_people().await;
                 if let Err(error) = self.queue_agreed_readds() {
                     self.on_error(error);
                 }
@@ -1029,6 +1054,8 @@ impl Engine {
                     self.on_error(error);
                 }
                 self.refresh_roles().await;
+                self.record_removals();
+                self.settle_badges().await;
                 self.refresh_quiet_devices().await;
                 // manual-presence: send a presence change the user made while
                 // offline, now that the stream is up.
@@ -1832,15 +1859,15 @@ impl Engine {
     /// members kept complete.
     async fn on_join_notice(&mut self, notice: pb::JoinNotice) -> Result<(), EngineError> {
         let side = self.side_group(&notice.group_id).is_some();
-        let is_admin = if side {
-            self.admin_in(&notice.group_id)
-        } else {
-            self.lobby_admin()
-        };
-        if !side && !is_admin {
+        let elsewhere = !side
+            && !notice.group_id.is_empty()
+            && self.main.is_some()
+            && !self.is_main(&notice.group_id);
+        let may_add = side || self.may_let_in(&notice.claim);
+        if elsewhere || !may_add {
             return Ok(());
         }
-        let Some(device) = notice.device else {
+        let Some(device) = notice.device.as_ref() else {
             return Ok(());
         };
         let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
@@ -1853,12 +1880,15 @@ impl Engine {
             && self
                 .main_group()
                 .is_some_and(|g| crate::mls::verify::leaf_of(g, &device_id).is_some());
+        if !side && !in_lobby {
+            self.note_newcomer(&device_id, &user, &notice)?;
+        }
         let effects = self.step.step(Input::JoinNotice(step::JoinNotice {
             group_id: notice.group_id,
             user,
             device: device_id,
             side,
-            is_admin,
+            may_add,
             own_device: self.account.device_id,
             in_lobby,
         }));
@@ -1927,6 +1957,15 @@ impl Engine {
     /// group stalls instead (client-runtime: No commit is skipped). A failed key
     /// lookup never counts towards that.
     async fn on_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
+        // admin-recovery: Admin re-key forces peer re-trust.
+        let welcome = Sequenced::kind(&envelope) == EnvelopeKind::Welcome;
+        if self.held_back(&envelope, welcome).await? {
+            return Ok(());
+        }
+        self.apply_envelope(envelope).await
+    }
+
+    async fn apply_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
         let group_id = envelope.group_id.clone();
         let server_seq = envelope.server_seq;
         let welcome = Sequenced::kind(&envelope) == EnvelopeKind::Welcome;
@@ -2070,6 +2109,11 @@ impl Engine {
             self.put_group(group);
         }
         result?;
+        if self.is_main(&envelope.group_id) {
+            self.requeue_waiting_adds();
+            self.record_removals();
+            self.settle_badges().await;
+        }
         self.drop_old_device_names()
     }
 
@@ -2106,6 +2150,7 @@ impl Engine {
                     .await;
             }
         };
+        let authenticated_data = processed.aad().to_vec();
         let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
             return self
                 .stall(envelope, "a COMMIT envelope without a commit".into())
@@ -2116,9 +2161,22 @@ impl Engine {
             Some(_) => None,
             None => crate::mls::rejoin::returning_device(&staged),
         };
+        // invite-proof: Every device checks the proof itself. Whom it lets in has
+        // the key the claim names, whatever the server says.
+        let carried = crate::mls::invited::carried_by(
+            group,
+            &staged,
+            &authenticated_data,
+            &self.account.server_id,
+        );
+        let invited = carried.as_ref().and_then(|carried| {
+            let user = UserId::parse(carried.invited.user())?;
+            Some((user, carried.invited.identity_public_key().to_vec()))
+        });
         let needed = verify::users_in_commit(&staged)
             .into_keys()
-            .chain(returning.iter().map(|(user, _)| user.clone()));
+            .chain(returning.iter().map(|(user, _)| user.clone()))
+            .filter(|user| invited.as_ref().is_none_or(|(invited, _)| invited != user));
         let mut pinned = self.resolve_users(needed).await?;
         let server_index = mls_group::home_sender_index(group.extensions(), &self.server);
         // key-directory: Clients verify the identity chain. An admin commit
@@ -2126,11 +2184,28 @@ impl Engine {
         // user) is accepted once the server confirms the new key; the key is
         // re-pinned and the UI warned. From anyone else it is refused.
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
+        let mut first_seen: Option<(UserId, Vec<u8>)> = None;
+        if let Some((user, key)) = invited {
+            match self.store().pinned_identity_key(&user.to_string())? {
+                Some(known) if known.key == key => {}
+                Some(_) => repinned.push((user.clone(), key.clone())),
+                None => first_seen = Some((user.clone(), key.clone())),
+            }
+            pinned.insert(user, key);
+        }
         let member_users: Vec<UserId> = verify::members(group)
             .into_iter()
             .map(|(_, claim)| claim.claimed.user)
             .collect();
-        let classes = self.classes_of(pinned.keys().chain(&member_users));
+        let mut classes = self.classes_of(pinned.keys().chain(&member_users));
+        // Whom a valid proof lets in is a person, whatever class the server told
+        // this device alone: every member must reach the same answer.
+        if let Some(user) = carried
+            .as_ref()
+            .and_then(|c| UserId::parse(c.invited.user()))
+        {
+            classes.insert(user, AccountClass::User);
+        }
         let class = |user: &UserId| classes.get(user).copied().unwrap_or(AccountClass::User);
         let parent = self.parent_facts(&envelope.group_id);
         let is_parent_member =
@@ -2153,6 +2228,11 @@ impl Engine {
             referee: p.referee.as_deref(),
             games_off: &games_off,
         });
+        let rule = match (&hidden, &carried) {
+            (Some(hidden), _) => verify::CommitRule::Hidden(hidden),
+            (None, Some(carried)) => verify::CommitRule::Invited(&carried.invited),
+            (None, None) => verify::CommitRule::Group,
+        };
         let review = loop {
             let key_of = |user: &UserId| pinned.get(user).cloned();
             let review = match committer {
@@ -2163,7 +2243,7 @@ impl Engine {
                     server_index,
                     &key_of,
                     &class,
-                    hidden.as_ref(),
+                    rule,
                 ),
                 None => crate::mls::rejoin::review_external_commit(group, &staged, &key_of, &class),
             };
@@ -2199,34 +2279,54 @@ impl Engine {
         };
         let admins_before = mls_group::admin_set(group.extensions());
         let game_chat = self.chat_of_game_group(group)?;
-        let merged =
-            self.store()
-                .transaction(|| -> Result<(Vec<Member>, Option<i64>), EngineError> {
-                    for (user, key) in &repinned {
-                        self.store()
-                            .repin_identity_key(&user.to_string(), key, now)?;
-                    }
-                    group
-                        .merge_staged_commit(self.store().mls(), *staged)
-                        .map_err(|e| MlsError::new("merging a commit", e))?;
-                    self.store().set_processed_seq_in(&envelope.group_id, seq)?;
-                    let left_games = match game_chat {
-                        Some(chat)
-                            if record_game_removals(
-                                self.store(),
-                                chat,
-                                group,
-                                &review.evicted_users(),
-                                seq,
-                            )? =>
-                        {
-                            Some(chat)
-                        }
-                        _ => None,
-                    };
-                    Ok((automatic_changes(self.store(), &review, now)?, left_games))
-                });
-        let (automatic, left_games) = match merged {
+        let is_lobby =
+            mls_group::kind_of(group.extensions()) == protocol::group_membership::GroupKind::System;
+        let inviters_before = crate::mls::invited::inviter_list(group.extensions());
+        let merged = self.store().transaction(|| -> Result<_, EngineError> {
+            for (user, key) in &repinned {
+                self.take_key(user, key, now)?;
+            }
+            if let Some((user, key)) = &first_seen {
+                self.store().pin_identity_key(&user.to_string(), key, now)?;
+            }
+            group
+                .merge_staged_commit(self.store().mls(), *staged)
+                .map_err(|e| MlsError::new("merging a commit", e))?;
+            self.store().set_processed_seq_in(&envelope.group_id, seq)?;
+            let events = if is_lobby {
+                admission::note_lobby_merge(
+                    self.store(),
+                    &self.account,
+                    (inviters_before.as_ref(), group),
+                    &review,
+                    carried.as_ref(),
+                    false,
+                    now,
+                )?
+            } else {
+                Vec::new()
+            };
+            let left_games = match game_chat {
+                Some(chat)
+                    if record_game_removals(
+                        self.store(),
+                        chat,
+                        group,
+                        &review.evicted_users(),
+                        seq,
+                    )? =>
+                {
+                    Some(chat)
+                }
+                _ => None,
+            };
+            Ok((
+                automatic_changes(self.store(), &review, now)?,
+                events,
+                left_games,
+            ))
+        });
+        let (automatic, events, left_games) = match merged {
             Ok(merged) => merged,
             Err(error) => {
                 if let Some(reloaded) = mls_group::load(self.store().mls(), &envelope.group_id)? {
@@ -2238,6 +2338,7 @@ impl Engine {
         for (user, _) in repinned {
             self.identity_key_changed(user);
         }
+        events.into_iter().for_each(|event| self.emit(event));
         tracing::info!(
             server_seq = seq,
             epoch = group.epoch().as_u64(),
@@ -2450,18 +2551,46 @@ impl Engine {
         let opened = match OpenedWelcome::open(self.store(), welcome) {
             Ok(opened) => opened,
             Err(OpenError::Store(error)) => return Err(error.into()),
-            Err(OpenError::Unusable(error)) => {
-                tracing::warn!(server_seq = seq, %error, "cannot use a Welcome");
-                let effects = self.step.step(Input::WelcomeUnusable {
-                    group_id: envelope.group_id,
-                    server_seq: seq,
-                    reason: format!("a Welcome could not be used: {error}"),
-                    kind: None,
-                });
-                return self.run_effects(effects).await;
-            }
+            Err(OpenError::Unusable(why)) => return self.unusable_welcome(&envelope, &why).await,
         };
         let staged = opened.staged();
+        // invite-proof: The joiner checks who lets it in.
+        if staged.group_context().group_id().as_slice() != envelope.group_id
+            || !self.may_replace(staged)?
+        {
+            tracing::warn!(
+                server_seq = seq,
+                "refused a Welcome in place of another group"
+            );
+            opened.use_up(self.store().mls())?;
+            if self.side_group(&envelope.group_id).is_some() {
+                return self
+                    .unusable_welcome(&envelope, "nobody known signed it")
+                    .await;
+            }
+            return self.ack(&envelope.group_id, seq).await;
+        }
+        let extensions = staged.group_context().extensions();
+        if mls_group::kind_of(extensions) == protocol::group_membership::GroupKind::System {
+            match self.lobby_welcome_signer(staged).await? {
+                WelcomeSigner::Trusted => {}
+                WelcomeSigner::Changed(user, key) => {
+                    return self.hold_lobby(&envelope, user, &key, true).await;
+                }
+                WelcomeSigner::Unknown => {
+                    opened.use_up(self.store().mls())?;
+                    return self.refuse_lobby(&envelope).await;
+                }
+            }
+            if let Some((user, key)) = self.changed_owner(staged).await? {
+                return self.hold_lobby(&envelope, user, &key, true).await;
+            }
+        } else if (mls_group::kind_of(extensions) == protocol::group_membership::GroupKind::Dm
+            || !self.signer_vouches_for_keys(staged)?)
+            && let Some((user, key)) = self.changed_owner(staged).await?
+        {
+            return self.hold_lobby(&envelope, user, &key, false).await;
+        }
         // change `dms`: a DM's Welcome names its two users instead of an
         // admin.
         let group_kind = mls_group::kind_of(staged.group_context().extensions());
@@ -2475,6 +2604,8 @@ impl Engine {
         // device was away) is checked again with the key the server has now,
         // whoever signed the Welcome; the server vouches for every key a device
         // first sees in a Welcome anyway (owner 2026-11-11, task 6.4).
+        // Whom the signer cannot vouch for keeps their pinned key.
+        let takes_new_keys = self.signer_vouches_for_keys(staged)?;
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
         let classes = self.classes_of(pinned.keys());
         let class = |user: &UserId| classes.get(user).copied().unwrap_or(AccountClass::User);
@@ -2505,12 +2636,14 @@ impl Engine {
                 Err(problem) => problem,
             };
             let user = verify::welcome_key_lookup(&problem)
+                .filter(|_| takes_new_keys)
                 .filter(|user| !repinned.iter().any(|(done, _)| done == user));
             let new_key = match user {
-                Some(user) => self
+                Some(user) if is_named => self
                     .changed_identity_key(&user)
                     .await?
                     .map(|key| (user, key)),
+                Some(user) => self.key_to_take(&user).await?.map(|key| (user, key)),
                 None => None,
             };
             let Some((user, key)) = new_key else {
@@ -2529,6 +2662,7 @@ impl Engine {
             pinned.insert(user.clone(), key.clone());
             repinned.push((user, key));
         }
+        self.store().end_held_lobby(&envelope.group_id)?;
         if let Some(peer) = dm_peer {
             return self.join_dm(&envelope, opened, peer, repinned).await;
         }
@@ -2546,6 +2680,7 @@ impl Engine {
             store.set_group(group.group_id().as_slice(), now, seq)?;
             store.set_processed_seq(seq)?;
             store.end_waiting_return(group.group_id().as_slice())?;
+            admission::note_joined_lobby(&store, &group, now)?;
             Ok(group)
         });
         match joined {
@@ -2557,6 +2692,7 @@ impl Engine {
                 );
                 let newcomers = self.people_joined_meanwhile(&group)?;
                 self.set_main(group);
+                self.requeue_waiting_adds();
                 newcomers.into_iter().for_each(|event| self.emit(event));
             }
             Err(error) => {
@@ -2572,6 +2708,22 @@ impl Engine {
             kind: step::JoinedKind::Lobby { rejoined },
             repinned: repinned.into_iter().map(|(user, _)| user).collect(),
         }));
+        self.run_effects(effects).await
+    }
+
+    async fn unusable_welcome(
+        &mut self,
+        envelope: &pb::Envelope,
+        why: &str,
+    ) -> Result<(), EngineError> {
+        let seq = envelope.server_seq;
+        tracing::warn!(server_seq = seq, %why, "cannot use a Welcome");
+        let effects = self.step.step(Input::WelcomeUnusable {
+            group_id: envelope.group_id.clone(),
+            server_seq: seq,
+            reason: format!("a Welcome could not be used: {why}"),
+            kind: None,
+        });
         self.run_effects(effects).await
     }
 
@@ -2632,7 +2784,7 @@ impl Engine {
         let store = Arc::clone(&self.shared.store);
         let joined = store.transaction(|| -> Result<MlsGroup, EngineError> {
             for (user, key) in &repinned {
-                store.repin_identity_key(&user.to_string(), key, now)?;
+                self.take_key(user, key, now)?;
             }
             let group = opened.join(store.mls())?;
             // A game group is a named group carrying the game marker 0xF0A4
@@ -2787,6 +2939,36 @@ impl Engine {
             return Ok(None);
         }
         Ok((pinned.key != key).then_some(key))
+    }
+
+    /// [`Engine::changed_identity_key`], if this device may take it over without
+    /// asking. Never the owner's: whose lobby this device follows rests on it, so
+    /// it changes only after the user compared the safety number (admin-recovery:
+    /// Admin re-key forces peer re-trust).
+    async fn key_to_take(&self, user: &UserId) -> Result<Option<Vec<u8>>, EngineError> {
+        if self.only_user_changes_key(user) {
+            return Ok(None);
+        }
+        self.changed_identity_key(user).await
+    }
+
+    fn only_user_changes_key(&self, user: &UserId) -> bool {
+        self.checks_lobby_signers().unwrap_or(true)
+            && self
+                .owner_user()
+                .map_or(true, |owner| owner.as_ref() == Some(user))
+    }
+
+    /// Records the new key `user` has in a group this device follows. The owner's
+    /// only waits for the comparison: the group goes on, the pinned key stays.
+    fn take_key(&self, user: &UserId, key: &[u8], now: SystemTime) -> Result<(), StoreError> {
+        let name = user.to_string();
+        if self.only_user_changes_key(user) {
+            self.store().pin_identity_key(&name, key, now)?;
+        } else {
+            self.store().repin_identity_key(&name, key, now)?;
+        }
+        Ok(())
     }
 
     /// After a certificate failed against a pinned key in something this
@@ -2976,6 +3158,7 @@ impl Engine {
         let now = self.now();
         let store = Arc::clone(&self.shared.store);
         let server = self.server.clone();
+        let account = self.account.clone();
         let group_id = own.group_id.clone();
         let side = self.side_group(&group_id).is_some();
         let named_like = self
@@ -2987,6 +3170,9 @@ impl Engine {
         let game_chat = self
             .group_ref(&group_id)
             .map_or(Ok(None), |group| self.chat_of_game_group(group));
+        let inviters_before = self
+            .group_ref(&group_id)
+            .and_then(|g| crate::mls::invited::inviter_list(g.extensions()));
         let merged = match self.group_mut(&group_id) {
             Some(group) => store.transaction(|| -> Result<_, EngineError> {
                 let game_chat = game_chat?;
@@ -3020,11 +3206,29 @@ impl Engine {
                     _ => None,
                 };
                 let automatic = automatic_changes(&store, &review, now)?;
-                Ok((review, automatic, left_games))
+                let events = if side {
+                    Vec::new()
+                } else {
+                    admission::note_lobby_merge(
+                        &store,
+                        &account,
+                        (inviters_before.as_ref(), group),
+                        &review,
+                        None,
+                        true,
+                        now,
+                    )?
+                };
+                Ok((review, automatic, events, left_games))
             }),
-            None => Ok((verify::CommitReview::default(), Vec::new(), None)),
+            None => Ok((
+                verify::CommitReview::default(),
+                Vec::new(),
+                Vec::new(),
+                None,
+            )),
         };
-        let (review, automatic, left_games) = match merged {
+        let (review, automatic, events, left_games) = match merged {
             Ok(merged) => merged,
             Err(error) => {
                 self.reload_group_in(&group_id)?;
@@ -3035,6 +3239,11 @@ impl Engine {
                 return self.run_effects(effects).await;
             }
         };
+        events.into_iter().for_each(|event| self.emit(event));
+        if !side {
+            self.requeue_waiting_adds();
+            self.record_removals();
+        }
         if let Some(group) = self.group_ref(&group_id) {
             tracing::info!(epoch = group.epoch().as_u64(), "own commit merged");
             if mls_group::admin_set(group.extensions()) != admins_before {

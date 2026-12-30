@@ -60,6 +60,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0049_vyrds_behind.sql"),
     include_str!("migrations/0050_quiet_devices.sql"),
     include_str!("migrations/0051_failed_tombstones.sql"),
+    include_str!("migrations/0052_invite_proof.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are

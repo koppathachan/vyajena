@@ -11,6 +11,7 @@ import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import 'admin_ball.dart';
+import 'inviters_card.dart';
 
 String _id(UserRef u) => '${u.username}@${u.serverId}';
 
@@ -134,6 +135,11 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
               ),
             ),
           if (admins != null) ...[
+            InvitersCard(
+              core: widget.core,
+              names: _names,
+              admins: [admins.owner, ...admins.serverAdmins],
+            ),
             BallRow(
               child: ListTile(
                 key: const Key('server-admins-owner'),

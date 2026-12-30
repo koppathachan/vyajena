@@ -74,6 +74,10 @@ pub enum JobSpec {
         group_id: Vec<u8>,
         on: bool,
     },
+    SetInviters {
+        inviters: Vec<UserId>,
+    },
+    RecordRemovals,
     /// `Some(n)`: top up from `n`; `None`: only the last-resort refresh.
     UploadKeyPackages {
         remaining: Option<u32>,
@@ -156,6 +160,10 @@ enum CommitPurpose {
         group_id: Vec<u8>,
         on: bool,
     },
+    SetInviters {
+        inviters: Vec<String>,
+    },
+    RecordRemovals,
 }
 
 fn parse_user(text: &str) -> Option<UserId> {
@@ -245,6 +253,10 @@ impl JobSpec {
                 group_id: group_id.clone(),
                 on: *on,
             },
+            JobSpec::RecordRemovals => CommitPurpose::RecordRemovals,
+            JobSpec::SetInviters { inviters } => CommitPurpose::SetInviters {
+                inviters: inviters.iter().map(ToString::to_string).collect(),
+            },
             JobSpec::UploadKeyPackages { .. } | JobSpec::RequestReadd { .. } => return None,
         })
     }
@@ -331,6 +343,13 @@ impl CommitPurpose {
             CommitPurpose::SetAutoReturn { group_id, on } => {
                 JobSpec::SetAutoReturn { group_id, on }
             }
+            CommitPurpose::RecordRemovals => JobSpec::RecordRemovals,
+            CommitPurpose::SetInviters { inviters } => JobSpec::SetInviters {
+                inviters: inviters
+                    .iter()
+                    .map(|inviter| parse_user(inviter))
+                    .collect::<Option<Vec<_>>>()?,
+            },
         })
     }
 }

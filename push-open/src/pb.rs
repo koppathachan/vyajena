@@ -301,11 +301,39 @@ pub struct RegisterRequest {
     /// A certificate for this device, signed by `identity_public_key`.
     #[prost(message, optional, tag = "3")]
     pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+    /// invite-proof: The joining device proves it holds the invite (change
+    /// `invite-proof`). The signed `InviteClaim`, in the one encoding
+    /// `protocol::invite_proof` defines. Empty from an app that does not know it,
+    /// and for an invite without an authorization; the user then waits for an
+    /// admin.
+    #[prost(bytes = "vec", tag = "4")]
+    pub claim: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RegisterResponse {
     #[prost(message, optional, tag = "1")]
     pub user_id: ::core::option::Option<UserId>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteRequest {
+    /// `InvitePayload.invite_code`.
+    #[prost(string, tag = "1")]
+    pub invite_code: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteResponse {
+    /// The signed `InviteAuthorization` stored with the invite; empty if it has
+    /// none.
+    #[prost(bytes = "vec", tag = "1")]
+    pub authorization: ::prost::alloc::vec::Vec<u8>,
+    /// The owner-admin's user id and identity public key, for a paper invite, whose
+    /// fingerprint covers them (invite-verified-identity: Paper invite is typeable
+    /// and preserves pinned TLS). A device that has them from its invite ignores
+    /// these.
+    #[prost(message, optional, tag = "2")]
+    pub owner: ::core::option::Option<UserId>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub owner_identity_public_key: ::prost::alloc::vec::Vec<u8>,
 }
 /// service-accounts: Service device registers without an invite. Accepted only
 /// if `identity_public_key` equals the key the server's config names for its

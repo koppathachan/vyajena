@@ -991,6 +991,50 @@ abstract class CoreService {
   /// Admin: revokes an unused invite.
   Future<void> revokeInvite(String code);
 
+  /// Admin: a new invite for [username] in place of the open one, whichever
+  /// phone made that.
+  Future<InviteInfo> replaceInvite(String username);
+
+  // --- invite-proof: who may invite, who waits, safety numbers ---
+
+  /// The people whose invites let somebody in without the admin's phone; `null`
+  /// until a lobby admin confirmed them with [setInviters].
+  Future<List<UserRef>?> inviters();
+
+  /// The members whose app must update before the inviters can be confirmed.
+  Future<List<UserRef>> peopleWithOldApps();
+
+  /// Lobby admin: confirms who may invite.
+  Future<void> setInviters(List<UserRef> people);
+
+  /// Admin: the people nothing proves an invite for.
+  Future<List<WaitingPersonView>> waitingPeople();
+
+  /// Admin: turns a waiting person away.
+  Future<void> refuseWaiting(UserRef user);
+
+  /// The safety number of this user or of a person this device knows, as its
+  /// groups of digits.
+  Future<List<String>?> safetyNumber(UserRef user);
+
+  /// Begins comparing [user]'s safety number: the positions of the groups to
+  /// type for [confirmTyped], counted from 0; `null` when only [confirmWhole] is
+  /// left.
+  Future<List<int>?> beginComparison(UserRef user);
+
+  /// Ends a comparison with the groups it asked for. `true`: they match.
+  Future<bool> confirmTyped(UserRef user, List<String> groups);
+
+  /// Ends a comparison with the whole number.
+  Future<bool> confirmWhole(UserRef user, String digits);
+
+  /// The admin whose lobby this device stays out of until their safety number
+  /// was compared.
+  Future<UserRef?> heldAdmin();
+
+  /// Stays out of the held lobby.
+  Future<void> refuseHeldAdmin(UserRef user);
+
   // --- invite-verified-identity: badges and the challenge flow ---
 
   /// Admin: a new invite for [username] carrying an agreed shared-secret

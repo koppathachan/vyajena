@@ -16,12 +16,14 @@ import '../push/push_platform.dart';
 import '../shell/desktop_shell.dart';
 import '../shell/home_shell.dart';
 import 'chat_model.dart';
+import '../members/safety_number.dart';
+import 'held_lobby.dart';
 import 'time_text.dart';
 
 /// What this device waits for before the chat.
 const waitingText =
-    "Waiting for the admin's device to add you to the group. This happens "
-    'on its own as soon as it is online.';
+    'Waiting for somebody in the group to be online. Their phone lets you in '
+    'on its own. If this takes long, tell the admin.';
 
 /// What the waiting screen says once the core refused what the admin's
 /// device sent to add it (a Welcome it could not use). Owner's text
@@ -251,7 +253,38 @@ class _GroupGateState extends State<GroupGate> {
     );
   }
 
-  Widget _waiting(BuildContext context, Refusal? refusal, ReaddAnswer? readd) {
+  Widget _waiting(BuildContext context, Refusal? refusal, ReaddAnswer? readd) =>
+      HeldLobbyCard(
+        core: widget.core,
+        otherwise: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _notHeld(context, refusal, readd),
+            const SizedBox(height: 16),
+            TextButton.icon(
+              key: const Key('own-safety-number'),
+              onPressed: _showOwnNumber,
+              icon: const Icon(Icons.fingerprint),
+              label: const Text('Show my safety number'),
+            ),
+          ],
+        ),
+      );
+
+  /// invite-proof: Safety numbers can be compared. Who waits for the admin reads
+  /// it out to them.
+  Future<void> _showOwnNumber() async {
+    final navigator = Navigator.of(context);
+    final user = await widget.core.userId();
+    if (user == null || !mounted) return;
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SafetyNumberScreen(core: widget.core, user: user),
+      ),
+    );
+  }
+
+  Widget _notHeld(BuildContext context, Refusal? refusal, ReaddAnswer? readd) {
     const waiting = Text(waitingText, textAlign: TextAlign.center);
     if (refusal == null && readd == null) return waiting;
     final theme = Theme.of(context);

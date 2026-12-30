@@ -20,6 +20,7 @@ import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../chat/gallery.dart';
 import '../core/core_service.dart';
+import '../members/safety_number.dart';
 import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
 import '../shell/ball_tab_bar.dart';
@@ -442,6 +443,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ..._appearance(context),
     if (isDesktop) ..._desktopSettings(context),
     const SaveCameraSetting(),
+    if (user != null) SafetyNumberTile(core: widget.core, user: user),
     Text('Presence', style: Theme.of(context).textTheme.titleSmall),
     // manual-presence: Toggle your status on the Profile screen. A sliding
     // toggle the user flips on to appear Online (green) and off to appear

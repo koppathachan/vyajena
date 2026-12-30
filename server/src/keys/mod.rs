@@ -20,6 +20,7 @@ use tonic::{Request, Response, Status};
 
 use crate::auth::caller;
 use crate::membership::group::RejoinStateError;
+use crate::membership::proof;
 use crate::membership::{
     CIPHERSUITE, CommitContext, certificate, group, inactivity, joins, paused, readd, roster,
 };
@@ -368,7 +369,8 @@ impl Keys for KeysService {
         let now = self.state.clock.now();
         let count = request.key_packages.len();
         let server_id = self.state.config.server_id.clone();
-        let announce = self
+        let device_id = caller.device_id;
+        let (announce, offerable) = self
             .state
             .store
             .call(move |conn| {
@@ -408,8 +410,9 @@ impl Keys for KeysService {
                     &caller.device_id,
                     &server_id,
                 )?);
+                let offerable = proof::is_offerable(&tx, &caller.device_id)?;
                 tx.commit()?;
-                Ok(Ok(announce))
+                Ok(Ok((announce, offerable)))
             })
             .await??;
         tracing::debug!(one_time = count, "stored KeyPackages");
@@ -418,6 +421,9 @@ impl Keys for KeysService {
         }
         for (helper, notice) in announce {
             self.state.hub.send_frame(&helper, notice);
+        }
+        if offerable {
+            proof::start_offer(&self.state, device_id, None);
         }
         Ok(Response::new(pb::UploadKeyPackagesResponse {}))
     }

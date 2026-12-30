@@ -265,6 +265,7 @@ async fn bob_returns_to_a_group_the_channels_and_a_running_game() {
     go_offline(&server, &bob).await;
     pass(&server, AWAY, &mut [&mut admin, &mut carol]).await;
     wait_paused(&server, &bob, 4).await;
+    admin.clock.advance(AWAY);
     let dora = device::member_of_group(&admin, "dora").await;
     admin
         .client

@@ -70,11 +70,23 @@ class GamesOffRemovedNotice extends Notice {
   final UserRef user;
 }
 
+/// invite-proof: [user] came in with an invite that was revoked, or that let in
+/// somebody else before.
+class InviteMisusedNotice extends Notice {
+  const InviteMisusedNotice(this.user);
+  final UserRef user;
+}
+
 /// This device refused a commit and cannot follow the group until re-added.
 class CommitRefusedNotice extends Notice {
   const CommitRefusedNotice(this.reason);
   final String reason;
 }
+
+/// invite-proof: A new device checks who let it in.
+const falseLobbyReason =
+    'the server offered a group that the person who invited you does not know. '
+    'Tell them about it.';
 
 /// The newest refusal the core reported (a Welcome or a commit this device
 /// could not use) and when it came: what the "waiting" screen shows while
@@ -826,6 +838,15 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_GamesOffRemoved(:final user):
         names.load([user]).then((_) => _changed());
         _notice(GamesOffRemovedNotice(user));
+      case CoreEvent_InviteMisused(:final user):
+        names.load([user]).then((_) => _changed());
+        _notice(InviteMisusedNotice(user));
+      case CoreEvent_FalseLobby():
+        _refusal = Refusal(
+          falseLobbyReason,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        _changed();
       case CoreEvent_CommitRefused(:final reason):
         _refusal = Refusal(reason, DateTime.now().millisecondsSinceEpoch);
         _notice(CommitRefusedNotice(reason));
@@ -877,6 +898,8 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_ReaddPrompt() ||
           CoreEvent_ReaddQuestionsChanged() ||
           CoreEvent_DeviceNamesChanged() ||
+          CoreEvent_WaitingPeopleChanged() ||
+          CoreEvent_LobbyHeld() ||
           CoreEvent_QuietDevicesChanged() ||
           CoreEvent_RemovePrompt() ||
           CoreEvent_GameChanged() ||

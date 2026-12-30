@@ -25,7 +25,7 @@ use super::log;
 use super::write::{self, Context, Outcome};
 use crate::auth::Caller;
 use crate::dms;
-use crate::membership::{group, inactivity, joins, paused, prompts, upkeep};
+use crate::membership::{group, inactivity, joins, paused, prompts, proof, upkeep};
 use crate::pb;
 use crate::pb::client_frame::Frame as In;
 use crate::pb::envelope::Kind;
@@ -151,6 +151,10 @@ impl Session {
         self.sent_up_to = info.cursor;
         for frame in info.frames {
             self.send(frame).await?;
+        }
+        for newcomer in info.offerable {
+            let told = info.told_of_waiting.then_some(self.caller.device_id);
+            proof::start_offer(&self.state, newcomer, told);
         }
         if !info.gaps_sent.is_empty() {
             let device_id = self.caller.device_id;
@@ -552,6 +556,10 @@ struct ConnectInfo {
     frames: Vec<pb::ServerFrame>,
     /// The groups whose gap notice `frames` carries.
     gaps_sent: Vec<Vec<u8>>,
+    /// The newcomers this device, now connected, could let in.
+    offerable: Vec<DeviceId>,
+    /// Whether `frames` already carries a notice about each of them.
+    told_of_waiting: bool,
 }
 
 pub(crate) fn device_ref(device_id: &DeviceId, username: &str, server_id: &str) -> pb::DeviceRef {
@@ -612,6 +620,8 @@ fn connect_info(
     let cursor = log::cursor(conn, &device_id)?;
     let mut frames = Vec::new();
     let mut gaps_sent = Vec::new();
+    let mut offerable = Vec::new();
+    let mut told_of_waiting = false;
     if let Some((group_id, lobby_epoch)) = log::group_row(conn)? {
         let inactive = inactivity::get(conn, &device_id)?;
         // A re-add committed while the device was away already made it active
@@ -652,9 +662,13 @@ fn connect_info(
             // member device hears about every device still waiting for its
             // first add.
             let lobby_admins = group::admin_usernames(conn, &group_id, server_id)?;
+            offerable = proof::offerable(conn)?;
             if lobby_admins.contains(&caller.username) {
+                told_of_waiting = true;
                 for (waiting, user) in joins::waiting(conn)? {
-                    frames.push(joins::notice(&group_id, &waiting, &user, server_id));
+                    frames.push(joins::lobby_notice(
+                        conn, &group_id, &waiting, &user, server_id,
+                    )?);
                 }
             }
             // channels: Everyone is in the channels group; its admins add.
@@ -784,6 +798,8 @@ fn connect_info(
         cursor,
         frames,
         gaps_sent,
+        offerable,
+        told_of_waiting,
     })
 }
 

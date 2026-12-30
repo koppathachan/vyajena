@@ -12,6 +12,7 @@ pub mod joins;
 pub mod named;
 pub mod paused;
 pub mod prompts;
+pub mod proof;
 pub mod readd;
 pub mod roster;
 pub mod upkeep;

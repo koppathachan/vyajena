@@ -323,6 +323,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<OwnDeviceView> dco_decode_list_own_device_view(dynamic raw);
 
   @protected
+  Int32List dco_decode_list_prim_i_32_strict(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
@@ -357,6 +360,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VyrdsSeatsInfo> dco_decode_list_vyrds_seats_info(dynamic raw);
+
+  @protected
+  List<WaitingPersonView> dco_decode_list_waiting_person_view(dynamic raw);
 
   @protected
   MediaStatus dco_decode_media_status(dynamic raw);
@@ -467,7 +473,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  Int32List? dco_decode_opt_list_prim_i_32_strict(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<UserRef>? dco_decode_opt_list_user_ref(dynamic raw);
 
   @protected
   OwnDeviceView dco_decode_own_device_view(dynamic raw);
@@ -591,6 +606,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VyrdsTableInfo dco_decode_vyrds_table_info(dynamic raw);
+
+  @protected
+  WaitingPersonView dco_decode_waiting_person_view(dynamic raw);
+
+  @protected
+  WaitingReasonView dco_decode_waiting_reason_view(dynamic raw);
 
   @protected
   WaitingReturnView dco_decode_waiting_return_view(dynamic raw);
@@ -942,6 +963,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Int32List sse_decode_list_prim_i_32_strict(SseDeserializer deserializer);
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -988,6 +1012,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VyrdsSeatsInfo> sse_decode_list_vyrds_seats_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WaitingPersonView> sse_decode_list_waiting_person_view(
     SseDeserializer deserializer,
   );
 
@@ -1132,7 +1161,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  Int32List? sse_decode_opt_list_prim_i_32_strict(SseDeserializer deserializer);
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<UserRef>? sse_decode_opt_list_user_ref(SseDeserializer deserializer);
 
   @protected
   OwnDeviceView sse_decode_own_device_view(SseDeserializer deserializer);
@@ -1262,6 +1300,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VyrdsTableInfo sse_decode_vyrds_table_info(SseDeserializer deserializer);
+
+  @protected
+  WaitingPersonView sse_decode_waiting_person_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WaitingReasonView sse_decode_waiting_reason_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WaitingReturnView sse_decode_waiting_return_view(
@@ -1728,6 +1776,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_i_32_strict(
+    Int32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
     SseSerializer serializer,
@@ -1790,6 +1844,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_vyrds_seats_info(
     List<VyrdsSeatsInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_waiting_person_view(
+    List<WaitingPersonView> self,
     SseSerializer serializer,
   );
 
@@ -1968,8 +2028,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_i_32_strict(
+    Int32List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_user_ref(
+    List<UserRef>? self,
     SseSerializer serializer,
   );
 
@@ -2132,6 +2207,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_vyrds_table_info(
     VyrdsTableInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_waiting_person_view(
+    WaitingPersonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_waiting_reason_view(
+    WaitingReasonView self,
     SseSerializer serializer,
   );
 

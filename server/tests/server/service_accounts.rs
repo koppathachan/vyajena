@@ -358,6 +358,7 @@ async fn the_server_refuses_the_service_account_everything_but_game_play() {
             pb::CreateInviteRequest {
                 username: REFEREE.into(),
                 challenge_question: String::new(),
+                ..Default::default()
             },
         ))
         .await;

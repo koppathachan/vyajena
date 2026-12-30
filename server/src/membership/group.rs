@@ -46,6 +46,7 @@ use protocol::group_membership::{
     ProposalSender, admin_extension_data, check_admin_set_gate, is_group_admin,
     parse_channels_extension, parse_dm_extension, parse_game_extension, parse_named_extension,
 };
+use protocol::invite_proof::{INVITER_LIST_EXTENSION_TYPE, InviterList};
 use protocol::service_accounts::AccountClass;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
@@ -67,6 +68,7 @@ use super::decision::{
 use super::paused::{self, PAUSED_MEMBERS};
 use crate::federation::{identities, members};
 
+pub(super) use pause::leaf_credential;
 pub(crate) use rejoin::keep_group_info;
 pub use rejoin::{RejoinState, RejoinStateError};
 
@@ -993,14 +995,15 @@ impl GroupState {
         mls_message: &[u8],
     ) -> Result<Result<AcceptedCommit, HandshakeRejection>, StoreError> {
         let from_epoch = self.epoch();
-        let staged = match self.process(conn, caller, mls_message, ContentType::Commit)? {
-            Ok(Processed::Commit(staged)) => staged,
-            Ok(Processed::ExternalCommit(staged)) => {
-                return self.accept_external_commit(conn, ctx, caller, *staged);
-            }
-            Ok(Processed::Proposal(_)) => return Ok(Err(malformed("not a commit"))),
-            Err(rejection) => return Ok(Err(rejection)),
-        };
+        let (staged, authenticated_data) =
+            match self.process(conn, caller, mls_message, ContentType::Commit)? {
+                Ok(Processed::Commit(staged, authenticated_data)) => (staged, authenticated_data),
+                Ok(Processed::ExternalCommit(staged)) => {
+                    return self.accept_external_commit(conn, ctx, caller, *staged);
+                }
+                Ok(Processed::Proposal(_)) => return Ok(Err(malformed("not a commit"))),
+                Err(rejection) => return Ok(Err(rejection)),
+            };
         let CommitContext {
             server_id, referee, ..
         } = *ctx;
@@ -1063,12 +1066,29 @@ impl GroupState {
         let is_member = |device_id: &DeviceId| members.contains(device_id);
         let decided = match &parent {
             Some((parent, _)) => decide_game_commit(parent, &rule, &review.proposals, is_member),
-            None => decide_commit(&self.kind, server_id, &rule, &review.proposals, is_member),
+            None => {
+                let newcomer = staged
+                    .add_proposals()
+                    .next()
+                    .and_then(|add| leaf_credential(add.add_proposal().key_package().leaf_node()));
+                let invited = self.invited(server_id, &authenticated_data, newcomer.as_ref())?;
+                decide_commit(
+                    &self.kind,
+                    server_id,
+                    &rule,
+                    &review.proposals,
+                    invited.as_ref(),
+                    is_member,
+                )
+            }
         };
         if let Err(rejection) = decided {
             return Ok(Err(rejection));
         }
         if let Err(rejection) = self.check_admin_set(conn, &staged, &review)? {
+            return Ok(Err(rejection));
+        }
+        if let Err(rejection) = self.check_inviter_list(&staged) {
             return Ok(Err(rejection));
         }
 
@@ -1285,11 +1305,14 @@ impl GroupState {
             }
             _ => return Ok(Err(policy("the sender is not a member"))),
         }
+        let authenticated_data = processed.aad().to_vec();
         Ok(Ok(match processed.into_content() {
             ProcessedMessageContent::StagedCommitMessage(staged) if external => {
                 Processed::ExternalCommit(staged)
             }
-            ProcessedMessageContent::StagedCommitMessage(staged) => Processed::Commit(staged),
+            ProcessedMessageContent::StagedCommitMessage(staged) => {
+                Processed::Commit(staged, authenticated_data)
+            }
             ProcessedMessageContent::ProposalMessage(proposal) => Processed::Proposal(proposal),
             _ => return Ok(Err(malformed("unexpected MLS content"))),
         }))
@@ -1531,6 +1554,25 @@ impl GroupState {
             .map_err(|error| policy(error.to_string())))
     }
 
+    /// The inviter list the commit leaves parses, and only the lobby carries one
+    /// (invite-proof: The lobby names who may invite). That every leaf supports
+    /// it, OpenMLS checks through the required capabilities.
+    fn check_inviter_list(&self, staged: &StagedCommit) -> Result<(), HandshakeRejection> {
+        let Some(list) = staged
+            .group_context()
+            .extensions()
+            .unknown(INVITER_LIST_EXTENSION_TYPE)
+        else {
+            return Ok(());
+        };
+        if self.kind != GroupKind::System {
+            return Err(policy("only the lobby carries an inviter list"));
+        }
+        InviterList::parse(&list.0)
+            .map(|_| ())
+            .map_err(|error| policy(format!("the inviter list 0xF0AC is invalid: {error}")))
+    }
+
     /// Whether every leaf the staged commit leaves lists `0xF0A6`: the current
     /// leaves it does not remove (the committer's as its new path leaf has
     /// it) and the leaves it adds.
@@ -1614,8 +1656,8 @@ impl GroupState {
 
 /// What processing a handshake produced.
 enum Processed {
-    /// A member's commit.
-    Commit(Box<StagedCommit>),
+    /// A member's commit and its authenticated data.
+    Commit(Box<StagedCommit>, Vec<u8>),
     /// A device's commit that brings its own new leaf. OpenMLS checked its
     /// signature and shape, but not whether the device may join.
     ExternalCommit(Box<StagedCommit>),

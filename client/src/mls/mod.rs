@@ -4,6 +4,7 @@
 //! ([`welcome`]). The engine ([`crate::engine`]) drives the group itself.
 
 pub mod group;
+pub mod invited;
 pub mod pause;
 pub mod rejoin;
 mod storage;

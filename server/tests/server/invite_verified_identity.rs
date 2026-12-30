@@ -291,6 +291,7 @@ async fn challenge_question_round_trips_and_server_never_sees_the_answer() {
             pb::CreateInviteRequest {
                 username: "alice".to_owned(),
                 challenge_question: question.to_owned(),
+                ..Default::default()
             },
         ))
         .await

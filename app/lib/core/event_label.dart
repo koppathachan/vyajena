@@ -28,6 +28,12 @@ String eventLabel(CoreEvent event) => switch (event) {
   CoreEvent_PeopleJoined(:final chatId) => 'people-joined chat=$chatId',
   CoreEvent_DeviceNamesChanged() => 'device-names-changed',
   CoreEvent_QuietDevicesChanged() => 'quiet-devices-changed',
+  CoreEvent_WaitingPeopleChanged() => 'waiting-people-changed',
+  CoreEvent_InviteMisused(:final user) =>
+    'invite-misused ${user.username}@${user.serverId}',
+  CoreEvent_LobbyHeld(:final user) =>
+    'lobby-held ${user.username}@${user.serverId}',
+  CoreEvent_FalseLobby() => 'false-lobby',
   CoreEvent_RemovePrompt(:final chatId) => 'remove-prompt chat=$chatId',
   CoreEvent_OutOfSync(:final chatId) => 'out-of-sync chat=$chatId',
   CoreEvent_IdentityKeyChanged(:final user) =>

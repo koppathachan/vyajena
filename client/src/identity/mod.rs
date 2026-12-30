@@ -18,4 +18,4 @@ pub mod payload;
 
 pub use certificate::{CertificateProblem, VerifiedCertificate};
 pub use keys::DeviceKeys;
-pub use payload::{Invite, LinkApproval, LinkRequest, PayloadError};
+pub use payload::{Invite, LinkApproval, LinkRequest, Owner, PayloadError};

@@ -138,13 +138,13 @@ fn a_remove_prompt_surfaces_an_extra_device_and_changes_nothing() {
 #[test]
 fn join_notices_add_new_lobby_devices_on_admins_and_any_other_dm_device() {
     let mut state = connected(Instant::now());
-    let join = |side: bool, is_admin: bool, in_lobby: bool, device: DeviceId| {
+    let join = |side: bool, may_add: bool, in_lobby: bool, device: DeviceId| {
         Input::JoinNotice(JoinNotice {
             group_id: if side { DM.to_vec() } else { LOBBY.to_vec() },
             user: user("bob"),
             device,
             side,
-            is_admin,
+            may_add,
             own_device: ADMIN_DEVICE,
             in_lobby,
         })

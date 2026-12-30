@@ -161,7 +161,8 @@ impl ServerCertVerifier for PinVerifier {
 /// does not match the fingerprint is rejected.
 #[derive(Debug)]
 struct FingerprintVerifier {
-    fingerprint: String,
+    /// `None`: accept any key, to learn which one the server presents.
+    fingerprint: Option<String>,
     provider: Arc<CryptoProvider>,
     mismatch: Arc<AtomicBool>,
     captured: Arc<std::sync::Mutex<Option<[u8; 32]>>>,
@@ -180,7 +181,9 @@ impl ServerCertVerifier for FingerprintVerifier {
             .map(|cert| Sha256::digest(cert.subject_public_key_info().as_ref()))
             .ok();
         let matches = spki.as_ref().is_some_and(|spki| {
-            protocol::invite_verified_identity::pin_fingerprint_matches(spki, &self.fingerprint)
+            self.fingerprint.as_ref().is_none_or(|fingerprint| {
+                protocol::invite_verified_identity::pin_fingerprint_matches(spki, fingerprint)
+            })
         });
         if let (true, Some(spki)) = (matches, spki) {
             let mut full = [0u8; 32];
@@ -231,6 +234,17 @@ impl ServerCertVerifier for FingerprintVerifier {
 /// typeable and preserves pinned TLS). A mismatch is
 /// [`NetError::ServerIdentity`]; no application data is sent on this probe.
 pub async fn resolve_pin(address: &str, fingerprint: &str) -> Result<[u8; 32], NetError> {
+    capture_pin(address, Some(fingerprint.to_owned())).await
+}
+
+/// The TLS pin the server at `address` presents, believed by nobody yet: the
+/// caller checks it against a fingerprint that covers more than the pin
+/// (invite-verified-identity: Paper invite is typeable and preserves pinned TLS).
+pub(crate) async fn presented_pin(address: &str) -> Result<[u8; 32], NetError> {
+    capture_pin(address, None).await
+}
+
+async fn capture_pin(address: &str, fingerprint: Option<String>) -> Result<[u8; 32], NetError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mismatch = Arc::new(AtomicBool::new(false));
     let captured = Arc::new(std::sync::Mutex::new(None));
@@ -239,7 +253,7 @@ pub async fn resolve_pin(address: &str, fingerprint: &str) -> Result<[u8; 32], N
         .map_err(|e| NetError::Connect(e.to_string()))?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(FingerprintVerifier {
-            fingerprint: fingerprint.to_owned(),
+            fingerprint,
             provider,
             mismatch: mismatch.clone(),
             captured: captured.clone(),

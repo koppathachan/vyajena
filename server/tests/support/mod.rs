@@ -107,6 +107,7 @@ pub async fn register(
             invite_code: code.to_owned(),
             identity_public_key: user.identity_public_key(),
             certificate: Some(device.certificate.clone()),
+            ..Default::default()
         })
         .await?
         .into_inner())
@@ -154,6 +155,7 @@ pub async fn create_invite(
             pb::CreateInviteRequest {
                 username: username.to_owned(),
                 challenge_question: String::new(),
+                ..Default::default()
             },
         ))
         .await

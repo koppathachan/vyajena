@@ -45,7 +45,7 @@ fn review(by: &mut Member, commit: &[u8], users: &Users) -> Result<Vec<[u8; 16]>
         None,
         &|user| users.get(user).cloned(),
         &|_| AccountClass::User,
-        None,
+        verify::CommitRule::Group,
     );
     if result.is_ok() {
         by.merge(staged);

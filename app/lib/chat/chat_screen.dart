@@ -29,6 +29,7 @@ import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
 import '../members/member_profile_screen.dart';
+import '../members/safety_number.dart';
 import '../vyrds/vyrds_card.dart';
 import '../vyrds/vyrds_games.dart';
 import 'channel_screen.dart';
@@ -1059,6 +1060,27 @@ class _ChatScreenState extends State<ChatScreen> {
     return isGroup ? _model.admin : message.ownUser;
   }
 
+  /// Re-trusts [user]; the owner's changed key only after comparing their safety
+  /// number (invite-proof: A new device checks who let it in).
+  Future<void> _retrust(UserRef user) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _model.retrust(user);
+    } on CoreError catch (error) {
+      if (error.kind != CoreErrorKind.notProven || !mounted) {
+        messenger.showSnackBar(typedSnackBar(errorText(error)));
+        return;
+      }
+      final same = await compareSafetyNumber(
+        context,
+        widget.core,
+        user,
+        _model.names.short(user),
+      );
+      if (same) await _model.retrust(user);
+    }
+  }
+
   Future<void> _dismissComingBack() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1452,7 +1474,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               onAccept:
                                   notice is KeyChangedNotice &&
                                       !notice.acknowledged
-                                  ? () => _model.acknowledge(notice)
+                                  ? () => _retrust(notice.user)
                                   : null,
                             ),
                           };
@@ -1532,7 +1554,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   actions: [
                     TextButton(
                       key: Key('retrust-${u.username}'),
-                      onPressed: () => _model.retrust(u),
+                      onPressed: () => _retrust(u),
                       child: const Text('Re-trust'),
                     ),
                   ],

@@ -45,6 +45,8 @@ use crate::store::{Store, StoreError};
 pub const UNAUTHENTICATED_PATHS: &[&str] = &[
     "/vyajena.v1.Devices/GetServerInfo",
     "/vyajena.v1.Devices/Register",
+    // invite-proof: a joining device has no session yet; the code is the secret.
+    "/vyajena.v1.Devices/GetInvite",
     // service-accounts: Service device registers without an invite.
     "/vyajena.v1.Devices/RegisterService",
     "/vyajena.v1.Devices/GetChallenge",

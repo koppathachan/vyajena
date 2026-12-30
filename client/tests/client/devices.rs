@@ -15,7 +15,7 @@ use client::{ClientError, Event, PushPlatform, PushToken};
 #[tokio::test(flavor = "multi_thread")]
 async fn a_first_device_signs_up_with_an_invite() {
     let server = TestServer::start().await;
-    let admin = device::admin(&server).await;
+    let admin = device::admin_with_group(&server).await;
     let invite = admin.client.create_invite("alice").await.check("invite");
     assert_eq!(invite.user, user("alice"));
 

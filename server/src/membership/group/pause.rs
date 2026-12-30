@@ -47,7 +47,7 @@ pub(super) fn leaf_pause_capable(leaf: &LeafNode) -> bool {
 }
 
 /// A leaf's device credential, unless it does not decode as one.
-pub(super) fn leaf_credential(leaf: &LeafNode) -> Option<DeviceCredential> {
+pub(in crate::membership) fn leaf_credential(leaf: &LeafNode) -> Option<DeviceCredential> {
     let basic = BasicCredential::try_from(leaf.credential().clone()).ok()?;
     DeviceCredential::parse(basic.identity()).ok()
 }

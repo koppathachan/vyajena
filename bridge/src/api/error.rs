@@ -71,6 +71,15 @@ pub enum CoreErrorKind {
     /// another admin; hidden-game-groups: every member's app must update before
     /// a game can start in the chat.
     MemberAppTooOld,
+    /// invite-proof: some members' apps must update before the inviters can be
+    /// confirmed (`Core::people_with_old_apps` names them).
+    AppsTooOld,
+    /// invite-proof: only the server says who this person is. Compare safety
+    /// numbers first.
+    NotProven,
+    /// invite-proof: another phone holds the open invite for this user;
+    /// `Core::replace_invite` makes a new one.
+    InviteOnAnotherDevice,
     /// admin-roles: a group keeps at least one admin.
     LastAdmin,
     /// Not possible yet; the core retries.

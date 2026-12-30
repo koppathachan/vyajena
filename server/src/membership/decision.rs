@@ -7,10 +7,11 @@
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     CHANNELS_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, Proposal,
-    ProposalKind, ProposalSender, check_channels_commit_authority, check_commit_authority,
-    check_dm_commit_authority, check_named_commit_authority,
+    ProposalKind, ProposalSender, check_channels_commit_authority, check_dm_commit_authority,
+    check_named_commit_authority,
 };
 use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
+use protocol::invite_proof::{InvitedDevice, check_lobby_commit_authority};
 use protocol::service_accounts::{AccountClass, server_allows_add};
 
 use super::group::{GroupKind, HandshakeRejection};
@@ -175,20 +176,22 @@ fn check_service_adds(
 /// may be added only with the Remove of its old leaf in the same commit
 /// (group-membership: Automatic re-add); a service device joins no lobby,
 /// channels group or DM; and the group kind's commit authority rule must hold,
-/// a DM's with its two users. A hidden game group is decided by
+/// a DM's with its two users, the lobby's with the newcomer a valid proof in the
+/// commit lets in (`invited`). A hidden game group is decided by
 /// [`decide_game_commit`] against its parent.
 pub fn decide_commit(
     kind: &GroupKind,
     server_id: &str,
     committer: &Committer<'_>,
     proposals: &[ReviewedProposal],
+    invited: Option<&InvitedDevice>,
     is_member: impl Fn(&DeviceId) -> bool,
 ) -> Result<(), HandshakeRejection> {
     check_adds(proposals, is_member)?;
     check_service_adds(kind, proposals)?;
     let proposals: Vec<Proposal<'_>> = proposals.iter().map(|p| p.as_proposal()).collect();
     let checked = match kind {
-        GroupKind::System => check_commit_authority(committer, &proposals),
+        GroupKind::System => check_lobby_commit_authority(committer, &proposals, invited),
         GroupKind::Named { .. } => check_named_commit_authority(committer, &proposals),
         GroupKind::Channels => check_channels_commit_authority(committer, &proposals),
         GroupKind::Dm { users, .. } => {

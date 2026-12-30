@@ -85,6 +85,20 @@ message CreateInviteRequest {
   // ordinary invite, unchanged by this change. The server stores the question
   // and serves it from `Keys.GetChallenge`.
   string challenge_question = 2;
+  // invite-proof: Invites are authorized by an admin's device (change
+  // `invite-proof`). The code the inviting device derived from the invite's
+  // secret (22 base64url characters). The secret itself never travels here.
+  // Empty from an app that does not sign its invites; the server then makes the
+  // code. Set together with `authorization`.
+  string code = 3;
+  // The signed `InviteAuthorization`, in the one encoding
+  // `protocol::invite_proof` defines. It must name the calling device and the
+  // invited user.
+  bytes authorization = 4;
+  // Whether to revoke a pending invite for the same username that has another
+  // code. Without it such an invite is answered with `ALREADY_EXISTS`: only the
+  // device that made it can show it again.
+  bool replace = 5;
 }
 
 message CreateInviteResponse {
@@ -129,6 +143,21 @@ message InvitePayload {
   // A device-link approval (this message without `invite_code`) carries the one
   // the approving device holds.
   bytes tls_rotation_authority = 5;
+  // invite-proof: The invite carries the secret and the owner's key. The 16-byte
+  // invite secret, from which the joining device derives `invite_code` and the
+  // key that signs its claim. The inviting device fills in this and the two
+  // fields below; a server never knows the secret and always leaves all three
+  // empty, and a value in a server's answer is ignored.
+  bytes invite_secret = 6;
+  // The owner-admin's user id and identity public key (Ed25519, 32 bytes), as
+  // the inviting device has them pinned. The joining device pins them before it
+  // connects.
+  UserId owner = 7;
+  bytes owner_identity_public_key = 8;
+  // Only in a device-link approval: the identity public key (Ed25519, 32 bytes)
+  // of the user in `user_id`, so the new device does not take its own user's key
+  // from the server.
+  bytes identity_public_key = 9;
 }
 
 message ListInvitesRequest {}

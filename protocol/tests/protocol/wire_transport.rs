@@ -163,7 +163,7 @@ fn version_7_brings_pauses_and_self_rejoin() {
         MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, negotiate_protocol_version,
         server_knows_self_rejoin,
     };
-    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(PROTOCOL_VERSION, 8);
     assert_eq!(MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, 7);
     assert!(server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6, 7]));
     assert!(!server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6]));

@@ -26,6 +26,7 @@ use crate::api::types::{
     PresenceStatus, QuietDeviceView, QuietUserView, ReactionPose, ReactionView, ReaddAnswer,
     ReaddQuestionView, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, ReturnSettingView,
     SendState, UserRef, VerifiedStatus, VideoView, VyrdsSeatPhase, VyrdsSeatsInfo, VyrdsTableInfo,
+    WaitingPersonView, WaitingReasonView,
 };
 
 /// A core user id as the app's user reference.
@@ -684,6 +685,20 @@ pub(crate) fn challenge_result(outcome: client::ChallengeOutcome) -> ChallengeRe
     }
 }
 
+pub(crate) fn waiting_person(person: client::WaitingPerson) -> WaitingPersonView {
+    WaitingPersonView {
+        user: user(&person.user),
+        reason: match person.reason {
+            client::WaitingReason::NoProof => WaitingReasonView::NoProof,
+            client::WaitingReason::FalseProof => WaitingReasonView::FalseProof,
+            client::WaitingReason::Expired => WaitingReasonView::Expired,
+            client::WaitingReason::Revoked => WaitingReasonView::Revoked,
+            client::WaitingReason::UsedByAnother => WaitingReasonView::UsedByAnother,
+        },
+        since_ms: millis(person.since),
+    }
+}
+
 pub(crate) fn paper_invite(paper: client::PaperInvite) -> PaperInvite {
     PaperInvite {
         relay_address: paper.relay_address,
@@ -756,6 +771,10 @@ pub fn event(event: Event) -> CoreEvent {
         },
         Event::DeviceNamesChanged => CoreEvent::DeviceNamesChanged,
         Event::QuietDevicesChanged => CoreEvent::QuietDevicesChanged,
+        Event::WaitingPeopleChanged => CoreEvent::WaitingPeopleChanged,
+        Event::InviteMisused { user: who } => CoreEvent::InviteMisused { user: user(&who) },
+        Event::LobbyHeld { user: who } => CoreEvent::LobbyHeld { user: user(&who) },
+        Event::FalseLobby => CoreEvent::FalseLobby,
         Event::RemovePrompt {
             chat,
             user: u,
@@ -860,6 +879,10 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::PetAlive => K::PetAlive,
         ClientError::Rejected(_) => K::Rejected,
         ClientError::MemberAppTooOld => K::MemberAppTooOld,
+        ClientError::AppsTooOld(_) => K::AppsTooOld,
+        ClientError::NotProven(_) => K::NotProven,
+        ClientError::InviteOnAnotherDevice => K::InviteOnAnotherDevice,
+        ClientError::NoBadge | ClientError::NoComparison => K::NotYet,
         ClientError::LastAdmin => K::LastAdmin,
         ClientError::NotYet => K::NotYet,
         ClientError::NoSuchChat => K::NoSuchChat,

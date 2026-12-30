@@ -8,7 +8,9 @@ use protocol::invite_verified_identity::{
     self as vi, AttestationFields, AttestationKind, AttestationMethod, UserIdParts,
 };
 
+use crate::client::ClientError;
 use crate::events::UserId;
+use crate::net::{NetError, Session};
 use crate::pb;
 use crate::store::{CachedAttestation, Store, StoreError};
 
@@ -141,6 +143,43 @@ pub fn verified_state(
             (AttestationKind::VerifiedIdentity, _) => VerifiedState::Invite,
         },
     )
+}
+
+/// The identity key a badge vouches for: the owner signed it and did not revoke
+/// it. `None` otherwise.
+pub(crate) fn vouched_key(badge: &CachedAttestation, owner_key: &[u8]) -> Option<Vec<u8>> {
+    (kind_of(badge.kind) == AttestationKind::VerifiedIdentity && verifies(badge, owner_key))
+        .then(|| badge.subject_identity_key.clone())
+}
+
+/// Fetches the stored attestation of each of `users` and caches those `owner`
+/// signed under the pinned identity key (invite-verified-identity: attestations
+/// are stored and served self-verifying). Others are left untouched.
+pub(crate) async fn refresh(
+    store: &Store,
+    session: &Session,
+    owner: &UserId,
+    users: &[UserId],
+) -> Result<(), ClientError> {
+    let owner_id = owner.to_string();
+    let Some(pinned) = store.pinned_identity_key(&owner_id)? else {
+        return Ok(());
+    };
+    let response = session
+        .conn()
+        .keys()
+        .get_attestations(session.request(pb::GetAttestationsRequest {
+            user_ids: users.iter().map(UserId::to_pb).collect(),
+        })?)
+        .await
+        .map_err(NetError::from)?
+        .into_inner();
+    for badge in response.attestations.iter().filter_map(cached_from_pb) {
+        if badge.signer_user_id == owner_id && verifies(&badge, &pinned.key) {
+            store.cache_attestation(&badge)?;
+        }
+    }
+    Ok(())
 }
 
 fn pb_kind(kind: AttestationKind) -> pb::AttestationKind {

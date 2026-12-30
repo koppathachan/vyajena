@@ -22,6 +22,8 @@ There are no ads, no analytics and no tracking.
   read it. Only the group's members can.
 - **Your username**, chosen by the group's admin when you were invited, is
   stored on the group's server while you are in the group.
+- **Who invited you** is stored with your username, as a signed note that lets the
+  other members' phones check that your invite was real.
 - **Public keys and device certificates** for you and each of your devices are
   stored on the server while you or that device are in the group, so other
   members can check who they are talking to. Your private keys never leave your

@@ -426,3 +426,22 @@ pub async fn member_of_group_on(admin: &Device, username: &str, server_id: &str)
         .await;
     device
 }
+
+/// A new device, registered with an invite's `payload` and connected.
+pub async fn joined_with(payload: &[u8]) -> Device {
+    let mut device = Device::new().await;
+    device.client.register(payload).await.check("register");
+    device.client.start().await.check("start");
+    device.wait_connected().await;
+    device
+}
+
+/// The safety number a device shows for its own user, as a code to scan.
+pub fn own_number(device: &Device) -> String {
+    device
+        .client
+        .safety_number(&device.user())
+        .check("safety number")
+        .check("own key")
+        .qr_content()
+}
