@@ -1,0 +1,4 @@
+- [x] 1. Core: clear any own unsent message, tombstones and waiting deletes included (D1, D2)
+- [x] 2. Core: a refused delete is hidden and reported (D3)
+- [x] 3. Core: migration that hides the stuck tombstones (D4)
+- [x] 4. App: Delete on every own unsent message, "Cancel delete", "Not deleted" notice (D1, D5)

@@ -994,10 +994,12 @@ class ChatModel extends ChangeNotifier {
   /// An own message the server never accepted is cleared locally with no
   /// tombstone; a delivered one is deleted for everyone and its tombstone
   /// arrives as a message event. Either way the reload below reflects it.
-  /// Throws if this device may not delete it.
-  Future<void> deleteMessage(int id) async {
-    await core.deleteMessage(chatId, id);
+  /// Returns the id of the queued delete, or [id] itself when it was cleared
+  /// locally. Throws if this device may not delete it.
+  Future<int> deleteMessage(int id) async {
+    final queued = await core.deleteMessage(chatId, id);
     await _reload();
+    return queued;
   }
 
   /// Reacts to message [id] (pet-reactions: Picking and showing reactions).

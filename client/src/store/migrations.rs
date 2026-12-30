@@ -59,6 +59,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0048_device_names.sql"),
     include_str!("migrations/0049_vyrds_behind.sql"),
     include_str!("migrations/0050_quiet_devices.sql"),
+    include_str!("migrations/0051_failed_tombstones.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -97,6 +98,10 @@ const REACTIONS_MIGRATION: usize = 41;
 /// The migration that adds `profiles.vyrds_on` and `profiles.pipopipette_off`
 /// (change `vyrds-games`).
 const GAME_SETTINGS_MIGRATION: usize = 42;
+
+/// The migration after which the stuck failed tombstones are hidden (change
+/// `clear-failed-deletes`).
+const FAILED_TOMBSTONES_MIGRATION: usize = 51;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -161,6 +166,9 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == REACTIONS_MIGRATION {
             tx.execute_batch(sql)?;
             super::reactions::backfill(&tx)?;
+        } else if version == FAILED_TOMBSTONES_MIGRATION {
+            tx.execute_batch(sql)?;
+            super::messages::hide_failed_tombstones(&tx)?;
         } else {
             tx.execute_batch(sql)?;
         }

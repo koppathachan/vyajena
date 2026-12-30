@@ -623,3 +623,98 @@ fn a_store_that_ran_the_half_life_upgrade_gains_the_seen_channels_and_keeps_its_
         "the refill does not run a second time: {fullness}"
     );
 }
+
+fn encoded_delete(target: u8) -> Vec<u8> {
+    client::messaging::encode_delete(
+        &client::messaging::DeleteContent {
+            target_user: crate::support::device::user("alice"),
+            target_device: ALICE_LAPTOP,
+            target_msg_id: [target; 16],
+        },
+        crate::support::start_time(),
+    )
+    .check("encode a delete")
+}
+
+// spec: message-deletion/a-refused-delete-leaves-no-tombstone
+#[test]
+fn a_failed_delete_is_hidden_and_its_message_is_unchanged() {
+    let dir = crate::support::temp_dir();
+    let store = crate::support::open_store(dir.path(), &MemoryKeyStore::new());
+    let target = store.insert_outgoing(&hi(1)).check("own");
+    store
+        .mark_accepted(target, 1, crate::support::start_time())
+        .check("accepted");
+    let content = encoded_delete(1);
+    let delete = store
+        .insert_outgoing(&OutgoingMessage {
+            content: &content,
+            ..hi(2)
+        })
+        .check("queue the delete");
+    store.mark_failed(delete, "refused").check("failed");
+
+    let shown = store.history(10).check("history");
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].id, target);
+    assert!(!shown[0].deleted);
+    // Its local id is not free for the next message: read marks are local ids.
+    let next = store.insert_outgoing(&hi(3)).check("next");
+    assert!(next.0 > delete.0);
+}
+
+// spec: message-deletion/sender-clears-their-own-unsent-message
+#[test]
+fn the_upgrade_hides_stuck_failed_tombstones_and_nothing_else() {
+    const FAILED_TOMBSTONES_MIGRATION: i64 = 51;
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let content = encoded_delete(9);
+    let delete = |msg_id| OutgoingMessage {
+        content: &content,
+        ..hi(msg_id)
+    };
+    let kept = {
+        let store = crate::support::open_store(dir.path(), &keys);
+        let accepted = store.insert_outgoing(&hi(1)).check("accepted");
+        store
+            .mark_accepted(accepted, 1, crate::support::start_time())
+            .check("accepted");
+        let deleted = store.insert_outgoing(&hi(2)).check("deleted");
+        store
+            .mark_accepted(deleted, 2, crate::support::start_time())
+            .check("accepted");
+        store
+            .mark_deleted_by_ref(&ALICE_LAPTOP, &[2; 16], false, &content)
+            .check("a delivered tombstone");
+        let failed = store.insert_outgoing(&hi(3)).check("failed");
+        store.mark_failed(failed, "refused").check("failed");
+        // A message deleted after it had failed.
+        let stuck = store.insert_outgoing(&hi(4)).check("stuck");
+        store.mark_failed(stuck, "refused").check("failed");
+        store
+            .mark_deleted_by_ref(&ALICE_LAPTOP, &[4; 16], false, &content)
+            .check("a failed tombstone");
+        // A refused delete, which earlier versions left on screen.
+        let refused = store.insert_outgoing(&delete(5)).check("refused");
+        store.mark_failed(refused, "refused").check("failed");
+        let waiting = store.insert_outgoing(&delete(6)).check("waiting");
+        [accepted, deleted, failed, waiting]
+    };
+    {
+        let conn = rusqlite::Connection::open(dir.path().join("local.sqlite")).check("raw open");
+        conn.execute("UPDATE messages SET hidden = 0", [])
+            .check("as an earlier version left them");
+        conn.pragma_update(None, "user_version", FAILED_TOMBSTONES_MIGRATION - 1)
+            .check("roll back");
+    }
+
+    let store = crate::support::open_store(dir.path(), &keys);
+    let shown: Vec<MessageId> = store
+        .history(10)
+        .check("history")
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(shown, kept);
+}

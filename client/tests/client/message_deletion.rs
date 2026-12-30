@@ -323,3 +323,103 @@ async fn a_member_clears_their_own_unsent_group_message() {
         "Bob never received the cleared message"
     );
 }
+
+// spec: message-deletion/sender-clears-their-own-unsent-message
+// spec: message-deletion/a-refused-delete-leaves-no-tombstone
+#[tokio::test(flavor = "multi_thread")]
+async fn no_delete_or_failed_tombstone_gets_stuck_in_a_dm() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = group(&server).await;
+    let chat = alice.client.open_dm(&user("bob")).await.check("open DM");
+    let kept = alice
+        .client
+        .send_message_in(chat, "kept", &[], None)
+        .check("send");
+    wait_accepted(&mut alice, kept).await;
+    let bob_kept = wait_text(&mut bob, "kept").await;
+    let only_kept = |alice: &Device| {
+        let shown = alice.client.history_in(chat, 10).check("history");
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_eq!(shown[0].id, kept);
+        assert_eq!(shown[0].body, MessageBody::Text("kept".into()));
+    };
+
+    // Offline, Alice deletes it and cancels the waiting delete.
+    server.relay.cut();
+    alice
+        .wait_event("the drop", |e| {
+            matches!(e, Event::Connection(ConnectionState::Connecting))
+        })
+        .await;
+    let waiting = alice.client.delete_message(chat, kept).check("delete");
+    assert_ne!(waiting, kept);
+    alice.client.delete_message(chat, waiting).check("cancel");
+    only_kept(&alice);
+    assert!(!alice.client.has_unsent().check("nothing waits"));
+    alice.client.stop();
+
+    // A message deleted after it had failed, and a delete the server refuses:
+    // it names another device's message.
+    let store =
+        client::store::Store::open(&alice.data_dir().join(client::DATABASE_FILE), &alice.keys)
+            .check("open the store");
+    let (own, device, now) = (
+        alice.user().to_string(),
+        alice.device_id(),
+        crate::support::start_time(),
+    );
+    let delete_of = |target_device, target_msg_id| {
+        client::messaging::encode_delete(
+            &client::messaging::DeleteContent {
+                target_user: alice.user(),
+                target_device,
+                target_msg_id,
+            },
+            now,
+        )
+        .check("encode")
+    };
+    let queue = |msg_id, content: &[u8]| {
+        store
+            .insert_outgoing_in(
+                chat.0,
+                &client::store::OutgoingMessage {
+                    msg_id,
+                    sender_user: &own,
+                    sender_device: device,
+                    content,
+                    created_at: now,
+                },
+            )
+            .check("queue")
+    };
+    let content = store.message(kept).check("read").check("kept").content;
+    let stuck = queue([0xA1; 16], &content);
+    store.mark_failed(stuck, "refused").check("failed");
+    store
+        .mark_deleted_by_ref(&device, &[0xA1; 16], false, &delete_of(device, [0xA1; 16]))
+        .check("a failed tombstone");
+
+    let shown = alice.client.history_in(chat, 10).check("history");
+    assert_eq!(shown.last().check("the tombstone").id, stuck);
+    alice.client.delete_message(chat, stuck).check("clear it");
+    only_kept(&alice);
+
+    let refused = queue([0xA2; 16], &delete_of([9; 16], [0xA3; 16]));
+    drop(store);
+    server.relay.restore();
+    alice.restart().await;
+    alice
+        .wait_event("the refusal", |e| {
+            matches!(e, Event::SendStatus { id, status: SendStatus::Failed { .. } } if *id == refused)
+        })
+        .await;
+    only_kept(&alice);
+
+    // The message is still there to delete, for everyone.
+    alice
+        .client
+        .delete_message(chat, kept)
+        .check("delete it after all");
+    assert!(!wait_tombstone(&mut bob, bob_kept.id).await);
+}
