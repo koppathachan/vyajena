@@ -10,11 +10,15 @@ use crate::support::Check;
 use crate::support::device::{self, Device, WAIT, member, user};
 use crate::support::mls;
 use crate::support::server::{ADMIN, TestServer};
+use client::identity::{Invite, Owner};
 use client::keystore::MemoryKeyStore;
-use client::mls::welcome::{OpenError, OpenedWelcome};
-use client::{ChatKind, Client, Event};
+use client::mls::welcome::{OpenError, OpenedWelcome, refuse_held};
+use client::{ChatKind, Client, Event, Member, VerifiedState};
+use ed25519_dalek::SigningKey;
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::{MlsMessageBodyIn, MlsMessageIn};
+use prost::Message as _;
+use server::pb;
 use tokio::time::Instant;
 
 /// More tries than the core allows an entry it cannot apply before it gives up.
@@ -134,9 +138,15 @@ fn refused(device: &Device) -> bool {
 /// Starts `device`, the only one online, while the lookup of `broken` fails: it
 /// keeps trying, ever more slowly, and gives nothing up. Then the lookup works.
 async fn start_through_an_outage(server: &TestServer, device: &Device, broken: &'static str) {
-    let id = device.device_id();
-    wait_queued(server, id).await;
+    wait_queued(server, device.device_id()).await;
     break_lookup(server, broken, Lookup::Fails).await;
+    start_and_keep_trying(server, device).await;
+    mend_lookup(server).await;
+}
+
+/// Starts `device`, the only one online, while a lookup it needs fails.
+async fn start_and_keep_trying(server: &TestServer, device: &Device) {
+    let id = device.device_id();
     let (from, before) = (Instant::now(), server.relay.accepted());
     device.client.start().await.check("start");
     while server.relay.accepted() < before + TRIES + 1 {
@@ -153,7 +163,6 @@ async fn start_through_an_outage(server: &TestServer, device: &Device, broken: &
         "{TRIES} tries in {:?}",
         from.elapsed()
     );
-    mend_lookup(server).await;
 }
 
 /// Starts `device`, the only one online, and drops its core while the lookup of
@@ -186,18 +195,54 @@ fn forget_pins(device: &Device) {
         .check("forget the pinned keys");
 }
 
+/// Bob, let in after the admin compared his safety number: his commit carries no
+/// proof with his key, so everybody else has to look it up.
+async fn bob_by_his_number(admin: &Device) -> Device {
+    let invite = admin.client.create_invite("bob").await.check("invite");
+    let without_secret = Invite {
+        secret: None,
+        owner: None,
+        ..Invite::decode(&invite.payload).check("invite")
+    };
+    let mut bob = device::joined_with(&without_secret.encode()).await;
+    admin
+        .wait_until("bob waits", |c| {
+            c.waiting_people()
+                .is_ok_and(|people| people.iter().any(|person| person.user == user("bob")))
+        })
+        .await;
+    admin
+        .client
+        .begin_comparison(&user("bob"))
+        .await
+        .check("begin");
+    let same = admin
+        .client
+        .confirm_scanned(&user("bob"), &device::own_number(&bob))
+        .await
+        .check("scan");
+    assert!(same);
+    bob.wait_event("bob joined", |e| matches!(e, Event::JoinedGroup))
+        .await;
+    bob
+}
+
 /// Bob's stopped phone with the Welcome of the lobby queued, nobody else online.
-async fn invited_to_the_lobby(server: &TestServer) -> (Device, Device) {
+/// It knows the admin's key from its invite, and has to look Alice's up.
+async fn invited_to_the_lobby(server: &TestServer) -> ([Member; 3], Device) {
     let admin = device::admin_with_group(server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    alice.client.stop();
+    server.wait_disconnected(&alice.device_id()).await;
     let bob = device::invited_while_admin_away(&admin, "bob").await;
     bob.client.stop();
     server.wait_disconnected(&bob.device_id()).await;
-    forget_pins(&bob);
     admin.client.start().await.check("start admin");
-    admin.wait_members(&[member(&admin), member(&bob)]).await;
+    let everyone = [member(&admin), member(&alice), member(&bob)];
+    admin.wait_members(&everyone).await;
     admin.client.stop();
     server.wait_disconnected(&admin.device_id()).await;
-    (admin, bob)
+    (everyone, bob)
 }
 
 /// Bob, a member of the lobby, stopped with no key pinned.
@@ -260,7 +305,7 @@ async fn a_commit_waits_for_a_lookup_that_fails() {
     let mut alice = device::member_of_group(&admin, "alice").await;
     alice.client.stop();
     server.wait_disconnected(&alice.device_id()).await;
-    let bob = device::member_of_group(&admin, "bob").await;
+    let bob = bob_by_his_number(&admin).await;
     admin.client.stop();
     bob.client.stop();
     server.wait_disconnected(&admin.device_id()).await;
@@ -298,14 +343,7 @@ async fn a_commit_with_a_changed_key_waits_for_a_lookup_that_fails() {
         .await
         .check("remove bob");
     drop(old_bob);
-    let mut bob = device::invited(&admin, "bob").await;
-    admin
-        .wait_until("bob's new key", |c| {
-            c.accept_identity_key(&user("bob")).is_ok_and(|taken| taken)
-        })
-        .await;
-    bob.wait_event("bob joined", |e| matches!(e, Event::JoinedGroup))
-        .await;
+    let bob = bob_by_his_number(&admin).await;
     admin.client.stop();
     bob.client.stop();
     server.wait_disconnected(&admin.device_id()).await;
@@ -329,9 +367,9 @@ async fn a_commit_with_a_changed_key_waits_for_a_lookup_that_fails() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lobby_invite_waits_for_a_lookup_that_fails() {
     let server = TestServer::start().await;
-    let (admin, bob) = invited_to_the_lobby(&server).await;
-    start_through_an_outage(&server, &bob, ADMIN).await;
-    bob.wait_members(&[member(&admin), member(&bob)]).await;
+    let (everyone, bob) = invited_to_the_lobby(&server).await;
+    start_through_an_outage(&server, &bob, "alice").await;
+    bob.wait_members(&everyone).await;
     assert!(!refused(&bob));
 }
 
@@ -361,7 +399,7 @@ async fn a_commit_is_refused_when_the_server_knows_no_key() {
     let mut alice = device::member_of_group(&admin, "alice").await;
     alice.client.stop();
     server.wait_disconnected(&alice.device_id()).await;
-    let _bob = device::member_of_group(&admin, "bob").await;
+    let _bob = bob_by_his_number(&admin).await;
     break_lookup(&server, "bob", Lookup::FindsNobody).await;
     alice.client.start().await.check("start alice");
     alice
@@ -387,10 +425,10 @@ async fn joins(server: &TestServer, device: &Device, joined: impl Fn(&Client) ->
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lobby_invite_outlives_a_crash_before_the_join() {
     let server = TestServer::start().await;
-    let (admin, mut bob) = invited_to_the_lobby(&server).await;
-    crash_in_a_lookup(&server, &mut bob, ADMIN).await;
+    let (everyone, mut bob) = invited_to_the_lobby(&server).await;
+    crash_in_a_lookup(&server, &mut bob, "alice").await;
     joins(&server, &bob, |c| c.epoch().is_ok_and(|e| e.is_some())).await;
-    bob.wait_members(&[member(&admin), member(&bob)]).await;
+    bob.wait_members(&everyone).await;
 }
 
 // spec: group-membership/an-unfinished-join-keeps-the-invite
@@ -440,4 +478,143 @@ fn a_one_time_key_package_goes_with_the_join_or_the_refusal() {
     let opened = open(&refused).check("open");
     opened.use_up(bob.mls()).check("use up");
     assert!(matches!(open(&refused), Err(OpenError::Unusable(_))));
+}
+
+/// Bob's stopped phone, registered with `payload` while the admin is away, and
+/// stopped before anybody lets it in.
+async fn registered_and_stopped(server: &TestServer, payload: &[u8]) -> Device {
+    let bob = device::joined_with(payload).await;
+    bob.client.stop();
+    server.wait_disconnected(&bob.device_id()).await;
+    bob
+}
+
+// A lobby whose admin has another key than the invite says, while the phone cannot
+// ask for that key: neither followed nor given up.
+//
+// spec: key-directory/a-failed-key-lookup-decides-nothing
+// spec: invite-proof/a-new-device-checks-who-let-it-in
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lobby_with_another_admin_key_waits_for_a_lookup_that_fails() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let invite = admin.client.create_invite("bob").await.check("invite");
+    let other_key = Invite {
+        owner: Some(Owner {
+            user: user(ADMIN),
+            identity_key: SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes(),
+        }),
+        ..Invite::decode(&invite.payload).check("invite")
+    };
+    admin.client.stop();
+    let mut bob = registered_and_stopped(&server, &other_key.encode()).await;
+    admin.client.start().await.check("start admin");
+    admin.wait_members(&[member(&admin), member(&bob)]).await;
+    admin.client.stop();
+    server.wait_disconnected(&admin.device_id()).await;
+
+    start_through_an_outage(&server, &bob, ADMIN).await;
+
+    bob.wait_event(
+        "bob holds the lobby",
+        |e| matches!(e, Event::LobbyHeld { user: who } if *who == user(ADMIN)),
+    )
+    .await;
+    assert!(
+        !bob.events()
+            .iter()
+            .any(|e| matches!(e, Event::FalseLobby | Event::JoinedGroup))
+    );
+    assert_eq!(bob.epoch(), None);
+}
+
+// Alice lets Bob in while the admin is away, and Bob's phone cannot fetch the badge
+// that says who Alice is.
+//
+// spec: key-directory/a-failed-key-lookup-decides-nothing
+// spec: invite-proof/a-new-device-checks-who-let-it-in
+#[tokio::test(flavor = "multi_thread")]
+async fn a_welcome_by_a_member_waits_for_a_badge_that_cannot_be_fetched() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    admin
+        .wait_until("alice gets her badge", |c| {
+            c.verified_state(&user("alice")).ok() == Some(VerifiedState::Invite)
+        })
+        .await;
+    admin
+        .client
+        .set_inviters(&[admin.user()])
+        .await
+        .check("inviters");
+    alice
+        .wait_until("alice knows the inviters", |c| {
+            c.inviters().ok().flatten().is_some()
+        })
+        .await;
+    let invite = admin.client.create_invite("bob").await.check("invite");
+    admin.client.stop();
+    alice.client.stop();
+    server.wait_disconnected(&alice.device_id()).await;
+    let bob = registered_and_stopped(&server, &invite.payload).await;
+    alice.client.start().await.check("start alice");
+    let everyone = [member(&admin), member(&alice), member(&bob)];
+    alice.wait_members(&everyone).await;
+    alice.client.stop();
+    server.wait_disconnected(&alice.device_id()).await;
+    wait_queued(&server, bob.device_id()).await;
+
+    server
+        .query(|db| {
+            db.execute_batch(
+                "CREATE TEMP VIEW attestations AS
+                 SELECT subject_username, signer_username, subject_identity_key, kind, method,
+                        issued_at, 'not a signature' AS signature
+                 FROM main.attestations",
+            )
+        })
+        .await;
+    start_and_keep_trying(&server, &bob).await;
+    assert!(!bob.events().iter().any(|e| matches!(e, Event::FalseLobby)));
+    server
+        .query(|db| db.execute_batch("DROP VIEW temp.attestations"))
+        .await;
+    bob.wait_members(&everyone).await;
+}
+
+// spec: group-membership/an-unfinished-join-keeps-the-invite
+// spec: admin-recovery/admin-re-key-forces-peer-re-trust
+#[test]
+fn a_held_lobby_uses_its_key_package_up_when_the_user_refuses_it() {
+    let (alice_dir, bob_dir) = (crate::support::temp_dir(), crate::support::temp_dir());
+    let alice = crate::support::open_store(alice_dir.path(), &MemoryKeyStore::new());
+    let bob = crate::support::open_store(bob_dir.path(), &MemoryKeyStore::new());
+    let (alice_signer, bob_signer) = (mls::signer(), mls::signer());
+    let key_package = mls::key_package(&bob, "bob", &bob_signer);
+    let ciphertext = mls::create_and_add(&alice, &alice_signer, key_package).1;
+    let open = || {
+        let message = MlsMessageIn::tls_deserialize_exact(&ciphertext).check("Welcome bytes");
+        let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
+            panic!("not a Welcome");
+        };
+        OpenedWelcome::open(&bob, welcome)
+    };
+    let envelope = pb::Envelope {
+        group_id: b"lobby".to_vec(),
+        ciphertext: ciphertext.clone(),
+        ..Default::default()
+    };
+    bob.hold_lobby(
+        b"lobby",
+        "akira@chat",
+        b"key",
+        true,
+        1,
+        &envelope.encode_to_vec(),
+    )
+    .check("hold");
+    assert!(open().is_ok(), "a held lobby can still be joined");
+    assert!(refuse_held(&bob, "akira@chat").check("refuse"));
+    assert!(matches!(open(), Err(OpenError::Unusable(_))));
 }

@@ -679,6 +679,48 @@ class RustCoreService extends CoreService {
   Future<void> revokeInvite(String code) => _c.revokeInvite(code: code);
 
   @override
+  Future<InviteInfo> replaceInvite(String username) =>
+      _c.replaceInvite(username: username);
+
+  @override
+  Future<List<UserRef>?> inviters() => _c.inviters();
+
+  @override
+  Future<List<UserRef>> peopleWithOldApps() => _c.peopleWithOldApps();
+
+  @override
+  Future<void> setInviters(List<UserRef> people) =>
+      _c.setInviters(people: people);
+
+  @override
+  Future<List<WaitingPersonView>> waitingPeople() => _c.waitingPeople();
+
+  @override
+  Future<void> refuseWaiting(UserRef user) => _c.refuseWaiting(user: user);
+
+  @override
+  Future<List<String>?> safetyNumber(UserRef user) =>
+      _c.safetyNumber(user: user);
+
+  @override
+  Future<List<int>?> beginComparison(UserRef user) =>
+      _c.beginComparison(user: user);
+
+  @override
+  Future<bool> confirmTyped(UserRef user, List<String> groups) =>
+      _c.confirmTyped(user: user, groups: groups);
+
+  @override
+  Future<bool> confirmWhole(UserRef user, String digits) =>
+      _c.confirmWhole(user: user, digits: digits);
+
+  @override
+  Future<UserRef?> heldAdmin() => _c.heldAdmin();
+
+  @override
+  Future<void> refuseHeldAdmin(UserRef user) => _c.refuseHeldAdmin(user: user);
+
+  @override
   Future<InviteInfo> createInviteWithChallenge(
     String username,
     String question,

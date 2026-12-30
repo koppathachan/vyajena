@@ -151,6 +151,15 @@ pub(crate) enum Job {
         on: bool,
         reply: Option<Reply>,
     },
+    /// invite-proof: Any member's device lets in an invited person. A lobby admin
+    /// commits `inviters` as the lobby's inviter list.
+    SetInviters {
+        inviters: Vec<UserId>,
+        reply: Option<Reply>,
+    },
+    /// invite-proof: A lobby admin records who left the lobby, so that their old
+    /// invites let nobody in.
+    RecordRemovals,
     /// multi-group: Closing a named group. Admin: `Admin.CloseGroup`.
     CloseGroup {
         group_id: Vec<u8>,
@@ -251,6 +260,11 @@ impl From<JobSpec> for Job {
                 on,
                 reply: None,
             },
+            JobSpec::RecordRemovals => Job::RecordRemovals,
+            JobSpec::SetInviters { inviters } => Job::SetInviters {
+                inviters,
+                reply: None,
+            },
             JobSpec::RemoveFromGroup {
                 group_id,
                 user,
@@ -300,6 +314,7 @@ impl Job {
                 | Job::UploadKeyPackages { .. }
                 | Job::AddToDm { .. }
                 | Job::CreateGameGroup { .. }
+                | Job::RecordRemovals
         )
     }
 
@@ -435,6 +450,10 @@ impl Job {
                 group_id: group_id.clone(),
                 admins: admins.clone(),
             },
+            Job::RecordRemovals => JobSpec::RecordRemovals,
+            Job::SetInviters { inviters, .. } => JobSpec::SetInviters {
+                inviters: inviters.clone(),
+            },
             Job::SetAutoReturn { group_id, on, .. } => JobSpec::SetAutoReturn {
                 group_id: group_id.clone(),
                 on: *on,
@@ -491,6 +510,8 @@ impl Job {
             Job::RemoveFromGroup { .. } => "ng_remove",
             Job::SetGroupAdmins { .. } => "set_admins",
             Job::SetAutoReturn { .. } => "set_auto_return",
+            Job::SetInviters { .. } => "set_inviters",
+            Job::RecordRemovals => "record_removals",
             Job::CloseGroup { .. } => "ng_close",
             Job::RemoveClosedDm { .. } => "dm_remove",
             Job::SetMutePref { .. } => "mute",
@@ -514,6 +535,7 @@ impl Job {
             | Job::RemoveFromGroup { reply, .. }
             | Job::SetGroupAdmins { reply, .. }
             | Job::SetAutoReturn { reply, .. }
+            | Job::SetInviters { reply, .. }
             | Job::CloseGroup { reply, .. }
             | Job::RemoveClosedDm { reply, .. }
             | Job::SetMutePref { reply, .. }
@@ -810,47 +832,13 @@ impl Engine {
                     self.jobs.push_front(*next);
                 }
             }
-            Job::AddNew { ref user, .. } | Job::AddUser { ref user, .. } => {
-                // invite-verified-identity: the admin mints an INVITE-method
-                // attestation when it adds or re-adds a user to the lobby — a
-                // first join (AddNew) or an explicit add / re-key re-add
-                // (AddUser). The user is in now and their identity key is
-                // pinned; minting is idempotent (it re-mints only a stale key)
-                // and best-effort: it never fails the add.
-                let user = user.clone();
-                self.mint_invite_attestation(&user).await;
+            Job::AddNew { .. } | Job::AddUser { .. } => {
+                // invite-verified-identity: the owner's device gives somebody it
+                // added their badge. Best effort: it never fails the add.
+                self.settle_badges().await;
                 job.succeed();
             }
             job => job.succeed(),
-        }
-    }
-
-    /// invite-verified-identity: mints a `VERIFIED_IDENTITY`/`INVITE`
-    /// attestation for `subject` and uploads it with `Admin.PutAttestation`.
-    ///
-    /// Only the admin's identity-holding device mints. Idempotent: it skips
-    /// when a verified attestation already binds the subject's currently pinned
-    /// key (so a later device-add never re-mints, and never downgrades a
-    /// stronger `CHALLENGE` badge to `INVITE`). A pinned key that differs from
-    /// any cached attestation — a re-key — is re-minted here (task 4.6). Every
-    /// failure is logged and swallowed: the user is already a member.
-    async fn mint_invite_attestation(&self, subject: &UserId) {
-        if !self.account.is_admin {
-            return;
-        }
-        let Some(identity) = self.identity.as_ref() else {
-            tracing::warn!("cannot mint an attestation: this admin device has no identity key");
-            return;
-        };
-        if let Err(error) = self
-            .mint_attestation(
-                identity,
-                subject,
-                protocol::invite_verified_identity::AttestationMethod::Invite,
-            )
-            .await
-        {
-            tracing::warn!(%error, user = %subject, "could not mint the invite attestation");
         }
     }
 
@@ -859,7 +847,7 @@ impl Engine {
     /// key. Returns `Ok(())` and does nothing when a verified attestation for
     /// the current key is already cached. The caller holds the admin identity
     /// key (`identity`).
-    async fn mint_attestation(
+    pub(super) async fn mint_attestation(
         &self,
         identity: &SigningKey,
         subject: &UserId,
@@ -892,6 +880,59 @@ impl Engine {
                 return Ok(());
             }
         }
+        self.put_attestation(
+            identity,
+            subject,
+            &pinned.key,
+            AttestationKind::VerifiedIdentity,
+            Some(method),
+        )
+        .await?;
+        tracing::info!(user = %subject, "minted a verified-identity attestation");
+        Ok(())
+    }
+
+    /// invite-verified-identity: Admin revokes a badge, here of somebody who left
+    /// the lobby: it would let them bring a newcomer into a false one.
+    pub(super) async fn revoke_attestation(
+        &self,
+        identity: &SigningKey,
+        subject: &UserId,
+    ) -> Result<(), ClientError> {
+        use protocol::invite_verified_identity::AttestationKind;
+
+        // A badge the server answered with an error may be out there all the same,
+        // so one is revoked for the pinned key even if this device has none.
+        let name = subject.to_string();
+        let key = match self.store().cached_attestation(&name)? {
+            Some(badge)
+                if badge.kind == i64::from(pb::AttestationKind::VerifiedIdentity as i32) =>
+            {
+                Some(badge.subject_identity_key)
+            }
+            Some(_) => None,
+            None => self
+                .store()
+                .pinned_identity_key(&name)?
+                .map(|pinned| pinned.key),
+        };
+        let Some(key) = key else {
+            return Ok(());
+        };
+        self.put_attestation(identity, subject, &key, AttestationKind::Revoked, None)
+            .await?;
+        tracing::info!(user = %subject, "revoked a verified-identity attestation");
+        Ok(())
+    }
+
+    async fn put_attestation(
+        &self,
+        identity: &SigningKey,
+        subject: &UserId,
+        subject_key: &[u8],
+        kind: protocol::invite_verified_identity::AttestationKind,
+        method: Option<protocol::invite_verified_identity::AttestationMethod>,
+    ) -> Result<(), ClientError> {
         let issued_at = self
             .now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -901,9 +942,9 @@ impl Engine {
             identity,
             &self.user(),
             subject,
-            &pinned.key,
-            AttestationKind::VerifiedIdentity,
-            Some(method),
+            subject_key,
+            kind,
+            method,
             issued_at,
         );
         let session = self.session().map_err(ClientError::from)?;
@@ -918,7 +959,6 @@ impl Engine {
         if let Some(cached) = crate::verified_identity::cached_from_pb(&attestation) {
             self.store().cache_attestation(&cached)?;
         }
-        tracing::info!(user = %subject, "minted a verified-identity attestation");
         Ok(())
     }
 
@@ -938,7 +978,7 @@ impl Engine {
 
     /// Stages a commit in the main group in a store transaction; reloads
     /// the group if it fails.
-    fn stage(&mut self, plan: CommitPlan) -> Result<StagedOwnCommit, ClientError> {
+    pub(super) fn stage(&mut self, plan: CommitPlan) -> Result<StagedOwnCommit, ClientError> {
         let group_id = self.main_id().ok_or(ClientError::NoGroup)?;
         self.stage_in(&group_id, plan)
     }
@@ -1052,6 +1092,39 @@ impl Engine {
         })
     }
 
+    /// Warns about a changed key of somebody whose key is pinned.
+    fn check_pin_if_known(
+        &self,
+        user: &UserId,
+        response: &pb::FetchKeyPackagesResponse,
+    ) -> Result<(), ClientError> {
+        if self
+            .store()
+            .pinned_identity_key(&user.to_string())?
+            .is_none()
+        {
+            return Ok(());
+        }
+        self.check_pin(
+            user,
+            &response.identity_public_key,
+            AccountClass::from_wire(response.account_class),
+        )
+    }
+
+    /// The KeyPackages in `response` of devices that are not in the lobby yet.
+    /// Nothing is pinned: whether they may come in is [`Engine::admit`]'s answer.
+    fn newcomers_for_lobby(
+        &self,
+        user: &UserId,
+        response: &pb::FetchKeyPackagesResponse,
+    ) -> Result<Vec<(KeyPackage, pb::DeviceRef)>, ClientError> {
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        self.verified_key_packages(user, response, |device| {
+            leaf_of(group, device).is_none() && !is_paused(group, device)
+        })
+    }
+
     /// [`Engine::checked_key_packages`] for the lobby.
     fn checked_for_lobby(
         &self,
@@ -1101,6 +1174,8 @@ impl Engine {
                 reply: Some(_),
             } => self.prepare_set_auto_return(group_id, *on),
             Job::SetAutoReturn { reply: None, .. } => Ok(Prepared::Nothing),
+            Job::SetInviters { inviters, .. } => self.prepare_set_inviters(inviters),
+            Job::RecordRemovals => self.prepare_record_removals(),
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
             | Job::CreateGameGroup { .. }
@@ -1125,7 +1200,7 @@ impl Engine {
             return Err(ClientError::UnknownUser(user.clone()));
         };
         self.check_add_class(user, &response, &[])?;
-        let checked = self.checked_for_lobby(user, &response)?;
+        let checked = self.newcomers_for_lobby(user, &response)?;
         if checked.is_empty() {
             let all_in = !response.devices.is_empty();
             return if all_in {
@@ -1134,6 +1209,13 @@ impl Engine {
                 Err(ClientError::NoKeyPackages(user.clone()))
             };
         }
+        if !self.is_followed().await? {
+            return Err(ClientError::NoBadge);
+        }
+        let newcomers: Vec<_> = checked.iter().map(|(package, _)| package).collect();
+        let Some(proof) = self.admit(user, &response.identity_public_key, &newcomers)? else {
+            return Err(ClientError::NotProven(user.clone()));
+        };
         let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
         // reinvite-user: Re-key evicts the user's old group leaves. If
         // this add re-admits a re-keyed user, drop their stale leaves
@@ -1145,6 +1227,7 @@ impl Engine {
         let staged = self.stage(CommitPlan {
             adds,
             removes,
+            proof,
             ..Default::default()
         })?;
         Ok(Prepared::Commit(staged, recipients))
@@ -1168,6 +1251,7 @@ impl Engine {
         }
         let staged = self.stage(CommitPlan {
             removes,
+            context: self.context_with_removals(Some(user))?,
             paused: PausePlan {
                 drop_users: vec![user.clone()],
                 ..Default::default()
@@ -1202,7 +1286,6 @@ impl Engine {
         user: &UserId,
         device: &DeviceId,
     ) -> Result<Prepared, ClientError> {
-        self.require_lobby_admin()?;
         self.usable_group()?;
         let group = self.main_group().ok_or(ClientError::NoGroup)?;
         if leaf_of(group, device).is_some() {
@@ -1211,19 +1294,43 @@ impl Engine {
             tracing::info!("the new device is already a member; nothing to add");
             return Ok(Prepared::Nothing);
         }
+        // invite-proof: Any member's device lets in an invited person, with a
+        // commit that does nothing else: what the server wants removed goes
+        // first.
+        let is_admin = self.lobby_admin();
+        if !is_admin && !pending_removals(group).is_empty() {
+            let group_id = group.group_id().as_slice().to_vec();
+            if matches!(
+                self.server_removes(group, self.server_index()),
+                ServerRemoves::Commit
+            ) {
+                self.push_job(Job::CommitServerRemoves { group_id });
+                self.push_job(Job::AddNew {
+                    user: user.clone(),
+                    device: *device,
+                });
+            }
+            return Ok(Prepared::Nothing);
+        }
         let Some(response) = self.fetch(user, &[*device]).await? else {
             return Ok(Prepared::Nothing);
         };
         self.check_add_class(user, &response, &[])?;
-        // Pins the user's identity key on first sight; a changed key
-        // fails with IdentityKeyChanged (after the warning event) and
-        // the add waits for the admin to accept it.
-        let checked = self.checked_for_lobby(user, &response)?;
+        let checked = self.newcomers_for_lobby(user, &response)?;
         let wanted = device.to_vec();
         let Some((key_package, recipient)) = checked
             .into_iter()
             .find(|(_, recipient)| recipient.device_id == wanted)
         else {
+            return Ok(Prepared::Nothing);
+        };
+        if !self.is_followed().await? {
+            tracing::info!("this user has no badge yet; somebody else adds the new device");
+            return Ok(Prepared::Nothing);
+        }
+        // A changed key fails with IdentityKeyChanged (after the warning event)
+        // and the add waits for the admin to accept it.
+        let Some(proof) = self.admit(user, &response.identity_public_key, &[&key_package])? else {
             return Ok(Prepared::Nothing);
         };
         // reinvite-user: Re-key evicts the user's old group leaves. When
@@ -1232,10 +1339,15 @@ impl Engine {
         // pinned key) in the same COMMIT as the Add. A first-time join
         // with no prior leaves removes nothing.
         let group = self.main_group().ok_or(ClientError::NoGroup)?;
-        let removes = stale_leaves(group, user, &response.identity_public_key);
+        let removes = if is_admin {
+            stale_leaves(group, user, &response.identity_public_key)
+        } else {
+            Vec::new()
+        };
         let staged = self.stage(CommitPlan {
             adds: vec![key_package],
             removes,
+            proof,
             ..Default::default()
         })?;
         Ok(Prepared::Commit(staged, vec![recipient]))
@@ -1380,6 +1492,10 @@ impl Engine {
             tracing::info!("the device does not join on the server's word");
             return Ok(Prepared::Nothing);
         }
+        // invite-proof: a person not in the channels group yet is one the lobby
+        // knows.
+        let stranger = mls_group::kind_of(group.extensions()) == GroupKind::Channels
+            && !member_users(group).contains(user);
         let current = leaf_fingerprint(group, device);
         let pending = pending_removals(group);
         if let Some((leaf, _)) = &current
@@ -1392,6 +1508,18 @@ impl Engine {
             return Ok(Prepared::Nothing);
         };
         self.check_add_class(user, &response, group_id)?;
+        if stranger && !self.vouched(user, &response.identity_public_key)? {
+            tracing::info!(user = %user, "a person not in the lobby waits for it first");
+            self.adds_waiting.retain(|job| {
+                !matches!(job, Job::AddToDm { group_id: g, device: d, .. } if g == group_id && d == device)
+            });
+            self.adds_waiting.push(Job::AddToDm {
+                group_id: group_id.to_vec(),
+                user: user.clone(),
+                device: *device,
+            });
+            return Ok(Prepared::Nothing);
+        }
         self.check_pin(
             user,
             &response.identity_public_key,
@@ -1441,6 +1569,13 @@ impl Engine {
             return Err(ClientError::UnknownUser(user.clone()));
         };
         self.check_add_class(user, &response, group_id)?;
+        // invite-proof: a person of this server is one the lobby knows.
+        if user.server_id == self.account.server_id
+            && !self.vouched(user, &response.identity_public_key)?
+        {
+            self.check_pin_if_known(user, &response)?;
+            return Err(ClientError::NotProven(user.clone()));
+        }
         let group = self.side_group(group_id).ok_or(ClientError::NoSuchChat)?;
         let checked = self.checked_key_packages(group, user, &response)?;
         if checked.is_empty() {
@@ -2145,7 +2280,7 @@ impl Engine {
     }
 
     /// This user is a lobby admin.
-    fn require_lobby_admin(&self) -> Result<(), ClientError> {
+    pub(super) fn require_lobby_admin(&self) -> Result<(), ClientError> {
         if self.lobby_admin() {
             Ok(())
         } else {

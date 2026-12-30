@@ -26,6 +26,7 @@ use tonic::service::Routes;
 
 use crate::auth::AuthLayer;
 use crate::blobs::BlobStore;
+use crate::membership::proof::Offers;
 use crate::membership::readd::ReaddAsks;
 use crate::messaging::Hub;
 use crate::push::Notifier;
@@ -122,6 +123,9 @@ pub struct State {
     /// Recent `Keys.RequestReadd` asks per device (group-membership: Re-add
     /// after an unusable Welcome).
     pub readd_asks: Arc<ReaddAsks>,
+    /// The newcomers being offered to lobby devices (invite-proof: Any member's
+    /// device lets in an invited person).
+    pub offers: Arc<Offers>,
     /// Where image blobs are kept; `None` when the server stores none
     /// (blob-store: Pluggable storage backend).
     pub blobs: Option<Arc<dyn BlobStore>>,
@@ -232,6 +236,7 @@ impl Server {
             hub: Arc::new(Hub::new()),
             push,
             readd_asks: Arc::new(ReaddAsks::default()),
+            offers: Arc::new(Offers::default()),
             blobs,
             federation_links: crate::federation::registry::FederationLinks::new(),
             federation_key_packages: crate::federation::join::PendingKeyPackages::new(),

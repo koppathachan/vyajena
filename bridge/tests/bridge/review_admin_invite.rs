@@ -1,7 +1,7 @@
 //! review-admin-invite: end to end through the bridge. On the store reviewers'
 //! server one reusable admin invite lets reviewer after reviewer join as the
 //! admin; each join takes over the seat, the reviewer before is removed, and
-//! the members rejoin the new admin's lobby and re-trust its key.
+//! the members rejoin the new admin's lobby once both compared their numbers.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, user};
@@ -33,19 +33,25 @@ async fn reviewers_take_turns_on_one_reusable_invite() {
         .wait_event("Alice is removed", |e| matches!(e, CoreEvent::Removed))
         .await;
 
-    // Bob creates a fresh lobby; Carol is re-added on her existing key and
-    // must re-trust the admin's new safety number.
+    // Bob creates a fresh lobby; Carol waits until he compared her number, and
+    // stays out of his lobby until she compared his.
     bob.core.create_group().await.check("Bob creates the lobby");
+    bob.wait_until("Carol waits", |c| {
+        c.waiting_people()
+            .is_ok_and(|waiting| waiting.iter().any(|w| w.user == user("carol")))
+    })
+    .await;
+    bob.compare_with(&carol, "carol").await;
     carol
         .wait_event(
-            "the admin's safety number changed",
-            |e| matches!(e, CoreEvent::IdentityKeyChanged { user: u } if *u == user(ADMIN)),
+            "Carol holds the lobby",
+            |e| matches!(e, CoreEvent::LobbyHeld { user: u } if *u == user(ADMIN)),
         )
         .await;
-    assert_eq!(
-        carol.core.identity_retrust_pending().check("pending"),
-        vec![user(ADMIN)],
-    );
+    carol.compare_with(&bob, ADMIN).await;
+    carol
+        .wait_event("Carol is back", |e| matches!(e, CoreEvent::Rejoined))
+        .await;
 
     // And a third join works too: the invite is never used up.
     let mut again = Device::new().await;

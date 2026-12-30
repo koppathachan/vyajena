@@ -2,7 +2,7 @@
 # Runs the app's integration test (flutter-app task 6.2, design D6/D7) on one
 # iOS Simulator or Android emulator:
 #
-#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]   # flutter devices lists them
+#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet|stranger]   # flutter devices lists them
 #
 # chat (the default) is chat_test.dart with bridge/tests/app_peer.rs; images is
 # images_test.dart with bridge/tests/app_peer_images.rs (the server gets a picture
@@ -29,6 +29,10 @@
 # `quiet-devices-self-rejoin`): the server calls a device quiet after seconds, so
 # the app is paused while it is away, comes back alone, and evicts a quiet phone.
 #
+# stranger is stranger_test.dart with bridge/tests/app_peer_stranger.rs (change
+# `invite-proof`): the app joins with what a host can read of an invite, nobody
+# lets it in, and the admin refuses it.
+#
 # 1. starts a temp server (cargo's debug/server) on a free port with its data in
 #    a temp folder: never server/local.toml, so the owner's invite is safe;
 # 2. starts the admin's device on the host (bridge/tests/app_peer.rs,
@@ -44,7 +48,7 @@
 # architecture and works.
 set -euo pipefail
 
-device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]}"
+device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet|stranger]}"
 scenario="${2:-chat}"
 case "$scenario" in
   chat) peer_test=app_peer app_test=chat_test.dart ;;
@@ -54,7 +58,8 @@ case "$scenario" in
   vyrds) peer_test=app_peer_vyrds app_test=vyrds_test.dart ;;
   vyrdsstuck) peer_test=app_peer_vyrds_stuck app_test=vyrds_stuck_test.dart ;;
   quiet) peer_test=app_peer_quiet app_test=quiet_test.dart ;;
-  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]" >&2; exit 1 ;;
+  stranger) peer_test=app_peer_stranger app_test=stranger_test.dart ;;
+  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet|stranger]" >&2; exit 1 ;;
 esac
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$app_dir/.." && pwd)"
@@ -254,7 +259,10 @@ echo "== the admin's device on the host"
 VYAJENA_PEER_BOOTSTRAP="$bootstrap" VYAJENA_PEER_DIR="$work" \
   "$peer_bin" --ignored --nocapture "$peer_test" > "$work/peer.log" 2>&1 &
 peer_pid=$!
-wait_for "the invite for bob" 240 test -s "$work/invite.txt"
+wait_for "the invite for bob" 240 test -s "$work/invite.txt" || {
+  echo "== peer log"; cat "$work/peer.log"
+  exit 1
+}
 
 if [[ -x "$adb" ]] && "$adb" devices 2>/dev/null | grep -q "^${device}[[:space:]]"; then
   "$adb" -s "$device" reverse "tcp:$port" "tcp:$port"

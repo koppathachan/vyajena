@@ -90,6 +90,8 @@ mod image_pipeline;
 mod images;
 #[path = "client/inactivity.rs"]
 mod inactivity;
+#[path = "client/invite_proof.rs"]
+mod invite_proof;
 #[path = "client/invite_verified_identity.rs"]
 mod invite_verified_identity;
 #[path = "client/key_storage.rs"]

@@ -30,7 +30,9 @@ context: |
   - Strict epoch rule; OpenMLS max_past_epochs = 0.
   - Commit authority: in the lobby and in a named group admin devices commit anything; other
     devices only their own leaf update, adding or removing their own user's
-    devices, and server-issued Removes of revoked or re-keyed leaves. Liveness
+    devices, and server-issued Removes of revoked or re-keyed leaves; in the lobby
+    any member may also commit one Add of a device whose invite proof is valid
+    (change `invite-proof`). Liveness
     never ends a membership: any member may commit the pause of a device the
     server reports quiet, a Remove that records it in the `PausedSet` (extension
     `0xF0AA`) in the same commit, and the device stays a member. A paused device,

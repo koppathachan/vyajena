@@ -34,7 +34,10 @@ impl Engine {
 
     async fn run_effect(&mut self, effect: StepEffect) -> Result<Flow, EngineError> {
         match effect {
-            Effect::ProcessDeferred => Box::pin(self.process_deferred()).await?,
+            Effect::ProcessDeferred => {
+                Box::pin(self.process_deferred()).await?;
+                Box::pin(self.process_released()).await?;
+            }
             Effect::FlushOutbox => self.flush_outbox().await?,
             Effect::LinkChecks => {
                 let effects = self.step.step(Input::LinkTick {

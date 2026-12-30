@@ -34,7 +34,7 @@ fn review(
         server_index,
         &|user| users.get(user).cloned(),
         &|_| AccountClass::User,
-        None,
+        verify::CommitRule::Group,
     );
     if result.is_ok() {
         setup.carol.merge(staged);
@@ -188,7 +188,7 @@ fn review_with_lookup(
             server_index,
             &|user| pinned.get(user).cloned(),
             &|_| AccountClass::User,
-            None,
+            verify::CommitRule::Group,
         );
         let problem = match result {
             Ok(review) => return Ok(review),
@@ -373,7 +373,7 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         server_index,
         &|user| users.get(user).cloned(),
         &|_| AccountClass::User,
-        None,
+        verify::CommitRule::Group,
     );
     assert!(review.is_ok(), "{review:?}");
     group
@@ -396,7 +396,7 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         server_index,
         &|user| users.get(user).cloned(),
         &|_| AccountClass::User,
-        None,
+        verify::CommitRule::Group,
     );
     assert!(
         matches!(review, Err(LeafProblem::Authority(_))),
@@ -530,7 +530,7 @@ fn the_referee_accepts_a_players_commit_of_the_homes_remove() {
             server,
             &|_| None,
             &|_| AccountClass::User,
-            None,
+            verify::CommitRule::Group,
         )
     };
     let accepted = review(mls_group::home_sender_index(group.extensions(), &own));

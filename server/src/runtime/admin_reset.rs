@@ -115,7 +115,8 @@ pub async fn reset_admin(
                 return Ok(None);
             }
             tx.execute(
-                "UPDATE users SET removed_at = ?2 WHERE username = ?1",
+                "UPDATE users SET removed_at = ?2, invite_authorization = NULL, invite_claim = NULL
+                 WHERE username = ?1",
                 params![admin, unix_millis(now)],
             )?;
             let cleared = clear_admin_seat(&tx, &admin, now)?;

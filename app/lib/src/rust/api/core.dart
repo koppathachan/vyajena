@@ -123,6 +123,11 @@ abstract class Core implements RustOpaqueInterface {
   /// who are away: every device of theirs is paused. Works offline.
   Future<List<UserRef>> awayMembers({required PlatformInt64 chatId});
 
+  /// Begins comparing the safety number of `user`. The positions of the groups
+  /// to type for `confirm_typed`, counted from 0; unset after too many wrong
+  /// entries, when only `confirm_whole` is left.
+  Future<Int32List?> beginComparison({required UserRef user});
+
   /// Begins the game `game_id` in `chat_id` early (starter only, once at least
   /// two players have joined); closes the remaining invites and open seats.
   Future<void> beginGame({
@@ -227,6 +232,16 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required String device,
   });
+
+  /// Ends a comparison with the groups it asked for, in order. `true`: they
+  /// match, and the person is let in or trusted.
+  Future<bool> confirmTyped({
+    required UserRef user,
+    required List<String> groups,
+  });
+
+  /// Ends a comparison with the whole number.
+  Future<bool> confirmWhole({required UserRef user, required String digits});
 
   /// Admin: creates the channel `name` (without `#`) and joins it; its chat
   /// id.
@@ -428,6 +443,10 @@ abstract class Core implements RustOpaqueInterface {
   /// query). The app asks it when it goes to the background.
   Future<bool> hasUnsent();
 
+  /// The admin whose lobby this device stays out of until their safety number
+  /// was compared.
+  Future<UserRef?> heldAdmin();
+
   /// The newest `limit` messages, oldest first.
   Future<List<ChatMessage>> history({required int limit});
 
@@ -445,6 +464,10 @@ abstract class Core implements RustOpaqueInterface {
   /// (admin-recovery: Admin re-key forces peer re-trust). The app shows a
   /// prompt for each and withholds the verified state until acknowledged.
   Future<List<UserRef>> identityRetrustPending();
+
+  /// The people whose invites let somebody in without the admin's phone; unset
+  /// until a lobby admin confirmed them with `set_inviters`.
+  Future<List<UserRef>?> inviters();
 
   /// Whether this device's user is the admin.
   Future<bool> isAdmin();
@@ -589,6 +612,9 @@ abstract class Core implements RustOpaqueInterface {
   /// sees reports), or `None` for an ordinary message.
   Future<ReportView?> parseReport({required String text});
 
+  /// The members whose app must update before the inviters can be confirmed.
+  Future<List<UserRef>> peopleWithOldApps();
+
   /// When the pet starts reading hungry from inactivity, in Unix
   /// milliseconds, for the app to schedule a nudge; unset before the first
   /// connect.
@@ -666,6 +692,12 @@ abstract class Core implements RustOpaqueInterface {
   /// Asks the server for this user's devices, keeps the answer and returns it.
   Future<List<OwnDeviceView>> refreshOwnDevices();
 
+  /// The user does not recognise the held lobby's admin: stay out of it.
+  Future<void> refuseHeldAdmin({required UserRef user});
+
+  /// Admin: turns a waiting person away.
+  Future<void> refuseWaiting({required UserRef user});
+
   /// Signs up this device from an invite text (app-ui: Join from an
   /// invite). Call [`Core::start`] next.
   Future<UserRef> register({required String inviteText});
@@ -714,6 +746,10 @@ abstract class Core implements RustOpaqueInterface {
   /// Reorders the library to `ids`, front first (sticker-library: Manage your
   /// stickers). The app passes the full current order.
   Future<void> reorderSavedStickers({required Int64List ids});
+
+  /// Admin: a new invite for `username` in place of the open one, whichever
+  /// phone made that.
+  Future<InviteInfo> replaceInvite({required String username});
 
   /// Reports message `id` to the admin (moderation: Report a message; Report a
   /// DM message): a group/lobby message is referenced, a DM message quoted.
@@ -770,6 +806,10 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: revokes an unused invite by its code.
   Future<void> revokeInvite({required String code});
+
+  /// The safety number of this user or of a person this device knows, as its
+  /// groups of digits.
+  Future<List<String>?> safetyNumber({required UserRef user});
 
   /// Saves a subject cutout to the device-local sticker library
   /// (sticker-library: Save a sticker). `rgba` is the straight-alpha RGBA the
@@ -1033,6 +1073,9 @@ abstract class Core implements RustOpaqueInterface {
     required List<UserRef> admins,
   });
 
+  /// Lobby admin: confirms who may invite.
+  Future<void> setInviters({required List<UserRef> people});
+
   /// Turns pet nudges on or off.
   Future<void> setPetNotifications({required bool on_});
 
@@ -1162,6 +1205,9 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
+
+  /// Admin: the people nothing proves an invite for.
+  Future<List<WaitingPersonView>> waitingPeople();
 
   /// self-rejoin: A waiting return never blocks the user. Whether this device
   /// waits to be back in `chat_id`, for the chat's banner; unset once it is

@@ -14,14 +14,15 @@
 //!   the device id, the auth public key and the MLS signature public key;
 //! - link approval (shown by the identity device after `Devices.LinkDevice`):
 //!   `InvitePayload` with the relay address, the TLS pin, the user id and the
-//!   rotation authority the approving device holds, and no invite code, so the
-//!   new device knows where to connect, as whom, and whom to believe about a
-//!   new server key.
+//!   rotation authority the approving device holds, the identity keys of the
+//!   user and of the owner-admin, and no invite code, so the new device knows
+//!   where to connect, as whom, and whom to believe.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use prost::Message as _;
 use protocol::device_identity::{DeviceId, ED25519_PUBLIC_KEY_LEN, device_id};
+use protocol::invite_proof::InviteSecret;
 
 use crate::events::UserId;
 use crate::pb;
@@ -79,6 +80,34 @@ fn user(user: Option<&pb::UserId>) -> Result<UserId, PayloadError> {
     Ok(UserId::from_pb(user))
 }
 
+/// The owner-admin as the inviting device knows them (invite-proof: The invite
+/// carries the secret and the owner's key).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owner {
+    /// The owner's user id.
+    pub user: UserId,
+    /// Their identity public key.
+    pub identity_key: [u8; ED25519_PUBLIC_KEY_LEN],
+}
+
+impl Owner {
+    /// Reads the two fields; `None` when the payload carries neither.
+    pub(crate) fn read(
+        owner: Option<&pb::UserId>,
+        key: &[u8],
+    ) -> Result<Option<Self>, PayloadError> {
+        if owner.is_none() && key.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            user: user(owner)?,
+            identity_key: key
+                .try_into()
+                .map_err(|_| PayloadError::Invalid("the owner's key is not 32 bytes"))?,
+        }))
+    }
+}
+
 /// An invite: where the server is, how to recognise it, the code and the user it
 /// creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +123,11 @@ pub struct Invite {
     pub code: String,
     /// The user id the invite creates.
     pub user: UserId,
+    /// The invite secret; `None` in a bootstrap invite and in one from an older
+    /// app (invite-proof: The invite carries the secret and the owner's key).
+    pub secret: Option<InviteSecret>,
+    /// The owner-admin and their key, under the same condition.
+    pub owner: Option<Owner>,
 }
 
 impl Invite {
@@ -108,12 +142,32 @@ impl Invite {
         if payload.relay_address.is_empty() {
             return Err(PayloadError::Invalid("no relay address"));
         }
+        let secret = match payload.invite_secret.as_slice() {
+            [] => None,
+            bytes => Some(InviteSecret::from_bytes(bytes.try_into().map_err(
+                |_| PayloadError::Invalid("the invite secret is not 16 bytes"),
+            )?)),
+        };
+        if secret
+            .as_ref()
+            .is_some_and(|secret| secret.code() != payload.invite_code)
+        {
+            return Err(PayloadError::Invalid(
+                "the invite code does not belong to the invite secret",
+            ));
+        }
+        let owner = Owner::read(payload.owner.as_ref(), &payload.owner_identity_public_key)?;
+        if secret.is_some() && owner.is_none() {
+            return Err(PayloadError::Invalid("the invite does not name the owner"));
+        }
         Ok(Self {
             relay_address: payload.relay_address,
             tls_pin: pin(&payload.tls_spki_sha256)?,
             tls_rotation_authority: authority(&payload.tls_rotation_authority)?,
             code: payload.invite_code,
             user: user(payload.user_id.as_ref())?,
+            secret,
+            owner,
         })
     }
 
@@ -128,6 +182,18 @@ impl Invite {
                 .unwrap_or_default(),
             invite_code: self.code.clone(),
             user_id: Some(self.user.to_pb()),
+            invite_secret: self
+                .secret
+                .as_ref()
+                .map(|secret| secret.as_bytes().to_vec())
+                .unwrap_or_default(),
+            owner: self.owner.as_ref().map(|owner| owner.user.to_pb()),
+            owner_identity_public_key: self
+                .owner
+                .as_ref()
+                .map(|owner| owner.identity_key.to_vec())
+                .unwrap_or_default(),
+            ..Default::default()
         }
         .encode_to_vec()
     }
@@ -202,6 +268,10 @@ pub struct LinkApproval {
     pub tls_rotation_authority: Option<[u8; 32]>,
     /// The user the new device now belongs to.
     pub user: UserId,
+    /// That user's identity public key; `None` from an older app.
+    pub identity_key: Option<[u8; ED25519_PUBLIC_KEY_LEN]>,
+    /// The owner-admin and their key; `None` from an older app.
+    pub owner: Option<Owner>,
 }
 
 impl LinkApproval {
@@ -221,6 +291,13 @@ impl LinkApproval {
             tls_pin: pin(&payload.tls_spki_sha256)?,
             tls_rotation_authority: authority(&payload.tls_rotation_authority)?,
             user: user(payload.user_id.as_ref())?,
+            identity_key: match payload.identity_public_key.as_slice() {
+                [] => None,
+                key => Some(key.try_into().map_err(|_| {
+                    PayloadError::Invalid("the user's identity key is not 32 bytes")
+                })?),
+            },
+            owner: Owner::read(payload.owner.as_ref(), &payload.owner_identity_public_key)?,
         })
     }
 
@@ -235,6 +312,17 @@ impl LinkApproval {
                 .unwrap_or_default(),
             invite_code: String::new(),
             user_id: Some(self.user.to_pb()),
+            owner: self.owner.as_ref().map(|owner| owner.user.to_pb()),
+            owner_identity_public_key: self
+                .owner
+                .as_ref()
+                .map(|owner| owner.identity_key.to_vec())
+                .unwrap_or_default(),
+            identity_public_key: self
+                .identity_key
+                .map(|key| key.to_vec())
+                .unwrap_or_default(),
+            ..Default::default()
         }
         .encode_to_vec()
     }

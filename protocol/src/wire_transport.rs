@@ -32,12 +32,14 @@ pub use rotation::{
 /// core lists the admin-set marker `0xF0A6`. Version 7 adds pauses and self-rejoin
 /// (change `quiet-devices-self-rejoin`): a server that lists it knows
 /// `Envelope.group_info` and `Keys.GetRejoinInfo`, and sends `MembershipUpkeep` only
-/// to a stream that negotiated 7 or above. On the stream all versions behave
+/// to a stream that negotiated 7 or above. Version 8 adds invite proofs (change
+/// `invite-proof`): a server that lists it knows `Devices.GetInvite`, takes an
+/// authorization in `Admin.CreateInvite` and a claim in `Devices.Register`. On the stream all versions behave
 /// the same otherwise.
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// Every version the server accepts in `Hello`: version 1 is what 1.0.0 apps speak.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 7] = [1, 2, 3, 4, 5, 6, 7];
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /// manual-presence: the server sends `PresenceUpdate` only to a stream whose
 /// `Hello.protocol_version` is at least this (change `manual-presence`, D7).

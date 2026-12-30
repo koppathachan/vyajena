@@ -8,13 +8,26 @@ use protocol::group_membership::{
     CHANNELS_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalSender,
 };
 use protocol::service_accounts::AccountClass;
+use server::membership::decision;
 use server::membership::decision::{
-    GameParent, ParentRule, ReviewedKind, ReviewedProposal, check_kind_extension, decide_commit,
+    GameParent, ParentRule, ReviewedKind, ReviewedProposal, check_kind_extension,
     decide_game_commit,
 };
 use server::membership::group::{GroupKind, HandshakeRejection};
 
 const SERVER: &str = "chat";
+
+/// `decision::decide_commit` for a commit without an invite proof.
+fn decide_commit(
+    kind: &GroupKind,
+    server_id: &str,
+    committer: &Committer<'_>,
+    proposals: &[ReviewedProposal],
+    is_member: impl Fn(&DeviceId) -> bool,
+) -> Result<(), HandshakeRejection> {
+    decision::decide_commit(kind, server_id, committer, proposals, None, is_member)
+}
+
 const BOB_PHONE: DeviceId = [2; 16];
 const BOB_TABLET: DeviceId = [3; 16];
 const CAROL_PHONE: DeviceId = [4; 16];

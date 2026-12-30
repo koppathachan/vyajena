@@ -64,6 +64,9 @@ class _InviteScreenState extends State<InviteScreen> {
   /// invite per username). Drives the "already existed" note.
   bool _existed = false;
 
+  /// Whether another phone holds the open invite for this username.
+  bool _elsewhere = false;
+
   @override
   void dispose() {
     _username.dispose();
@@ -97,6 +100,7 @@ class _InviteScreenState extends State<InviteScreen> {
       _invite = null;
       _paper = null;
       _existed = false;
+      _elsewhere = false;
     });
     try {
       // The server returns the existing unused invite for a username instead of
@@ -127,12 +131,40 @@ class _InviteScreenState extends State<InviteScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
+          _elsewhere =
+              error is CoreError &&
+              error.kind == CoreErrorKind.inviteOnAnotherDevice;
           _error = error is CoreError && error.kind == CoreErrorKind.refused
               ? '$username could not be invited right now. Try again, or '
                     'check that the username is right.'
               : errorText(error);
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// invite-proof: Invites are authorized by an admin's device. Another phone
+  /// made the open invite: a new one takes its place.
+  Future<void> _replace() async {
+    final username = _username.text.trim();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final invite = await widget.core.replaceInvite(username);
+      final paper = await widget.core.paperInvite(invite.code, invite.user);
+      if (mounted) {
+        setState(() {
+          _invite = invite;
+          _paper = paper;
+          _elsewhere = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = errorText(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -236,6 +268,15 @@ class _InviteScreenState extends State<InviteScreen> {
                 TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
+          if (_elsewhere)
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton(
+                key: const Key('invite-replace'),
+                onPressed: _busy ? null : _replace,
+                child: const Text('Replace the invite'),
+              ),
+            ),
           if (invite != null && text != null) ...[
             const SizedBox(height: 16),
             if (_existed) ...[
@@ -255,7 +296,7 @@ class _InviteScreenState extends State<InviteScreen> {
             ],
             Text(
               'Send this invite to ${userText(invite.user)}. It works once. '
-              'When they join, this phone adds them to the group.',
+              'When they join, a phone in the group lets them in.',
               style: asTyped(context),
             ),
             const SizedBox(height: 8),
@@ -313,7 +354,8 @@ class _PaperInviteCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Use this if they cannot paste the invite. Read the fingerprint '
-              'across carefully — it pins the server and there is no fallback.',
+              'across carefully — it proves the server and the admin, and there '
+              'is no fallback.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),

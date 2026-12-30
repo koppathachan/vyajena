@@ -18,6 +18,7 @@ use protocol::group_membership::{
 
 use protocol::device_pause::{PausedSet, PausedSetError};
 use protocol::hidden_game_groups::HIDDEN_GAME_GROUP_CAPABILITY;
+use protocol::invite_proof::{INVITER_LIST_EXTENSION_TYPE, InviterList};
 use protocol::message_padding::PADDING_EXTENSION_TYPE;
 
 use super::MlsProvider;
@@ -56,8 +57,9 @@ impl MlsError {
 /// the game push marker `0xF0A8` (game-push: Game push needs every member's
 /// capability), the hidden game group marker `0xF0A9` (hidden-game-groups:
 /// Hidden game groups need every member's app), the pause extension `0xF0AA`
-/// (device-pause: Pause needs every member's app) and `LastResort` (which the
-/// last-resort KeyPackage carries).
+/// (device-pause: Pause needs every member's app), the inviter list `0xF0AC`
+/// (invite-proof: Any member's device lets in an invited person) and
+/// `LastResort` (which the last-resort KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
         None,
@@ -73,6 +75,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(protocol::game_push::GAME_PUSH_CAPABILITY),
             ExtensionType::Unknown(HIDDEN_GAME_GROUP_CAPABILITY),
             ExtensionType::Unknown(PAUSE_EXTENSION_TYPE),
+            ExtensionType::Unknown(INVITER_LIST_EXTENSION_TYPE),
             ExtensionType::LastResort,
         ]),
         None,
@@ -100,17 +103,19 @@ pub fn own_leaf_pads(group: &MlsGroup) -> bool {
 }
 
 /// Whether this device's own leaf in `group` lists the core's current markers,
-/// padding, game push, hidden game groups and pause; one that does not is due for
-/// rotation (message-padding: The own leaf lists the core's current
-/// capabilities; game-push: Game push needs every member's capability;
+/// padding, game push, hidden game groups, pause and the inviter list; one that
+/// does not is due for rotation (message-padding: The own leaf lists the core's
+/// current capabilities; game-push: Game push needs every member's capability;
 /// hidden-game-groups: Hidden game groups need every member's app; device-pause:
-/// Pause needs every member's app).
+/// Pause needs every member's app; invite-proof: Any member's device lets in an
+/// invited person).
 pub fn own_leaf_is_current(group: &MlsGroup) -> bool {
     group.own_leaf_node().is_some_and(|leaf| {
         leaf_pads(leaf)
             && leaf_lists(leaf, protocol::game_push::GAME_PUSH_CAPABILITY)
             && leaf_lists(leaf, HIDDEN_GAME_GROUP_CAPABILITY)
             && leaf_pauses(leaf)
+            && leaf_lists(leaf, INVITER_LIST_EXTENSION_TYPE)
     })
 }
 
@@ -528,6 +533,24 @@ pub fn with_paused_set(
             UnknownExtension(paused.encode()),
         ))
         .map_err(|e| MlsError::new("setting the paused list", e))?;
+    require_private_extensions(&mut extensions)?;
+    Ok(extensions)
+}
+
+/// invite-proof: Any member's device lets in an invited person. The lobby's
+/// context extensions with `list` as `0xF0AC`, and the required capabilities
+/// listing every private extension in them.
+pub fn with_inviter_list(
+    extensions: &Extensions<openmls::prelude::GroupContext>,
+    list: &InviterList,
+) -> Result<Extensions<openmls::prelude::GroupContext>, MlsError> {
+    let mut extensions = extensions.clone();
+    extensions
+        .add_or_replace(Extension::Unknown(
+            INVITER_LIST_EXTENSION_TYPE,
+            UnknownExtension(list.encode()),
+        ))
+        .map_err(|e| MlsError::new("setting the inviter list", e))?;
     require_private_extensions(&mut extensions)?;
     Ok(extensions)
 }

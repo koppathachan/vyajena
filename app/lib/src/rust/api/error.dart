@@ -132,6 +132,18 @@ enum CoreErrorKind {
   /// a game can start in the chat.
   memberAppTooOld,
 
+  /// invite-proof: some members' apps must update before the inviters can be
+  /// confirmed (`Core::people_with_old_apps` names them).
+  appsTooOld,
+
+  /// invite-proof: only the server says who this person is. Compare safety
+  /// numbers first.
+  notProven,
+
+  /// invite-proof: another phone holds the open invite for this user;
+  /// `Core::replace_invite` makes a new one.
+  inviteOnAnotherDevice,
+
   /// admin-roles: a group keeps at least one admin.
   lastAdmin,
 

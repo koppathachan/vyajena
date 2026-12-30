@@ -144,34 +144,44 @@ async fn admin_re_key_re_seeds_the_lobby_and_the_member_rejoins() {
         .await
         .check("re-create the lobby");
 
-    // No manual add and NO admin reconnect here: the recovered admin connected
-    // before the lobby existed, so the connect-time waiting announce was missed.
-    // `Admin.CreateGroup` must flush the waiting notices so the admin re-adds the
-    // re-announced member on its own. Without that flush alice would sit waiting
-    // forever and the `IdentityKeyChanged` wait below would time out.
-    //
-    // Alice sees the admin's safety number change and must re-trust: her client
-    // pins the new key to keep decrypting, but marks the admin pending re-trust
-    // and never silently accepts the change.
+    // No admin reconnect here: the recovered admin connected before the lobby
+    // existed, so the connect-time waiting announce was missed.
+    // `Admin.CreateGroup` must flush the waiting notices, or alice would never be
+    // listed.
+    new_admin
+        .wait_until("alice waits", |c| {
+            c.waiting_people()
+                .is_ok_and(|waiting| waiting.iter().any(|w| w.user == user("alice")))
+        })
+        .await;
+    new_admin.compare_with(&alice, "alice").await;
+
+    // Alice stays out of the new lobby until she compared the admin's number.
     alice
         .wait_event(
-            "the admin's safety number changed",
-            |e| matches!(e, CoreEvent::IdentityKeyChanged { user: u } if *u == user(ADMIN)),
+            "alice holds the lobby",
+            |e| matches!(e, CoreEvent::LobbyHeld { user: u } if *u == user(ADMIN)),
         )
         .await;
     assert_eq!(
-        alice.core.identity_retrust_pending().check("pending"),
-        vec![user(ADMIN)],
-        "the recovered admin is pending re-trust for the rejoined member",
+        alice.core.held_admin().check("held"),
+        Some(user(ADMIN)),
+        "the recovered admin waits for alice's comparison",
+    );
+    assert!(
+        !alice
+            .events()
+            .iter()
+            .skip_while(|e| !matches!(e, CoreEvent::LobbyHeld { .. }))
+            .any(|e| matches!(e, CoreEvent::JoinedGroup | CoreEvent::Rejoined)),
+        "alice did not join before"
     );
 
-    // Acknowledging flips the admin back to trusted.
-    assert!(
-        alice
-            .core
-            .acknowledge_identity_key(user(ADMIN))
-            .check("acknowledge")
-    );
+    alice.compare_with(&new_admin, ADMIN).await;
+    alice
+        .wait_event("alice is back", |e| matches!(e, CoreEvent::Rejoined))
+        .await;
+    assert_eq!(alice.core.held_admin().check("held"), None);
     assert!(
         alice
             .core

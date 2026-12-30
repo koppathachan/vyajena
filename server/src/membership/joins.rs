@@ -85,8 +85,28 @@ pub fn notice(
                 }),
                 device_id: device.to_vec(),
             }),
+            ..Default::default()
         })),
     }
+}
+
+/// [`notice`] for the lobby, with the records `username` registered with
+/// (invite-proof: The joining device proves it holds the invite).
+pub fn lobby_notice(
+    conn: &Connection,
+    group_id: &[u8],
+    device: &DeviceId,
+    username: &str,
+    server_id: &str,
+) -> Result<pb::ServerFrame, StoreError> {
+    let mut frame = notice(group_id, device, username, server_id);
+    if let (Some(pb::server_frame::Frame::JoinNotice(notice)), Some(records)) =
+        (&mut frame.frame, super::proof::records_of(conn, username)?)
+    {
+        notice.authorization = records.authorization;
+        notice.claim = records.claim;
+    }
+    Ok(frame)
 }
 
 /// The lobby admins' member devices that can add a waiting device: in the
@@ -127,7 +147,10 @@ pub fn waiting_notices(
     let mut out = Vec::new();
     for helper in helpers {
         for (device, username) in &waiting {
-            out.push((helper, notice(group_id, device, username, server_id)));
+            out.push((
+                helper,
+                lobby_notice(conn, group_id, device, username, server_id)?,
+            ));
         }
     }
     Ok(out)
@@ -148,7 +171,11 @@ pub fn after_upload(
     let Some(username) = is_waiting(conn, device)? else {
         return Ok(out);
     };
-    let frame = notice(&group_id, device, &username, server_id);
+    // A newcomer any member may let in is offered to one device at a time.
+    if super::proof::is_offerable(conn, device)? {
+        return Ok(out);
+    }
+    let frame = lobby_notice(conn, &group_id, device, &username, server_id)?;
     out.extend(
         admin_helpers(conn, server_id)?
             .into_iter()

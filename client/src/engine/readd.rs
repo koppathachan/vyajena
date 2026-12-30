@@ -239,6 +239,9 @@ impl Engine {
             tracing::info!("the device is already back; nothing to re-add");
             return Ok(Prepared::Nothing);
         }
+        let known = member_devices(group)
+            .iter()
+            .any(|(member, _)| member == user);
         let agreed = self.store().readd_agreed(group_id, device)?;
         match self
             .standing(group_id, user, device)
@@ -279,11 +282,6 @@ impl Engine {
             return Ok(Prepared::Nothing);
         };
         self.check_add_class(user, &response, fetch_for)?;
-        self.check_pin(
-            user,
-            &response.identity_public_key,
-            AccountClass::from_wire(response.account_class),
-        )?;
         let Some((key_package, recipient)) = self
             .verified_key_packages(user, &response, |id| id == device)?
             .into_iter()
@@ -291,11 +289,27 @@ impl Engine {
         else {
             return Ok(Prepared::Nothing);
         };
+        let key = &response.identity_public_key;
+        let proof = if is_main {
+            match self.admit(user, key, &[&key_package])? {
+                Some(proof) => proof,
+                None => return Ok(Prepared::Nothing),
+            }
+        } else {
+            self.check_pin(user, key, AccountClass::from_wire(response.account_class))?;
+            let local = user.server_id == self.account.server_id;
+            if !is_dm && !known && local && !self.vouched(user, key)? {
+                tracing::info!(user = %user, "the lobby does not know this person");
+                return Ok(Prepared::Nothing);
+            }
+            None
+        };
         let staged = self.stage_in(
             group_id,
             CommitPlan {
                 adds: vec![key_package],
                 removes,
+                proof,
                 ..Default::default()
             },
         )?;

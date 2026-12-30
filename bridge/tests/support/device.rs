@@ -123,6 +123,28 @@ impl Device {
         .await;
     }
 
+    /// Confirms `username` by the safety number `other` shows for itself, as two
+    /// people do who compare them.
+    pub async fn compare_with(&self, other: &Self, username: &str) {
+        let digits = other
+            .core
+            .safety_number(user(username))
+            .check("the other's own number")
+            .check("the other knows its key")
+            .concat();
+        self.core
+            .begin_comparison(user(username))
+            .await
+            .check("begin the comparison");
+        assert!(
+            self.core
+                .confirm_whole(user(username), digits)
+                .await
+                .check("confirm the number"),
+            "the numbers match"
+        );
+    }
+
     /// Waits until `f` holds for this device's core.
     pub async fn wait_until(&self, what: &str, f: impl Fn(&Core) -> bool) {
         self.wait_until_for(what, WAIT, f).await;

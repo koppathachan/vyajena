@@ -39,6 +39,7 @@ mod events;
 pub mod game_push;
 pub mod games;
 pub mod identity;
+mod invites;
 pub mod keys;
 pub mod keystore;
 pub mod logout;
@@ -70,11 +71,11 @@ pub use client::{
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use engine::step::switches::{GameSettings, GameSwitch};
 pub use events::{
-    AudioBody, CardBody, CardLink, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId,
-    Event, EventStream, ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention,
+    AudioBody, CardBody, CardLink, Channel, Chat, ChatId, ChatKind, Comparison, ConnectionState,
+    DeviceId, Event, EventStream, ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention,
     MentionTarget, Message, MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile,
     PushPlatform, PushToken, Reaction, ReaddOutcome, ReaddQuestion, Reply, ReplyOriginalKind,
-    ReportTarget, SendStatus, UserId, VideoBody,
+    ReportTarget, SendStatus, UserId, VideoBody, WaitingPerson, WaitingReason,
 };
 pub use moderation::{Report, ReportKind};
 pub use notification::{
@@ -82,6 +83,7 @@ pub use notification::{
     GameOverOutcome, NotificationSummary,
 };
 pub use own_devices::OwnDevice;
+pub use protocol::invite_proof::{SafetyNumber, TYPED_GROUPS};
 pub use protocol::service_accounts::AccountClass;
 pub use quiet_devices::{NudgeOutcome, QuietDevice, QuietUser};
 pub use returning::{ReturnSetting, WaitingReturn};

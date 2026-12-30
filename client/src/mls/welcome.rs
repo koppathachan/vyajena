@@ -3,12 +3,18 @@
 //! Here a Welcome is opened without keeping that, checked, and joined with the
 //! KeyPackage deleted in the same transaction.
 
-use openmls::prelude::{KeyPackageRef, MlsGroup, StagedWelcome, Welcome};
+use openmls::prelude::tls_codec::Deserialize as _;
+use openmls::prelude::{
+    KeyPackageRef, MlsGroup, MlsMessageBodyIn, MlsMessageIn, StagedWelcome, Welcome,
+};
 use openmls_traits::OpenMlsProvider as _;
 use openmls_traits::storage::StorageProvider as _;
 
+use prost::Message as _;
+
 use super::group::join_config;
 use super::{MlsError, MlsProvider};
+use crate::pb;
 use crate::store::{Store, StoreError};
 
 /// A Welcome this device can join from. The store still holds its KeyPackage.
@@ -95,4 +101,27 @@ impl OpenedWelcome {
             .into_group(provider)
             .map_err(|e| MlsError::new("joining from a Welcome", e))
     }
+}
+
+/// The user refused the new key of `user_id` (admin-recovery: Admin re-key forces
+/// peer re-trust): the lobbies held for it stay out, and what their Welcomes were
+/// made for is used up. Whether any was held.
+pub fn refuse_held(store: &Store, user_id: &str) -> Result<bool, StoreError> {
+    for bytes in store.held_envelopes_of(user_id)? {
+        let Some(MlsMessageBodyIn::Welcome(welcome)) = pb::Envelope::decode(bytes.as_slice())
+            .ok()
+            .and_then(|kept| MlsMessageIn::tls_deserialize_exact(kept.ciphertext).ok())
+            .map(MlsMessageIn::extract)
+        else {
+            continue;
+        };
+        match OpenedWelcome::open(store, welcome) {
+            Ok(opened) => opened
+                .use_up(store.mls())
+                .map_err(|error| StoreError::Inconsistent(error.to_string()))?,
+            Err(OpenError::Unusable(why)) => tracing::warn!(%why, "a kept Welcome is of no use"),
+            Err(OpenError::Store(error)) => return Err(error),
+        }
+    }
+    store.refuse_held_lobbies(user_id)
 }

@@ -9,6 +9,7 @@ mod quiet;
 use tonic::{Request, Response, Status};
 
 use protocol::device_identity::DeviceId;
+use protocol::invite_proof::SignedAuthorization;
 use protocol::invite_verified_identity::{MAX_CHALLENGE_QUESTION_BYTES, verify_attestation};
 use protocol::service_accounts::{ServiceRefusedRpc, refusal_message};
 
@@ -17,7 +18,7 @@ use crate::membership::{self, GroupState, inactivity};
 use crate::pb;
 use crate::pb::admin_server::{Admin, AdminServer};
 use crate::runtime::State;
-use crate::runtime::clock::{to_timestamp, unix_millis};
+use crate::runtime::clock::{from_unix_millis, to_timestamp, unix_millis};
 use crate::runtime::config::user_id_part_problem;
 use crate::store::records;
 use crate::verified_identity;
@@ -89,6 +90,43 @@ impl AdminService {
         Ok((self.local_username(device.user_id)?, device_id))
     }
 
+    /// The invite an admin device made itself, if the request carries one: it
+    /// must name the calling device and the invited user of this server
+    /// (invite-proof: Invites are authorized by an admin's device). Whether the
+    /// signature is good is for the lobby's devices to say.
+    fn authorized_invite(
+        &self,
+        caller: &Caller,
+        request: &pb::CreateInviteRequest,
+    ) -> Result<Option<invites::Authorized>, Status> {
+        if request.code.is_empty() && request.authorization.is_empty() {
+            return Ok(None);
+        }
+        if !invites::is_invite_code(&request.code) {
+            return Err(Status::invalid_argument("the invite code is malformed"));
+        }
+        let signed = SignedAuthorization::parse(&request.authorization)
+            .map_err(|_| Status::invalid_argument("the invite authorization does not decode"))?;
+        let fields = signed.fields();
+        let server_id = &self.state.config.server_id;
+        if fields.server_id != *server_id
+            || fields.inviter != caller.user_id
+            || fields.inviter_device_id != caller.device_id
+            || fields.invited != format!("{}@{server_id}", request.username)
+        {
+            return Err(Status::permission_denied(
+                "the invite authorization must name this server, the calling device and the invited user",
+            ));
+        }
+        let expires_at = i64::try_from(fields.expires_at)
+            .map_err(|_| Status::invalid_argument("the invite authorization never expires"))?;
+        Ok(Some(invites::Authorized {
+            code: request.code.clone(),
+            authorization: request.authorization.clone(),
+            expires_at: from_unix_millis(expires_at),
+        }))
+    }
+
     fn to_pb(&self, invite: &invites::Invite) -> pb::Invite {
         pb::Invite {
             code: invite.code.clone(),
@@ -108,8 +146,10 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CreateInviteRequest>,
     ) -> Result<Response<pb::CreateInviteResponse>, Status> {
-        server_admin(&request)?;
+        let caller = server_admin(&request)?.clone();
         let request = request.into_inner();
+        let authorized = self.authorized_invite(&caller, &request)?;
+        let replace = request.replace;
         let username = request.username;
         // invite-verified-identity: Challenge invite binds a shared-secret
         // answer to the joiner's key. Optional; empty is an ordinary invite.
@@ -166,12 +206,29 @@ impl Admin for AdminService {
                 // At most one pending invite per username: if one is still
                 // usable, reuse it instead of minting a duplicate
                 // (device-identity: At most one pending invite per username).
-                let invite =
-                    if let Some(existing) = invites::usable_for_username(&tx, &username, now)? {
-                        existing
-                    } else {
-                        invites::create(&tx, &username, now, invite_ttl, false)?
-                    };
+                // An authorized invite can be shown again only by the device that
+                // holds its secret, so another one takes its place only when the
+                // admin asked for that (invite-proof: One pending invite).
+                let pending = invites::usable_for_username(&tx, &username, now)?;
+                let invite = match (pending, authorized) {
+                    (Some(existing), None) => existing,
+                    (Some(existing), Some(new)) if existing.code == new.code => existing,
+                    (Some(_), Some(_)) if !replace => {
+                        return Ok(Err(Status::already_exists(
+                            "another invite for this username is open; replace it or revoke it",
+                        )));
+                    }
+                    (_, Some(new)) => {
+                        invites::revoke_unused_for(&tx, &username, now)?;
+                        match invites::create_authorized(&tx, &username, &new, now, invite_ttl)? {
+                            Some(invite) => invite,
+                            None => {
+                                return Ok(Err(Status::already_exists("the invite code is taken")));
+                            }
+                        }
+                    }
+                    (None, None) => invites::create(&tx, &username, now, invite_ttl, false)?,
+                };
                 tx.commit()?;
                 Ok(Ok(invite))
             })
@@ -189,6 +246,8 @@ impl Admin for AdminService {
                 .rotation_authority()
                 .map(|a| a.to_vec())
                 .unwrap_or_default(),
+            // invite-proof: the inviting device fills in the secret and the owner.
+            ..Default::default()
         };
         Ok(Response::new(pb::CreateInviteResponse {
             invite: Some(invite),
@@ -429,7 +488,8 @@ impl Admin for AdminService {
                     auth::revoke_device(&tx, &device.device_id, now)?;
                 }
                 tx.execute(
-                    "UPDATE users SET removed_at = coalesce(removed_at, ?2) WHERE username = ?1",
+                    "UPDATE users SET removed_at = coalesce(removed_at, ?2),
+                         invite_authorization = NULL, invite_claim = NULL WHERE username = ?1",
                     rusqlite::params![user_id.username, unix_millis(now)],
                 )?;
                 crate::store::server_admins::demote(&tx, &user_id.username)?;

@@ -39,6 +39,73 @@ pub fn new_invite_code() -> Result<String, StoreError> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// What an admin device's own invite brings (invite-proof: Invites are
+/// authorized by an admin's device).
+#[derive(Debug, Clone)]
+pub struct Authorized {
+    /// The code the device derived from the invite's secret.
+    pub code: String,
+    /// The signed authorization, as the device encoded it.
+    pub authorization: Vec<u8>,
+    /// When the authorization runs out.
+    pub expires_at: SystemTime,
+}
+
+/// Whether `code` has the form of an invite code.
+pub fn is_invite_code(code: &str) -> bool {
+    URL_SAFE_NO_PAD
+        .decode(code)
+        .is_ok_and(|bytes| bytes.len() == INVITE_CODE_BYTES)
+}
+
+/// Stores the invite an admin device authorized for `username`, created at
+/// `now`. It ends with its authorization, if that is before the server's own
+/// `invite_ttl`. `None` if the code was ever used for another invite.
+pub fn create_authorized(
+    tx: &Transaction<'_>,
+    username: &str,
+    authorized: &Authorized,
+    now: SystemTime,
+    invite_ttl: Duration,
+) -> Result<Option<Invite>, StoreError> {
+    let invite = Invite {
+        code: authorized.code.clone(),
+        username: username.to_owned(),
+        created_at: now,
+        expires_at: authorized.expires_at.min(now + invite_ttl),
+        bootstrap: false,
+    };
+    let inserted = tx.execute(
+        "INSERT INTO invites (code, username, created_at, expires_at, bootstrap, authorization)
+         VALUES (?1, ?2, ?3, ?4, 0, ?5) ON CONFLICT (code) DO NOTHING",
+        params![
+            invite.code,
+            invite.username,
+            unix_millis(invite.created_at),
+            unix_millis(invite.expires_at),
+            authorized.authorization,
+        ],
+    )?;
+    Ok((inserted == 1).then_some(invite))
+}
+
+/// The authorization stored with the invite `code` if it is still usable at
+/// `now`: `None` if it is not, `Some(None)` if the invite has none.
+pub fn authorization_of_usable(
+    conn: &rusqlite::Connection,
+    code: &str,
+    now: SystemTime,
+) -> Result<Option<Option<Vec<u8>>>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT authorization FROM invites
+             WHERE code = ?1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?2",
+            params![code, unix_millis(now)],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// Creates and stores a new invite for `username`, created at `now`.
 pub fn create(
     tx: &Transaction<'_>,

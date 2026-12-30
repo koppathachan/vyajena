@@ -38,6 +38,7 @@ import 'chat_preview.dart';
 import 'chat_screen.dart';
 import 'dm_screen.dart';
 import 'group_screen.dart';
+import 'held_lobby.dart';
 import 'lobby_row.dart';
 import 'rotating_subtitle.dart';
 import 'time_text.dart';
@@ -894,7 +895,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: leading + _chats.length,
               itemBuilder: (context, index) {
-                if (index == 0) return ReaddQuestionsEntry(core: widget.core);
+                if (index == 0) {
+                  return Column(
+                    children: [
+                      HeldLobbyCard(core: widget.core),
+                      ReaddQuestionsEntry(core: widget.core),
+                    ],
+                  );
+                }
                 if (index < leading) {
                   return MaterialBanner(
                     key: const Key('app-muted-banner'),

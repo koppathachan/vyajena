@@ -57,6 +57,7 @@ async fn invite(w: &World, caller: &TestDevice, username: &str) -> Result<(), to
             pb::CreateInviteRequest {
                 username: username.to_owned(),
                 challenge_question: String::new(),
+                ..Default::default()
             },
         ))
         .await

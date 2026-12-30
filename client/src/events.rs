@@ -628,6 +628,26 @@ pub enum Event {
     /// Some of [`crate::Client::readd_questions`] settled themselves: the device
     /// is back, was removed, or its chat was closed.
     ReaddQuestionsChanged,
+    /// invite-proof: People without a valid proof wait for the admin.
+    /// [`crate::Client::waiting_people`] changed.
+    WaitingPeopleChanged,
+    /// invite-proof: An invite is used for one key. Somebody came in with an
+    /// invite this device saw revoked, or used for another identity key.
+    InviteMisused {
+        /// The person who came in.
+        user: UserId,
+    },
+    /// admin-recovery: Admin re-key forces peer re-trust. A lobby of the admin
+    /// `user`, whose identity key changed, waits for this user to compare safety
+    /// numbers ([`crate::Client::held_admin`]).
+    LobbyHeld {
+        /// The admin.
+        user: UserId,
+    },
+    /// invite-proof: The joiner checks who lets it in. The server offered a
+    /// lobby that nobody the owner vouches for signed. This device did not join
+    /// it.
+    FalseLobby,
     /// read-state-sync: Device names stay between a user's own devices. A name in
     /// [`crate::Client::device_names`] changed.
     DeviceNamesChanged,
@@ -844,6 +864,65 @@ pub struct Member {
     pub user: UserId,
     /// The device.
     pub device: DeviceId,
+}
+
+/// Why a person waits for the admin instead of being let in (invite-proof:
+/// People without a valid proof wait for the admin).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WaitingReason {
+    /// They came without a proof of an invite: an older app, or an invite made
+    /// before the lobby knew its inviters.
+    NoProof,
+    /// What they brought does not prove an invite.
+    FalseProof,
+    /// The invite ran out.
+    Expired,
+    /// The invite was revoked or replaced.
+    Revoked,
+    /// Somebody else already joined with this invite.
+    UsedByAnother,
+}
+
+impl WaitingReason {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::NoProof => "no_proof",
+            Self::FalseProof => "false_proof",
+            Self::Expired => "expired",
+            Self::Revoked => "revoked",
+            Self::UsedByAnother => "used_by_another",
+        }
+    }
+
+    pub(crate) fn parse(text: &str) -> Self {
+        match text {
+            "false_proof" => Self::FalseProof,
+            "expired" => Self::Expired,
+            "revoked" => Self::Revoked,
+            "used_by_another" => Self::UsedByAnother,
+            _ => Self::NoProof,
+        }
+    }
+}
+
+/// A person the admin decides about ([`crate::Client::waiting_people`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingPerson {
+    /// The person.
+    pub user: UserId,
+    /// Why they wait.
+    pub reason: WaitingReason,
+    /// Since when.
+    pub since: SystemTime,
+}
+
+/// A comparison of safety numbers that has begun
+/// ([`crate::Client::begin_comparison`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comparison {
+    /// The groups of the other person's number to type, counted from 0 in
+    /// reading order. `None`: too many wrong entries, only scanning is left.
+    pub groups: Option<[usize; protocol::invite_proof::TYPED_GROUPS]>,
 }
 
 /// An invite the admin created (device-identity: Invites).

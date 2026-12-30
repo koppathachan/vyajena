@@ -7,7 +7,7 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::{Chat, ChatId, ChatKind, ClientError, UserId};
+use client::{Chat, ChatId, ChatKind, ClientError, Event, MessageBody, UserId};
 
 async fn lobby(server: &TestServer) -> (Device, Device, Device, Device) {
     let admin = device::admin_with_group(server).await;
@@ -175,4 +175,78 @@ async fn a_promoted_server_admin_creates_a_group_the_owner_is_not_in() {
         .check("demote Bob");
     let refused = admin.client.demote_server_admin(&user("akira")).await;
     assert!(refused.is_err(), "the owner seat is permanent");
+}
+
+// spec: key-directory/clients-verify-the-identity-chain
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_goes_on_when_its_admin_brings_the_recovered_owner_back() {
+    let mut server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    let mut bob = device::member_of_group(&admin, "bob").await;
+    let chat = admin
+        .client
+        .create_named_group(Some("Weekend"), &[user("alice"), user("bob")])
+        .await
+        .check("a named group");
+    let alice_chat = wait_group(&alice, "Weekend").await;
+    let bob_chat = wait_group(&bob, "Weekend").await;
+    admin
+        .client
+        .set_group_admins(chat, &[user("akira"), user("alice")])
+        .await
+        .check("alice is a group admin");
+    wait_admins(&alice, alice_chat, &[user("akira"), user("alice")]).await;
+    wait_admins(&bob, bob_chat, &[user("akira"), user("alice")]).await;
+    let real = bob
+        .client
+        .safety_number(&user("akira"))
+        .check("number")
+        .check("bob knows the owner");
+    admin.client.stop();
+    server.reset_admin().await;
+    let owner = device::joined_with(&server.bootstrap).await;
+    owner.client.create_group().await.check("create group");
+
+    alice
+        .client
+        .remove_from_group(alice_chat, &user("akira"))
+        .await
+        .check("the old phone goes");
+    let refused = alice.client.add_to_group(alice_chat, &user("akira")).await;
+    assert!(
+        matches!(refused, Err(ClientError::IdentityKeyChanged(_))),
+        "{refused:?}"
+    );
+    alice
+        .client
+        .begin_comparison(&user("akira"))
+        .await
+        .check("begin");
+    assert!(
+        alice
+            .client
+            .confirm_scanned(&user("akira"), &device::own_number(&owner))
+            .await
+            .check("alice compared")
+    );
+    alice
+        .client
+        .add_to_group(alice_chat, &user("akira"))
+        .await
+        .check("alice brings the owner back");
+    alice
+        .client
+        .send_message_in(alice_chat, "still here", &[], None)
+        .check("send");
+    bob.wait_event("bob still reads the group", |e| {
+        matches!(e, Event::Message(m)
+            if matches!(&m.body, MessageBody::Text(text) if text == "still here"))
+    })
+    .await;
+    assert_eq!(
+        bob.client.safety_number(&user("akira")).check("number"),
+        Some(real),
+        "only bob changes whom he follows"
+    );
 }

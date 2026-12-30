@@ -67,7 +67,7 @@ pub struct OutgoingCommitRow {
     pub purpose: String,
 }
 
-fn seq_to_sql(seq: u64) -> i64 {
+pub(super) fn seq_to_sql(seq: u64) -> i64 {
     i64::try_from(seq).unwrap_or(i64::MAX)
 }
 

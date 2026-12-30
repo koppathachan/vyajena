@@ -63,8 +63,10 @@ pub struct JoinNotice {
     /// Whether the group is a DM or named group this device holds (else the
     /// lobby).
     pub side: bool,
-    /// Whether this is an admin device.
-    pub is_admin: bool,
+    /// Whether this device may add it: an admin's, or in the lobby one that got a
+    /// proof to check (invite-proof: Any member's device lets in an invited
+    /// person).
+    pub may_add: bool,
     /// This device.
     pub own_device: DeviceId,
     /// Whether the device already has a leaf in the lobby.
@@ -265,8 +267,8 @@ impl<J, E: Sequenced> State<J, E> {
     }
 
     /// In a DM or named group any member adds a device of either user with
-    /// no user action; in the lobby an admin adds a new user's device that is
-    /// not in yet.
+    /// no user action; in the lobby a new user's device that is not in
+    /// yet is looked at by whoever may add it.
     pub(super) fn join_notice(&mut self, notice: JoinNotice) -> Vec<Effect<J, E>> {
         if notice.side {
             if notice.device == notice.own_device {
@@ -279,7 +281,7 @@ impl<J, E: Sequenced> State<J, E> {
                 device: notice.device,
             })];
         }
-        if !notice.is_admin || notice.in_lobby {
+        if !notice.may_add || notice.in_lobby {
             return Vec::new();
         }
         tracing::info!(user = %notice.user, "join notice; adding the new device");

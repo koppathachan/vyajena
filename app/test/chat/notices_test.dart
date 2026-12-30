@@ -189,7 +189,7 @@ void main() {
       ..epochValue = null
       ..displayNames = {'alice@chat': 'Ali (alice)'};
     await openApp(tester, core);
-    expect(find.textContaining("Waiting for the admin's device"), findsOne);
+    expect(find.textContaining('Waiting for somebody'), findsOne);
 
     core.emit(const CoreEvent.identityKeyChanged(user: alice));
     await settle(tester);

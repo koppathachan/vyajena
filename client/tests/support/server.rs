@@ -532,6 +532,37 @@ impl TestServer {
         self.stop = Some(serve(server).await);
     }
 
+    /// [`TestServer::restart`], and the server says from then on that `username` is
+    /// its admin.
+    pub async fn restart_as_if_admin_were(&mut self, username: &str) {
+        self.stop().await;
+        let mut config = config_with(self.dir.path(), self.relay.addr, "");
+        config.admin_username = username.to_owned();
+        let server = Server::start_with_push(
+            config,
+            Arc::new(self.clock.clone()),
+            Arc::new(self.pushes.clone()),
+        )
+        .await
+        .check("server restart");
+        self.addr = server.local_addr();
+        self.relay.retarget(self.addr);
+        self.state = server.state().clone();
+        self.pushes.attach(self.state.store.clone());
+        self.stop = Some(serve(server).await);
+    }
+
+    /// The operator's break-glass reset, then a restart: [`TestServer::bootstrap`]
+    /// is the new admin invite.
+    pub async fn reset_admin(&mut self) {
+        self.stop().await;
+        let config = config_with(self.dir.path(), self.relay.addr, "");
+        server::runtime::admin_reset::run(&config, None, self.now())
+            .await
+            .check("reset the admin");
+        self.restart().await;
+    }
+
     /// Restarts the server with new TLS and external sender keys, as an
     /// impostor at the same address would present: devices' pins no longer
     /// match.

@@ -184,7 +184,7 @@ impl Engine {
         let now = self.now();
         let row = store.transaction(|| -> Result<OutgoingCommitRow, Stop> {
             for (user, key) in &repinned {
-                store.repin_identity_key(&user.to_string(), key, now)?;
+                self.take_key(user, key, now)?;
             }
             store
                 .mls()
@@ -256,8 +256,13 @@ impl Engine {
             let changed = verify::welcome_key_lookup(&problem)
                 .filter(|user| !repinned.iter().any(|(done, _)| done == user));
             let new_key = match changed {
-                Some(user) => self
+                Some(user) if !self.is_main(group_id) => self
                     .changed_identity_key(&user)
+                    .await
+                    .map_err(lookup)?
+                    .map(|key| (user, key)),
+                Some(user) => self
+                    .key_to_take(&user)
                     .await
                     .map_err(lookup)?
                     .map(|key| (user, key)),
@@ -301,7 +306,10 @@ impl Engine {
                 .ok_or_else(|| MlsError("a staged return holds no group".into()))?;
             let extensions = group.extensions();
             match mls_group::kind_of(extensions) {
-                GroupKind::System => store.set_group(&group_id, now, server_seq)?,
+                GroupKind::System => {
+                    store.set_group(&group_id, now, server_seq)?;
+                    super::admission::note_arrivals_until(&store, &group, now)?;
+                }
                 GroupKind::Dm => {
                     let peer = store
                         .dm_by_group(&group_id)?

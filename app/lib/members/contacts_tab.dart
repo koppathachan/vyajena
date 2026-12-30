@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import '../admin/create_named_group_screen.dart';
 import '../admin/quiet_devices_screen.dart';
 import '../admin/server_admins_screen.dart';
+import '../admin/waiting_people_screen.dart';
 import '../admin/admin_ball.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
@@ -72,6 +73,9 @@ class _ContactsTabState extends State<ContactsTab> {
   /// How many devices are quiet (a server admin's app only knows them).
   int _quiet = 0;
 
+  /// How many people wait for this admin to let them in.
+  int _waiting = 0;
+
   /// The members whose every device is paused, as `username@serverId`.
   Set<String> _away = const {};
   StreamSubscription<CoreEvent>? _subscription;
@@ -84,6 +88,7 @@ class _ContactsTabState extends State<ContactsTab> {
         _names.forget(user);
         _load();
       } else if (event is CoreEvent_MembersChanged ||
+          event is CoreEvent_WaitingPeopleChanged ||
           event is CoreEvent_QuietDevicesChanged) {
         _load();
       }
@@ -133,6 +138,7 @@ class _ContactsTabState extends State<ContactsTab> {
       final quiet = widget.admin || serverAdmin
           ? await widget.core.quietDevices()
           : const <QuietUserView>[];
+      final waiting = await widget.core.waitingPeople();
       final away = await widget.core.awayMembers(0);
       if (mounted) {
         setState(() {
@@ -141,6 +147,7 @@ class _ContactsTabState extends State<ContactsTab> {
           _groups = groups;
           _serverAdmin = serverAdmin;
           _quiet = quiet.fold(0, (sum, user) => sum + user.devices.length);
+          _waiting = waiting.length;
           _away = {for (final u in away) '${u.username}@${u.serverId}'};
           _error = null;
         });
@@ -368,6 +375,27 @@ class _ContactsTabState extends State<ContactsTab> {
     },
   );
 
+  /// invite-proof: People without a valid proof wait for the admin. Shown only
+  /// while somebody waits.
+  Widget _waitingEntry() => ListTile(
+    key: const Key('contacts-waiting'),
+    leading: Icon(
+      Icons.person_search_outlined,
+      color: Theme.of(context).colorScheme.error,
+    ),
+    title: const Text('Waiting for you'),
+    subtitle: Text(waitingCountText(_waiting)),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () async {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WaitingPeopleScreen(core: widget.core),
+        ),
+      );
+      await _load();
+    },
+  );
+
   Widget _member(MemberUser m) {
     final me = _isMe(m.user);
     final scheme = Theme.of(context).colorScheme;
@@ -466,6 +494,7 @@ class _ContactsTabState extends State<ContactsTab> {
             if (context.arcade.bouncy && (widget.admin || _serverAdmin))
               _adminSquare(),
             ...arcadeEntrances([
+              if (_waiting > 0) _waitingEntry(),
               if (context.arcade.bouncy && (widget.admin || _serverAdmin))
                 _quietEntry(),
               if (!context.arcade.bouncy && (widget.admin || _serverAdmin)) ...[

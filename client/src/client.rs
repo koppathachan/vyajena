@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
+use protocol::invite_proof::InviteSecret;
 use protocol::service_accounts::AccountClass;
 use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version};
 use tokio::sync::{mpsc, oneshot};
@@ -34,7 +35,7 @@ use crate::events::{
 };
 use crate::identity::certificate::{self, from_timestamp};
 use crate::identity::keys::{create_identity_key, identity_key};
-use crate::identity::{DeviceKeys, Invite, LinkApproval, LinkRequest, PayloadError};
+use crate::identity::{DeviceKeys, Invite, LinkApproval, LinkRequest, Owner, PayloadError};
 use crate::keystore::{KeyName, KeyStore, KeyStoreError, KeyStoreKind};
 use crate::logout::LogoutRecord;
 use crate::media::{MediaCache, MediaError};
@@ -383,6 +384,27 @@ pub enum ClientError {
     /// admin-roles: a group keeps at least one admin.
     #[error("a group needs at least one admin")]
     LastAdmin,
+    /// invite-proof: Any member's device lets in an invited person. These
+    /// people's apps must update first.
+    #[error("the apps of {0:?} must update first")]
+    AppsTooOld(Vec<UserId>),
+    /// invite-proof: People without a valid proof wait for the admin. Nothing but
+    /// the server says who this is: compare safety numbers first.
+    #[error("nothing proves who {0} is; compare safety numbers")]
+    NotProven(UserId),
+    /// The owner's device has not vouched for this user yet, so a newcomer would
+    /// not follow them.
+    #[error("the owner has not vouched for this user yet")]
+    NoBadge,
+    /// Another phone holds the open invite for this user; it can show it again,
+    /// and any other may replace it (invite-proof: Invites are authorized by an
+    /// admin's device).
+    #[error("another device holds the open invite")]
+    InviteOnAnotherDevice,
+    /// No comparison of safety numbers with this person has begun, or there is
+    /// nothing to compare.
+    #[error("no comparison of safety numbers is open")]
+    NoComparison,
     /// Not possible yet; retried later.
     #[error("not possible yet")]
     NotYet,
@@ -493,8 +515,8 @@ pub enum ClientError {
     GameGroupAdmin(Vec<String>),
 }
 
-struct Running {
-    commands: mpsc::Sender<Command>,
+pub(crate) struct Running {
+    pub(crate) commands: mpsc::Sender<Command>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -505,7 +527,9 @@ pub struct Client {
     /// running core per database).
     data_dir: PathBuf,
     stream: Option<EventStream>,
-    running: Mutex<Option<Running>>,
+    pub(crate) running: Mutex<Option<Running>>,
+    /// The comparisons of safety numbers the user has begun.
+    pub(crate) comparisons: Mutex<HashMap<UserId, crate::invites::OpenComparison>>,
     /// Revokes the devices that logged out offline ([`crate::logout`]).
     revoking: Mutex<Option<tokio::task::AbortHandle>>,
 }
@@ -533,6 +557,18 @@ impl Drop for Client {
 struct OwnIdentity<'a> {
     public: &'a [u8],
     class: AccountClass,
+    /// The owner-admin, as an invite or a link approval names them.
+    owner: Option<&'a Owner>,
+}
+
+/// What a signup knows from its invite.
+struct Joining<'a> {
+    code: &'a str,
+    user: &'a UserId,
+    secret: Option<&'a InviteSecret>,
+    /// The invite's authorization, if it was fetched already.
+    authorization: Option<Vec<u8>>,
+    owner: Option<&'a Owner>,
 }
 
 /// Runs a key store call off the async runtime (it may wait on a prompt).
@@ -650,6 +686,7 @@ impl Client {
             stream: Some(stream),
             data_dir,
             running: Mutex::new(None),
+            comparisons: Mutex::default(),
             revoking: Mutex::new(None),
         };
         client.revoke_logged_out();
@@ -739,8 +776,18 @@ impl Client {
             seq: 0,
             server_id: invite.user.server_id.clone(),
         };
-        self.register_core(&invite.relay_address, &trust, &invite.code, &invite.user)
-            .await
+        self.register_core(
+            &invite.relay_address,
+            &trust,
+            Joining {
+                code: &invite.code,
+                user: &invite.user,
+                secret: invite.secret.as_ref(),
+                authorization: None,
+                owner: invite.owner.as_ref(),
+            },
+        )
+        .await
     }
 
     /// Signs up this device from a typeable "paper invite" (invite-verified-identity:
@@ -760,6 +807,26 @@ impl Client {
         if self.shared.store.account()?.is_some() {
             return Err(ClientError::AlreadyRegistered);
         }
+        // invite-proof: a paper invite's code is its secret, and its fingerprint
+        // covers the owner too. Older ones carry the code itself.
+        if let Some(secret) = InviteSecret::from_paper(code) {
+            let (trust, authorization, owner) = self
+                .open_paper_invite(relay_address, user_id, &secret, fingerprint)
+                .await?;
+            return self
+                .register_core(
+                    relay_address,
+                    &trust,
+                    Joining {
+                        code: &secret.code(),
+                        user: user_id,
+                        secret: Some(&secret),
+                        authorization: Some(authorization),
+                        owner: Some(&owner),
+                    },
+                )
+                .await;
+        }
         let tls_pin = match crate::net::tls::resolve_pin(relay_address, fingerprint).await {
             Ok(pin) => pin,
             Err(NetError::ServerIdentity) => {
@@ -774,40 +841,31 @@ impl Client {
             seq: 0,
             server_id: user_id.server_id.clone(),
         };
-        self.register_core(relay_address, &trust, code, user_id)
-            .await
-    }
-
-    /// Admin: the typeable "paper invite" fields for an invite `code` that
-    /// creates `user` — the relay address, the user id, the code and the short
-    /// TLS pin fingerprint — to write down, print or read aloud
-    /// (invite-verified-identity: a paper invite is typeable and preserves
-    /// pinned TLS). The relay address and pin are this admin device's own; the
-    /// joiner enters them with [`Client::register_paper`].
-    pub fn paper_invite(&self, code: &str, user: &UserId) -> Result<PaperInvite, ClientError> {
-        let account = self.account()?;
-        Ok(PaperInvite {
-            relay_address: account.relay_address,
-            user_id: user.clone(),
-            code: code.to_owned(),
-            fingerprint: protocol::invite_verified_identity::pin_fingerprint_grouped(
-                &account.tls_pin,
-            ),
-        })
+        self.register_core(
+            relay_address,
+            &trust,
+            Joining {
+                code,
+                user: user_id,
+                secret: None,
+                authorization: None,
+                owner: None,
+            },
+        )
+        .await
     }
 
     /// The shared signup path for [`Client::register`] and
     /// [`Client::register_paper`]: fresh keys, a certificate, `Devices.Register`
-    /// over the pinned connection, then [`Client::finish_signup`]. `expected` is
-    /// the user id the caller believes the code is for; the server's answer must
-    /// match it.
+    /// over the pinned connection, then [`Client::finish_signup`]. The
+    /// server must register the user the invite names.
     async fn register_core(
         &self,
         relay_address: &str,
         trust: &ServerTrust,
-        code: &str,
-        expected: &UserId,
+        joining: Joining<'_>,
     ) -> Result<UserId, ClientError> {
+        let expected = joining.user;
         let store = Arc::clone(&self.shared.key_store);
         let (keys, identity) = blocking(move || {
             // device-identity: Fresh keys for a new signup.
@@ -826,12 +884,32 @@ impl Client {
         let conn = self.open_conn(relay_address, trust).await?;
         let info = checked_server_info(&conn, &expected.server_id).await?;
         let identity_public = identity.verifying_key().to_bytes().to_vec();
+        let claim = match joining.secret {
+            Some(secret) => {
+                let authorization = match joining.authorization {
+                    Some(authorization) => authorization,
+                    None => crate::invites::fetch_invite(&conn, joining.code)
+                        .await?
+                        .map(|invite| invite.authorization)
+                        .unwrap_or_default(),
+                };
+                crate::invites::claim(
+                    secret,
+                    &authorization,
+                    expected,
+                    identity.verifying_key().to_bytes(),
+                    keys.device_id(),
+                )
+            }
+            None => Vec::new(),
+        };
         let registered = match conn
             .devices()
             .register(pb::RegisterRequest {
-                invite_code: code.to_owned(),
+                invite_code: joining.code.to_owned(),
                 identity_public_key: identity_public.clone(),
                 certificate: Some(signed.clone()),
+                claim,
             })
             .await
         {
@@ -864,6 +942,7 @@ impl Client {
             OwnIdentity {
                 public: &identity_public,
                 class: AccountClass::User,
+                owner: joining.owner,
             },
         )
         .await?;
@@ -939,6 +1018,7 @@ impl Client {
             OwnIdentity {
                 public: &identity_public,
                 class: AccountClass::Referee,
+                owner: None,
             },
         )
         .await?;
@@ -988,6 +1068,7 @@ impl Client {
             &request.mls_signature_public_key,
             self.now(),
         );
+        let identity_public = identity.verifying_key().to_bytes();
         let session = self.session()?;
         session
             .conn()
@@ -1006,6 +1087,8 @@ impl Client {
             tls_pin: account.tls_pin,
             tls_rotation_authority: account.tls_rotation_authority,
             user,
+            identity_key: Some(identity_public),
+            owner: self.known_owner()?,
         }
         .encode())
     }
@@ -1039,15 +1122,19 @@ impl Client {
                 self.now(),
             )
             .await?;
-        // The user's identity key, from the server (pinned on first sight), with
-        // `Keys.GetIdentityKeys` (key-directory: Identity key lookup).
-        let (identity, _class) =
-            crate::keys::identity_keys(&session, std::slice::from_ref(&approval.user))
+        // The user's identity key: from the approval, or, if an older app made it,
+        // from the server with `Keys.GetIdentityKeys` (key-directory: Identity key
+        // lookup).
+        let identity = match approval.identity_key {
+            Some(key) => key.to_vec(),
+            None => crate::keys::identity_keys(&session, std::slice::from_ref(&approval.user))
                 .await?
                 .remove(&approval.user)
+                .map(|(key, _class)| key)
                 .ok_or_else(|| {
                     NetError::Protocol("the server has no identity key for this user".into())
-                })?;
+                })?,
+        };
         self.finish_signup(
             &conn,
             &keys,
@@ -1057,6 +1144,7 @@ impl Client {
             OwnIdentity {
                 public: &identity,
                 class: AccountClass::User,
+                owner: approval.owner.as_ref(),
             },
         )
         .await?;
@@ -1064,7 +1152,11 @@ impl Client {
         Ok(approval.user)
     }
 
-    async fn open_conn(&self, address: &str, trust: &ServerTrust) -> Result<Conn, ClientError> {
+    pub(crate) async fn open_conn(
+        &self,
+        address: &str,
+        trust: &ServerTrust,
+    ) -> Result<Conn, ClientError> {
         match Conn::open(address, trust, self.shared.app_version.as_deref()).await {
             Ok(conn) => Ok(conn),
             Err(NetError::ServerIdentity) => {
@@ -1090,6 +1182,7 @@ impl Client {
         let OwnIdentity {
             public: identity_public,
             class,
+            owner: vouched_owner,
         } = identity;
         let session = conn
             .authenticate(
@@ -1128,7 +1221,7 @@ impl Client {
         // The trust after this connection's handshake: what the payload said,
         // plus an authority or sequence learned from the pinned key.
         let trust = conn.trust();
-        store.save_account(&AccountRow {
+        let account = AccountRow {
             relay_address: relay_address.to_owned(),
             tls_pin: trust.pin,
             tls_rotation_authority: trust.authority,
@@ -1138,10 +1231,25 @@ impl Client {
             device_id: keys.device_id(),
             certificate: signed.certificate.clone(),
             certificate_signature: signed.signature.clone(),
-            is_admin: me.is_admin,
+            // invite-proof: The invite carries the secret and the owner's key. Who
+            // the owner is, is not for the server to say then.
+            is_admin: vouched_owner.map_or(me.is_admin, |owner| owner.user == *user),
             pi_sender_key: sender.signature_public_key.clone(),
             pi_sender_credential: sender.credential.clone(),
             created_at: now,
+        };
+        store.transaction(|| -> Result<(), ClientError> {
+            store.save_account(&account)?;
+            // invite-proof: The invite carries the secret and the owner's key.
+            // What the server says about the owner counts only without it.
+            match (vouched_owner, me.owner.as_ref()) {
+                (Some(owner), _) => crate::engine::admission::pin_owner(store, owner, now)?,
+                (None, Some(owner)) => {
+                    store.set_owner_user_id(&UserId::from_pb(owner).to_string())?;
+                }
+                (None, None) => {}
+            }
+            Ok(())
         })?;
         // key-directory: KeyPackage upload, so the device can be added.
         let credential = certificate::credential_with_key(&signed, &keys.mls_public());
@@ -1168,9 +1276,6 @@ impl Client {
         store.set_flag(crate::engine::DM_KEY_PACKAGES_FLAG, now)?;
         if me.is_server_admin || me.is_admin {
             store.set_flag(crate::engine::SERVER_ADMIN_FLAG, now)?;
-        }
-        if let Some(owner) = me.owner.as_ref() {
-            store.set_owner_user_id(&UserId::from_pb(owner).to_string())?;
         }
         Ok(())
     }
@@ -1400,7 +1505,7 @@ impl Client {
 
     /// Admin: a new invite for `username` (device-identity: Invites).
     pub async fn create_invite(&self, username: &str) -> Result<InviteInfo, ClientError> {
-        self.create_invite_inner(username, "").await
+        self.invite(username, "", false).await
     }
 
     /// Admin: a new invite for `username` carrying an agreed shared-secret
@@ -1422,7 +1527,7 @@ impl Client {
         {
             return Err(ClientError::WeakChallengeAnswer(problem));
         }
-        let info = self.create_invite_inner(username, question).await?;
+        let info = self.invite(username, question, false).await?;
         // The agreed answer stays on this admin device, keyed by the joiner's
         // user id (same server as the admin). It never reaches the server.
         let server_id = self.account()?.server_id;
@@ -1430,34 +1535,6 @@ impl Client {
         self.shared
             .store
             .store_challenge_answer(&user.to_string(), answer)?;
-        Ok(info)
-    }
-
-    async fn create_invite_inner(
-        &self,
-        username: &str,
-        challenge_question: &str,
-    ) -> Result<InviteInfo, ClientError> {
-        use prost::Message as _;
-        let session = self.session()?;
-        let response = session
-            .conn()
-            .admin()
-            .create_invite(session.request(pb::CreateInviteRequest {
-                username: username.to_owned(),
-                challenge_question: challenge_question.to_owned(),
-            })?)
-            .await
-            .map_err(NetError::from)?
-            .into_inner();
-        let invite = response
-            .invite
-            .ok_or_else(|| NetError::Protocol("CreateInvite without invite".into()))?;
-        let payload = response
-            .payload
-            .ok_or_else(|| NetError::Protocol("CreateInvite without payload".into()))?;
-        let mut info = invite_info(&invite)?;
-        info.payload = payload.encode_to_vec();
         Ok(info)
     }
 
@@ -1499,33 +1576,8 @@ impl Client {
         let Some(admin) = self.admin_user()? else {
             return Ok(());
         };
-        let Some(admin_pin) = self.shared.store.pinned_identity_key(&admin.to_string())? else {
-            return Ok(());
-        };
         let session = self.session()?;
-        let response = session
-            .conn()
-            .keys()
-            .get_attestations(session.request(pb::GetAttestationsRequest {
-                user_ids: users.iter().map(UserId::to_pb).collect(),
-            })?)
-            .await
-            .map_err(NetError::from)?
-            .into_inner();
-        for attestation in &response.attestations {
-            let Some(cached) = crate::verified_identity::cached_from_pb(attestation) else {
-                continue;
-            };
-            // The signer must be the admin, and the signature must verify
-            // against the admin's pinned key — never the server's word.
-            if cached.signer_user_id != admin.to_string()
-                || !crate::verified_identity::verifies(&cached, &admin_pin.key)
-            {
-                continue;
-            }
-            self.shared.store.cache_attestation(&cached)?;
-        }
-        Ok(())
+        crate::verified_identity::refresh(&self.shared.store, &session, &admin, users).await
     }
 
     /// Joiner: the agreed challenge question for this device's user, if its
@@ -1719,20 +1771,6 @@ impl Client {
             .map_err(NetError::from)?
             .into_inner();
         response.invites.iter().map(invite_info).collect()
-    }
-
-    /// Admin: revokes an unused invite.
-    pub async fn revoke_invite(&self, code: &str) -> Result<(), ClientError> {
-        let session = self.session()?;
-        session
-            .conn()
-            .admin()
-            .revoke_invite(session.request(pb::RevokeInviteRequest {
-                code: code.to_owned(),
-            })?)
-            .await
-            .map_err(NetError::from)?;
-        Ok(())
     }
 
     // --- Own devices (device-identity) ---
@@ -2008,6 +2046,11 @@ impl Client {
         let Some(pending) = pinned.pending else {
             return Ok(false);
         };
+        // invite-proof: the owner's key decides about every Welcome, so a new one
+        // is only taken after comparing safety numbers.
+        if self.user_id()?.as_ref() != Some(user) && self.admin_user()?.as_ref() == Some(user) {
+            return Err(ClientError::NotProven(user.clone()));
+        }
         let accepted = self
             .shared
             .store
@@ -6112,12 +6155,13 @@ impl Client {
             })?)
             .await
             .map_err(NetError::from)?;
-        Ok(())
+        self.change_inviters(user, true).await
     }
 
     /// The owner takes `user`'s server-admin role (`Admin.DemoteServerAdmin`);
     /// the owner's own seat is permanent.
     pub async fn demote_server_admin(&self, user: &UserId) -> Result<(), ClientError> {
+        self.change_inviters(user, false).await?;
         let session = self.session()?;
         session
             .conn()
@@ -6202,7 +6246,7 @@ pub(crate) fn too_long(error: ContentError) -> ClientError {
     }
 }
 
-fn invite_info(invite: &pb::Invite) -> Result<InviteInfo, ClientError> {
+pub(crate) fn invite_info(invite: &pb::Invite) -> Result<InviteInfo, ClientError> {
     Ok(InviteInfo {
         code: invite.code.clone(),
         user: invite

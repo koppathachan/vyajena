@@ -1108,7 +1108,7 @@ extension CoreEventPatterns on CoreEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEvent_Message value)?  message,TResult Function( CoreEvent_SendStatus value)?  sendStatus,TResult Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult Function( CoreEvent_Unreadable value)?  unreadable,TResult Function( CoreEvent_Gap value)?  gap,TResult Function( CoreEvent_ReactionsChanged value)?  reactionsChanged,TResult Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult Function( CoreEvent_ChatRead value)?  chatRead,TResult Function( CoreEvent_GameChanged value)?  gameChanged,TResult Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult Function( CoreEvent_Rejoined value)?  rejoined,TResult Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult Function( CoreEvent_ReaddQuestionsChanged value)?  readdQuestionsChanged,TResult Function( CoreEvent_PeopleJoined value)?  peopleJoined,TResult Function( CoreEvent_DeviceNamesChanged value)?  deviceNamesChanged,TResult Function( CoreEvent_QuietDevicesChanged value)?  quietDevicesChanged,TResult Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult Function( CoreEvent_OutOfSync value)?  outOfSync,TResult Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult Function( CoreEvent_UpdateRequired value)?  updateRequired,TResult Function( CoreEvent_Removed value)?  removed,TResult Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult Function( CoreEvent_MembersChanged value)?  membersChanged,TResult Function( CoreEvent_CommitRefused value)?  commitRefused,TResult Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult Function( CoreEvent_Connection value)?  connection,TResult Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult Function( CoreEvent_GamesOffRemoved value)?  gamesOffRemoved,TResult Function( CoreEvent_Other value)?  other,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEvent_Message value)?  message,TResult Function( CoreEvent_SendStatus value)?  sendStatus,TResult Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult Function( CoreEvent_Unreadable value)?  unreadable,TResult Function( CoreEvent_Gap value)?  gap,TResult Function( CoreEvent_ReactionsChanged value)?  reactionsChanged,TResult Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult Function( CoreEvent_ChatRead value)?  chatRead,TResult Function( CoreEvent_GameChanged value)?  gameChanged,TResult Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult Function( CoreEvent_Rejoined value)?  rejoined,TResult Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult Function( CoreEvent_ReaddQuestionsChanged value)?  readdQuestionsChanged,TResult Function( CoreEvent_PeopleJoined value)?  peopleJoined,TResult Function( CoreEvent_DeviceNamesChanged value)?  deviceNamesChanged,TResult Function( CoreEvent_QuietDevicesChanged value)?  quietDevicesChanged,TResult Function( CoreEvent_WaitingPeopleChanged value)?  waitingPeopleChanged,TResult Function( CoreEvent_InviteMisused value)?  inviteMisused,TResult Function( CoreEvent_LobbyHeld value)?  lobbyHeld,TResult Function( CoreEvent_FalseLobby value)?  falseLobby,TResult Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult Function( CoreEvent_OutOfSync value)?  outOfSync,TResult Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult Function( CoreEvent_UpdateRequired value)?  updateRequired,TResult Function( CoreEvent_Removed value)?  removed,TResult Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult Function( CoreEvent_MembersChanged value)?  membersChanged,TResult Function( CoreEvent_CommitRefused value)?  commitRefused,TResult Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult Function( CoreEvent_Connection value)?  connection,TResult Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult Function( CoreEvent_GamesOffRemoved value)?  gamesOffRemoved,TResult Function( CoreEvent_Other value)?  other,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
@@ -1128,7 +1128,11 @@ return readdPrompt(_that);case CoreEvent_ReaddQuestionsChanged() when readdQuest
 return readdQuestionsChanged(_that);case CoreEvent_PeopleJoined() when peopleJoined != null:
 return peopleJoined(_that);case CoreEvent_DeviceNamesChanged() when deviceNamesChanged != null:
 return deviceNamesChanged(_that);case CoreEvent_QuietDevicesChanged() when quietDevicesChanged != null:
-return quietDevicesChanged(_that);case CoreEvent_RemovePrompt() when removePrompt != null:
+return quietDevicesChanged(_that);case CoreEvent_WaitingPeopleChanged() when waitingPeopleChanged != null:
+return waitingPeopleChanged(_that);case CoreEvent_InviteMisused() when inviteMisused != null:
+return inviteMisused(_that);case CoreEvent_LobbyHeld() when lobbyHeld != null:
+return lobbyHeld(_that);case CoreEvent_FalseLobby() when falseLobby != null:
+return falseLobby(_that);case CoreEvent_RemovePrompt() when removePrompt != null:
 return removePrompt(_that);case CoreEvent_OutOfSync() when outOfSync != null:
 return outOfSync(_that);case CoreEvent_IdentityKeyChanged() when identityKeyChanged != null:
 return identityKeyChanged(_that);case CoreEvent_ServerIdentityError() when serverIdentityError != null:
@@ -1160,7 +1164,7 @@ return other(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEvent_Message value)  message,required TResult Function( CoreEvent_SendStatus value)  sendStatus,required TResult Function( CoreEvent_ProfileChanged value)  profileChanged,required TResult Function( CoreEvent_Unreadable value)  unreadable,required TResult Function( CoreEvent_Gap value)  gap,required TResult Function( CoreEvent_ReactionsChanged value)  reactionsChanged,required TResult Function( CoreEvent_ChatsChanged value)  chatsChanged,required TResult Function( CoreEvent_ChatRead value)  chatRead,required TResult Function( CoreEvent_GameChanged value)  gameChanged,required TResult Function( CoreEvent_MutePrefsChanged value)  mutePrefsChanged,required TResult Function( CoreEvent_RemovedForInactivity value)  removedForInactivity,required TResult Function( CoreEvent_Rejoined value)  rejoined,required TResult Function( CoreEvent_ReaddPrompt value)  readdPrompt,required TResult Function( CoreEvent_ReaddQuestionsChanged value)  readdQuestionsChanged,required TResult Function( CoreEvent_PeopleJoined value)  peopleJoined,required TResult Function( CoreEvent_DeviceNamesChanged value)  deviceNamesChanged,required TResult Function( CoreEvent_QuietDevicesChanged value)  quietDevicesChanged,required TResult Function( CoreEvent_RemovePrompt value)  removePrompt,required TResult Function( CoreEvent_OutOfSync value)  outOfSync,required TResult Function( CoreEvent_IdentityKeyChanged value)  identityKeyChanged,required TResult Function( CoreEvent_ServerIdentityError value)  serverIdentityError,required TResult Function( CoreEvent_UpdateRequired value)  updateRequired,required TResult Function( CoreEvent_Removed value)  removed,required TResult Function( CoreEvent_JoinedGroup value)  joinedGroup,required TResult Function( CoreEvent_MembersChanged value)  membersChanged,required TResult Function( CoreEvent_CommitRefused value)  commitRefused,required TResult Function( CoreEvent_ReaddRequested value)  readdRequested,required TResult Function( CoreEvent_Connection value)  connection,required TResult Function( CoreEvent_PresenceChanged value)  presenceChanged,required TResult Function( CoreEvent_GamesOffRemoved value)  gamesOffRemoved,required TResult Function( CoreEvent_Other value)  other,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEvent_Message value)  message,required TResult Function( CoreEvent_SendStatus value)  sendStatus,required TResult Function( CoreEvent_ProfileChanged value)  profileChanged,required TResult Function( CoreEvent_Unreadable value)  unreadable,required TResult Function( CoreEvent_Gap value)  gap,required TResult Function( CoreEvent_ReactionsChanged value)  reactionsChanged,required TResult Function( CoreEvent_ChatsChanged value)  chatsChanged,required TResult Function( CoreEvent_ChatRead value)  chatRead,required TResult Function( CoreEvent_GameChanged value)  gameChanged,required TResult Function( CoreEvent_MutePrefsChanged value)  mutePrefsChanged,required TResult Function( CoreEvent_RemovedForInactivity value)  removedForInactivity,required TResult Function( CoreEvent_Rejoined value)  rejoined,required TResult Function( CoreEvent_ReaddPrompt value)  readdPrompt,required TResult Function( CoreEvent_ReaddQuestionsChanged value)  readdQuestionsChanged,required TResult Function( CoreEvent_PeopleJoined value)  peopleJoined,required TResult Function( CoreEvent_DeviceNamesChanged value)  deviceNamesChanged,required TResult Function( CoreEvent_QuietDevicesChanged value)  quietDevicesChanged,required TResult Function( CoreEvent_WaitingPeopleChanged value)  waitingPeopleChanged,required TResult Function( CoreEvent_InviteMisused value)  inviteMisused,required TResult Function( CoreEvent_LobbyHeld value)  lobbyHeld,required TResult Function( CoreEvent_FalseLobby value)  falseLobby,required TResult Function( CoreEvent_RemovePrompt value)  removePrompt,required TResult Function( CoreEvent_OutOfSync value)  outOfSync,required TResult Function( CoreEvent_IdentityKeyChanged value)  identityKeyChanged,required TResult Function( CoreEvent_ServerIdentityError value)  serverIdentityError,required TResult Function( CoreEvent_UpdateRequired value)  updateRequired,required TResult Function( CoreEvent_Removed value)  removed,required TResult Function( CoreEvent_JoinedGroup value)  joinedGroup,required TResult Function( CoreEvent_MembersChanged value)  membersChanged,required TResult Function( CoreEvent_CommitRefused value)  commitRefused,required TResult Function( CoreEvent_ReaddRequested value)  readdRequested,required TResult Function( CoreEvent_Connection value)  connection,required TResult Function( CoreEvent_PresenceChanged value)  presenceChanged,required TResult Function( CoreEvent_GamesOffRemoved value)  gamesOffRemoved,required TResult Function( CoreEvent_Other value)  other,}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message():
@@ -1180,7 +1184,11 @@ return readdPrompt(_that);case CoreEvent_ReaddQuestionsChanged():
 return readdQuestionsChanged(_that);case CoreEvent_PeopleJoined():
 return peopleJoined(_that);case CoreEvent_DeviceNamesChanged():
 return deviceNamesChanged(_that);case CoreEvent_QuietDevicesChanged():
-return quietDevicesChanged(_that);case CoreEvent_RemovePrompt():
+return quietDevicesChanged(_that);case CoreEvent_WaitingPeopleChanged():
+return waitingPeopleChanged(_that);case CoreEvent_InviteMisused():
+return inviteMisused(_that);case CoreEvent_LobbyHeld():
+return lobbyHeld(_that);case CoreEvent_FalseLobby():
+return falseLobby(_that);case CoreEvent_RemovePrompt():
 return removePrompt(_that);case CoreEvent_OutOfSync():
 return outOfSync(_that);case CoreEvent_IdentityKeyChanged():
 return identityKeyChanged(_that);case CoreEvent_ServerIdentityError():
@@ -1208,7 +1216,7 @@ return other(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEvent_Message value)?  message,TResult? Function( CoreEvent_SendStatus value)?  sendStatus,TResult? Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult? Function( CoreEvent_Unreadable value)?  unreadable,TResult? Function( CoreEvent_Gap value)?  gap,TResult? Function( CoreEvent_ReactionsChanged value)?  reactionsChanged,TResult? Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult? Function( CoreEvent_ChatRead value)?  chatRead,TResult? Function( CoreEvent_GameChanged value)?  gameChanged,TResult? Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult? Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult? Function( CoreEvent_Rejoined value)?  rejoined,TResult? Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult? Function( CoreEvent_ReaddQuestionsChanged value)?  readdQuestionsChanged,TResult? Function( CoreEvent_PeopleJoined value)?  peopleJoined,TResult? Function( CoreEvent_DeviceNamesChanged value)?  deviceNamesChanged,TResult? Function( CoreEvent_QuietDevicesChanged value)?  quietDevicesChanged,TResult? Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult? Function( CoreEvent_OutOfSync value)?  outOfSync,TResult? Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult? Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult? Function( CoreEvent_UpdateRequired value)?  updateRequired,TResult? Function( CoreEvent_Removed value)?  removed,TResult? Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult? Function( CoreEvent_MembersChanged value)?  membersChanged,TResult? Function( CoreEvent_CommitRefused value)?  commitRefused,TResult? Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult? Function( CoreEvent_Connection value)?  connection,TResult? Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult? Function( CoreEvent_GamesOffRemoved value)?  gamesOffRemoved,TResult? Function( CoreEvent_Other value)?  other,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEvent_Message value)?  message,TResult? Function( CoreEvent_SendStatus value)?  sendStatus,TResult? Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult? Function( CoreEvent_Unreadable value)?  unreadable,TResult? Function( CoreEvent_Gap value)?  gap,TResult? Function( CoreEvent_ReactionsChanged value)?  reactionsChanged,TResult? Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult? Function( CoreEvent_ChatRead value)?  chatRead,TResult? Function( CoreEvent_GameChanged value)?  gameChanged,TResult? Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult? Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult? Function( CoreEvent_Rejoined value)?  rejoined,TResult? Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult? Function( CoreEvent_ReaddQuestionsChanged value)?  readdQuestionsChanged,TResult? Function( CoreEvent_PeopleJoined value)?  peopleJoined,TResult? Function( CoreEvent_DeviceNamesChanged value)?  deviceNamesChanged,TResult? Function( CoreEvent_QuietDevicesChanged value)?  quietDevicesChanged,TResult? Function( CoreEvent_WaitingPeopleChanged value)?  waitingPeopleChanged,TResult? Function( CoreEvent_InviteMisused value)?  inviteMisused,TResult? Function( CoreEvent_LobbyHeld value)?  lobbyHeld,TResult? Function( CoreEvent_FalseLobby value)?  falseLobby,TResult? Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult? Function( CoreEvent_OutOfSync value)?  outOfSync,TResult? Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult? Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult? Function( CoreEvent_UpdateRequired value)?  updateRequired,TResult? Function( CoreEvent_Removed value)?  removed,TResult? Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult? Function( CoreEvent_MembersChanged value)?  membersChanged,TResult? Function( CoreEvent_CommitRefused value)?  commitRefused,TResult? Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult? Function( CoreEvent_Connection value)?  connection,TResult? Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult? Function( CoreEvent_GamesOffRemoved value)?  gamesOffRemoved,TResult? Function( CoreEvent_Other value)?  other,}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
@@ -1228,7 +1236,11 @@ return readdPrompt(_that);case CoreEvent_ReaddQuestionsChanged() when readdQuest
 return readdQuestionsChanged(_that);case CoreEvent_PeopleJoined() when peopleJoined != null:
 return peopleJoined(_that);case CoreEvent_DeviceNamesChanged() when deviceNamesChanged != null:
 return deviceNamesChanged(_that);case CoreEvent_QuietDevicesChanged() when quietDevicesChanged != null:
-return quietDevicesChanged(_that);case CoreEvent_RemovePrompt() when removePrompt != null:
+return quietDevicesChanged(_that);case CoreEvent_WaitingPeopleChanged() when waitingPeopleChanged != null:
+return waitingPeopleChanged(_that);case CoreEvent_InviteMisused() when inviteMisused != null:
+return inviteMisused(_that);case CoreEvent_LobbyHeld() when lobbyHeld != null:
+return lobbyHeld(_that);case CoreEvent_FalseLobby() when falseLobby != null:
+return falseLobby(_that);case CoreEvent_RemovePrompt() when removePrompt != null:
 return removePrompt(_that);case CoreEvent_OutOfSync() when outOfSync != null:
 return outOfSync(_that);case CoreEvent_IdentityKeyChanged() when identityKeyChanged != null:
 return identityKeyChanged(_that);case CoreEvent_ServerIdentityError() when serverIdentityError != null:
@@ -1259,7 +1271,7 @@ return other(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatMessage message)?  message,TResult Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult Function( PlatformInt64 chatId)?  reactionsChanged,TResult Function()?  chatsChanged,TResult Function( PlatformInt64 chatId)?  chatRead,TResult Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult Function()?  mutePrefsChanged,TResult Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult Function()?  rejoined,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult Function()?  readdQuestionsChanged,TResult Function( PlatformInt64 chatId,  List<UserRef> users)?  peopleJoined,TResult Function()?  deviceNamesChanged,TResult Function()?  quietDevicesChanged,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult Function( PlatformInt64 chatId)?  outOfSync,TResult Function( UserRef user)?  identityKeyChanged,TResult Function()?  serverIdentityError,TResult Function( String minAppVersion)?  updateRequired,TResult Function()?  removed,TResult Function()?  joinedGroup,TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult Function( String reason)?  commitRefused,TResult Function( ReaddAnswer outcome)?  readdRequested,TResult Function( ConnectionStatus status)?  connection,TResult Function( UserRef? user)?  presenceChanged,TResult Function( PlatformInt64 chatId,  UserRef user)?  gamesOffRemoved,TResult Function()?  other,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatMessage message)?  message,TResult Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult Function( PlatformInt64 chatId)?  reactionsChanged,TResult Function()?  chatsChanged,TResult Function( PlatformInt64 chatId)?  chatRead,TResult Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult Function()?  mutePrefsChanged,TResult Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult Function()?  rejoined,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult Function()?  readdQuestionsChanged,TResult Function( PlatformInt64 chatId,  List<UserRef> users)?  peopleJoined,TResult Function()?  deviceNamesChanged,TResult Function()?  quietDevicesChanged,TResult Function()?  waitingPeopleChanged,TResult Function( UserRef user)?  inviteMisused,TResult Function( UserRef user)?  lobbyHeld,TResult Function()?  falseLobby,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult Function( PlatformInt64 chatId)?  outOfSync,TResult Function( UserRef user)?  identityKeyChanged,TResult Function()?  serverIdentityError,TResult Function( String minAppVersion)?  updateRequired,TResult Function()?  removed,TResult Function()?  joinedGroup,TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult Function( String reason)?  commitRefused,TResult Function( ReaddAnswer outcome)?  readdRequested,TResult Function( ConnectionStatus status)?  connection,TResult Function( UserRef? user)?  presenceChanged,TResult Function( PlatformInt64 chatId,  UserRef user)?  gamesOffRemoved,TResult Function()?  other,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
 return message(_that.message);case CoreEvent_SendStatus() when sendStatus != null:
@@ -1278,7 +1290,11 @@ return readdPrompt(_that.chatId,_that.user,_that.device);case CoreEvent_ReaddQue
 return readdQuestionsChanged();case CoreEvent_PeopleJoined() when peopleJoined != null:
 return peopleJoined(_that.chatId,_that.users);case CoreEvent_DeviceNamesChanged() when deviceNamesChanged != null:
 return deviceNamesChanged();case CoreEvent_QuietDevicesChanged() when quietDevicesChanged != null:
-return quietDevicesChanged();case CoreEvent_RemovePrompt() when removePrompt != null:
+return quietDevicesChanged();case CoreEvent_WaitingPeopleChanged() when waitingPeopleChanged != null:
+return waitingPeopleChanged();case CoreEvent_InviteMisused() when inviteMisused != null:
+return inviteMisused(_that.user);case CoreEvent_LobbyHeld() when lobbyHeld != null:
+return lobbyHeld(_that.user);case CoreEvent_FalseLobby() when falseLobby != null:
+return falseLobby();case CoreEvent_RemovePrompt() when removePrompt != null:
 return removePrompt(_that.chatId,_that.user,_that.device);case CoreEvent_OutOfSync() when outOfSync != null:
 return outOfSync(_that.chatId);case CoreEvent_IdentityKeyChanged() when identityKeyChanged != null:
 return identityKeyChanged(_that.user);case CoreEvent_ServerIdentityError() when serverIdentityError != null:
@@ -1310,7 +1326,7 @@ return other();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatMessage message)  message,required TResult Function( PlatformInt64 id,  SendState status)  sendStatus,required TResult Function( UserRef user,  String? displayName,  String? about)  profileChanged,required TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)  unreadable,required TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)  gap,required TResult Function( PlatformInt64 chatId)  reactionsChanged,required TResult Function()  chatsChanged,required TResult Function( PlatformInt64 chatId)  chatRead,required TResult Function( PlatformInt64 chatId,  Uint8List gameId)  gameChanged,required TResult Function()  mutePrefsChanged,required TResult Function( PlatformInt64 missedSinceMs)  removedForInactivity,required TResult Function()  rejoined,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  readdPrompt,required TResult Function()  readdQuestionsChanged,required TResult Function( PlatformInt64 chatId,  List<UserRef> users)  peopleJoined,required TResult Function()  deviceNamesChanged,required TResult Function()  quietDevicesChanged,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  removePrompt,required TResult Function( PlatformInt64 chatId)  outOfSync,required TResult Function( UserRef user)  identityKeyChanged,required TResult Function()  serverIdentityError,required TResult Function( String minAppVersion)  updateRequired,required TResult Function()  removed,required TResult Function()  joinedGroup,required TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)  membersChanged,required TResult Function( String reason)  commitRefused,required TResult Function( ReaddAnswer outcome)  readdRequested,required TResult Function( ConnectionStatus status)  connection,required TResult Function( UserRef? user)  presenceChanged,required TResult Function( PlatformInt64 chatId,  UserRef user)  gamesOffRemoved,required TResult Function()  other,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatMessage message)  message,required TResult Function( PlatformInt64 id,  SendState status)  sendStatus,required TResult Function( UserRef user,  String? displayName,  String? about)  profileChanged,required TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)  unreadable,required TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)  gap,required TResult Function( PlatformInt64 chatId)  reactionsChanged,required TResult Function()  chatsChanged,required TResult Function( PlatformInt64 chatId)  chatRead,required TResult Function( PlatformInt64 chatId,  Uint8List gameId)  gameChanged,required TResult Function()  mutePrefsChanged,required TResult Function( PlatformInt64 missedSinceMs)  removedForInactivity,required TResult Function()  rejoined,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  readdPrompt,required TResult Function()  readdQuestionsChanged,required TResult Function( PlatformInt64 chatId,  List<UserRef> users)  peopleJoined,required TResult Function()  deviceNamesChanged,required TResult Function()  quietDevicesChanged,required TResult Function()  waitingPeopleChanged,required TResult Function( UserRef user)  inviteMisused,required TResult Function( UserRef user)  lobbyHeld,required TResult Function()  falseLobby,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  removePrompt,required TResult Function( PlatformInt64 chatId)  outOfSync,required TResult Function( UserRef user)  identityKeyChanged,required TResult Function()  serverIdentityError,required TResult Function( String minAppVersion)  updateRequired,required TResult Function()  removed,required TResult Function()  joinedGroup,required TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)  membersChanged,required TResult Function( String reason)  commitRefused,required TResult Function( ReaddAnswer outcome)  readdRequested,required TResult Function( ConnectionStatus status)  connection,required TResult Function( UserRef? user)  presenceChanged,required TResult Function( PlatformInt64 chatId,  UserRef user)  gamesOffRemoved,required TResult Function()  other,}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message():
 return message(_that.message);case CoreEvent_SendStatus():
@@ -1329,7 +1345,11 @@ return readdPrompt(_that.chatId,_that.user,_that.device);case CoreEvent_ReaddQue
 return readdQuestionsChanged();case CoreEvent_PeopleJoined():
 return peopleJoined(_that.chatId,_that.users);case CoreEvent_DeviceNamesChanged():
 return deviceNamesChanged();case CoreEvent_QuietDevicesChanged():
-return quietDevicesChanged();case CoreEvent_RemovePrompt():
+return quietDevicesChanged();case CoreEvent_WaitingPeopleChanged():
+return waitingPeopleChanged();case CoreEvent_InviteMisused():
+return inviteMisused(_that.user);case CoreEvent_LobbyHeld():
+return lobbyHeld(_that.user);case CoreEvent_FalseLobby():
+return falseLobby();case CoreEvent_RemovePrompt():
 return removePrompt(_that.chatId,_that.user,_that.device);case CoreEvent_OutOfSync():
 return outOfSync(_that.chatId);case CoreEvent_IdentityKeyChanged():
 return identityKeyChanged(_that.user);case CoreEvent_ServerIdentityError():
@@ -1357,7 +1377,7 @@ return other();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatMessage message)?  message,TResult? Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult? Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult? Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult? Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult? Function( PlatformInt64 chatId)?  reactionsChanged,TResult? Function()?  chatsChanged,TResult? Function( PlatformInt64 chatId)?  chatRead,TResult? Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult? Function()?  mutePrefsChanged,TResult? Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult? Function()?  rejoined,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult? Function()?  readdQuestionsChanged,TResult? Function( PlatformInt64 chatId,  List<UserRef> users)?  peopleJoined,TResult? Function()?  deviceNamesChanged,TResult? Function()?  quietDevicesChanged,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult? Function( PlatformInt64 chatId)?  outOfSync,TResult? Function( UserRef user)?  identityKeyChanged,TResult? Function()?  serverIdentityError,TResult? Function( String minAppVersion)?  updateRequired,TResult? Function()?  removed,TResult? Function()?  joinedGroup,TResult? Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult? Function( String reason)?  commitRefused,TResult? Function( ReaddAnswer outcome)?  readdRequested,TResult? Function( ConnectionStatus status)?  connection,TResult? Function( UserRef? user)?  presenceChanged,TResult? Function( PlatformInt64 chatId,  UserRef user)?  gamesOffRemoved,TResult? Function()?  other,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatMessage message)?  message,TResult? Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult? Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult? Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult? Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult? Function( PlatformInt64 chatId)?  reactionsChanged,TResult? Function()?  chatsChanged,TResult? Function( PlatformInt64 chatId)?  chatRead,TResult? Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult? Function()?  mutePrefsChanged,TResult? Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult? Function()?  rejoined,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult? Function()?  readdQuestionsChanged,TResult? Function( PlatformInt64 chatId,  List<UserRef> users)?  peopleJoined,TResult? Function()?  deviceNamesChanged,TResult? Function()?  quietDevicesChanged,TResult? Function()?  waitingPeopleChanged,TResult? Function( UserRef user)?  inviteMisused,TResult? Function( UserRef user)?  lobbyHeld,TResult? Function()?  falseLobby,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult? Function( PlatformInt64 chatId)?  outOfSync,TResult? Function( UserRef user)?  identityKeyChanged,TResult? Function()?  serverIdentityError,TResult? Function( String minAppVersion)?  updateRequired,TResult? Function()?  removed,TResult? Function()?  joinedGroup,TResult? Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult? Function( String reason)?  commitRefused,TResult? Function( ReaddAnswer outcome)?  readdRequested,TResult? Function( ConnectionStatus status)?  connection,TResult? Function( UserRef? user)?  presenceChanged,TResult? Function( PlatformInt64 chatId,  UserRef user)?  gamesOffRemoved,TResult? Function()?  other,}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
 return message(_that.message);case CoreEvent_SendStatus() when sendStatus != null:
@@ -1376,7 +1396,11 @@ return readdPrompt(_that.chatId,_that.user,_that.device);case CoreEvent_ReaddQue
 return readdQuestionsChanged();case CoreEvent_PeopleJoined() when peopleJoined != null:
 return peopleJoined(_that.chatId,_that.users);case CoreEvent_DeviceNamesChanged() when deviceNamesChanged != null:
 return deviceNamesChanged();case CoreEvent_QuietDevicesChanged() when quietDevicesChanged != null:
-return quietDevicesChanged();case CoreEvent_RemovePrompt() when removePrompt != null:
+return quietDevicesChanged();case CoreEvent_WaitingPeopleChanged() when waitingPeopleChanged != null:
+return waitingPeopleChanged();case CoreEvent_InviteMisused() when inviteMisused != null:
+return inviteMisused(_that.user);case CoreEvent_LobbyHeld() when lobbyHeld != null:
+return lobbyHeld(_that.user);case CoreEvent_FalseLobby() when falseLobby != null:
+return falseLobby();case CoreEvent_RemovePrompt() when removePrompt != null:
 return removePrompt(_that.chatId,_that.user,_that.device);case CoreEvent_OutOfSync() when outOfSync != null:
 return outOfSync(_that.chatId);case CoreEvent_IdentityKeyChanged() when identityKeyChanged != null:
 return identityKeyChanged(_that.user);case CoreEvent_ServerIdentityError() when serverIdentityError != null:
@@ -2365,6 +2389,204 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
   return 'CoreEvent.quietDevicesChanged()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class CoreEvent_WaitingPeopleChanged extends CoreEvent {
+  const CoreEvent_WaitingPeopleChanged(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEvent_WaitingPeopleChanged);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'CoreEvent.waitingPeopleChanged()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class CoreEvent_InviteMisused extends CoreEvent {
+  const CoreEvent_InviteMisused({required this.user}): super._();
+  
+
+/// Who came in.
+ final  UserRef user;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CoreEvent_InviteMisusedCopyWith<CoreEvent_InviteMisused> get copyWith => _$CoreEvent_InviteMisusedCopyWithImpl<CoreEvent_InviteMisused>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEvent_InviteMisused&&(identical(other.user, user) || other.user == user));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,user);
+
+@override
+String toString() {
+  return 'CoreEvent.inviteMisused(user: $user)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CoreEvent_InviteMisusedCopyWith<$Res> implements $CoreEventCopyWith<$Res> {
+  factory $CoreEvent_InviteMisusedCopyWith(CoreEvent_InviteMisused value, $Res Function(CoreEvent_InviteMisused) _then) = _$CoreEvent_InviteMisusedCopyWithImpl;
+@useResult
+$Res call({
+ UserRef user
+});
+
+
+
+
+}
+/// @nodoc
+class _$CoreEvent_InviteMisusedCopyWithImpl<$Res>
+    implements $CoreEvent_InviteMisusedCopyWith<$Res> {
+  _$CoreEvent_InviteMisusedCopyWithImpl(this._self, this._then);
+
+  final CoreEvent_InviteMisused _self;
+  final $Res Function(CoreEvent_InviteMisused) _then;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? user = null,}) {
+  return _then(CoreEvent_InviteMisused(
+user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
+as UserRef,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CoreEvent_LobbyHeld extends CoreEvent {
+  const CoreEvent_LobbyHeld({required this.user}): super._();
+  
+
+/// The admin.
+ final  UserRef user;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CoreEvent_LobbyHeldCopyWith<CoreEvent_LobbyHeld> get copyWith => _$CoreEvent_LobbyHeldCopyWithImpl<CoreEvent_LobbyHeld>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEvent_LobbyHeld&&(identical(other.user, user) || other.user == user));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,user);
+
+@override
+String toString() {
+  return 'CoreEvent.lobbyHeld(user: $user)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CoreEvent_LobbyHeldCopyWith<$Res> implements $CoreEventCopyWith<$Res> {
+  factory $CoreEvent_LobbyHeldCopyWith(CoreEvent_LobbyHeld value, $Res Function(CoreEvent_LobbyHeld) _then) = _$CoreEvent_LobbyHeldCopyWithImpl;
+@useResult
+$Res call({
+ UserRef user
+});
+
+
+
+
+}
+/// @nodoc
+class _$CoreEvent_LobbyHeldCopyWithImpl<$Res>
+    implements $CoreEvent_LobbyHeldCopyWith<$Res> {
+  _$CoreEvent_LobbyHeldCopyWithImpl(this._self, this._then);
+
+  final CoreEvent_LobbyHeld _self;
+  final $Res Function(CoreEvent_LobbyHeld) _then;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? user = null,}) {
+  return _then(CoreEvent_LobbyHeld(
+user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
+as UserRef,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CoreEvent_FalseLobby extends CoreEvent {
+  const CoreEvent_FalseLobby(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEvent_FalseLobby);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'CoreEvent.falseLobby()';
 }
 
 

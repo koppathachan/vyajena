@@ -11,7 +11,7 @@
 // Authentication (wire-transport: Session authentication): every RPC in every
 // service requires a valid session token in the `authorization` metadata, as
 // `Bearer <session_token>`, except `GetServerInfo`, `Register`,
-// `RegisterService`, `GetChallenge` and `Authenticate` in this service. A missing or expired token is rejected with
+// `GetInvite`, `RegisterService`, `GetChallenge` and `Authenticate` in this service. A missing or expired token is rejected with
 // `UNAUTHENTICATED`.
 syntax = "proto3";
 
@@ -32,6 +32,11 @@ service Devices {
   // Unauthenticated. Signup of a user's first device with an invite
   // (device-identity: Signup with an invite).
   rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Unauthenticated. What a joining device needs to sign its claim, by the code
+  // of a usable invite (invite-proof: The joining device proves it holds the
+  // invite). `NOT_FOUND` for a code that is unknown, used, revoked or expired.
+  rpc GetInvite(GetInviteRequest) returns (GetInviteResponse);
 
   // Unauthenticated. Registers the device of the server's service account, the
   // game referee, with no invite (service-accounts: Service device registers
@@ -169,10 +174,33 @@ message RegisterRequest {
   bytes identity_public_key = 2;
   // A certificate for this device, signed by `identity_public_key`.
   SignedDeviceCertificate certificate = 3;
+  // invite-proof: The joining device proves it holds the invite (change
+  // `invite-proof`). The signed `InviteClaim`, in the one encoding
+  // `protocol::invite_proof` defines. Empty from an app that does not know it,
+  // and for an invite without an authorization; the user then waits for an
+  // admin.
+  bytes claim = 4;
 }
 
 message RegisterResponse {
   UserId user_id = 1;
+}
+
+message GetInviteRequest {
+  // `InvitePayload.invite_code`.
+  string invite_code = 1;
+}
+
+message GetInviteResponse {
+  // The signed `InviteAuthorization` stored with the invite; empty if it has
+  // none.
+  bytes authorization = 1;
+  // The owner-admin's user id and identity public key, for a paper invite, whose
+  // fingerprint covers them (invite-verified-identity: Paper invite is typeable
+  // and preserves pinned TLS). A device that has them from its invite ignores
+  // these.
+  UserId owner = 2;
+  bytes owner_identity_public_key = 3;
 }
 
 // service-accounts: Service device registers without an invite. Accepted only

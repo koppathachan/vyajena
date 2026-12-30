@@ -24,6 +24,7 @@ use crate::mls::group::{self as mls_group, wire};
 use crate::mls::verify::{LeafClaim, LeafProblem, members};
 use crate::mls::{MlsError, MlsProvider};
 use crate::pb;
+use protocol::invite_proof::InviteProof;
 
 /// A commit this device staged (pending in OpenMLS until the server answers).
 #[derive(Debug, Clone)]
@@ -54,12 +55,30 @@ pub struct CommitPlan {
     pub context: Option<openmls::prelude::Extensions<openmls::prelude::GroupContext>>,
     /// device-pause: what the commit changes in the paused list on purpose.
     pub paused: pause::PausePlan,
+    /// invite-proof: the invite proof the commit carries as authenticated data.
+    pub proof: Option<InviteProof>,
 }
 
 /// Stages a commit with `plan` plus every pending proposal (the server's
 /// Removes; OpenMLS commits the proposal store by reference). The paused list
 /// follows the devices that leave and come ([`pause::paused_after`]).
 pub fn stage(
+    group: &mut MlsGroup,
+    provider: &MlsProvider,
+    signer: &impl Signer,
+    plan: CommitPlan,
+) -> Result<StagedOwnCommit, MlsError> {
+    if let Some(proof) = &plan.proof {
+        group.set_aad(proof.to_bytes());
+    }
+    let staged = stage_plan(group, provider, signer, plan);
+    // OpenMLS keeps the data after a failed commit, and the next message would
+    // carry it.
+    group.set_aad(Vec::new());
+    staged
+}
+
+fn stage_plan(
     group: &mut MlsGroup,
     provider: &MlsProvider,
     signer: &impl Signer,

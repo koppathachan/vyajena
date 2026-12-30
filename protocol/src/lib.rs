@@ -26,6 +26,7 @@ pub mod games;
 pub mod group_membership;
 pub mod group_roster;
 pub mod hidden_game_groups;
+pub mod invite_proof;
 pub mod invite_verified_identity;
 pub mod key_directory;
 pub mod message_content;

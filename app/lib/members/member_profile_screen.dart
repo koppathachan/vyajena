@@ -20,6 +20,7 @@ import '../shell/avatars.dart';
 import '../shell/desktop_pane.dart';
 import 'contacts_tab.dart' show dmsUnavailableText;
 import 'member.dart';
+import 'safety_number.dart';
 import 'verified_badge.dart';
 
 /// Opens [member]'s profile: in the desktop shell's detail pane, else as a
@@ -321,7 +322,16 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
                 TextButton(
                   key: const Key('profile-retrust'),
                   onPressed: () async {
-                    await widget.core.acknowledgeIdentityKey(_user);
+                    try {
+                      await retrustUser(
+                        context,
+                        widget.core,
+                        _user,
+                        _names.short(_user),
+                      );
+                    } catch (error) {
+                      if (mounted) _tell(errorText(error));
+                    }
                     await _load();
                   },
                   child: const Text('Re-trust'),
@@ -332,7 +342,13 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
             const SizedBox(height: 8),
             Center(child: VerifiedBadge(status: _verified)),
           ],
-          const SizedBox(height: 32),
+          const SizedBox(height: 16),
+          SafetyNumberTile(
+            core: widget.core,
+            user: _user,
+            name: _loaded ? _names.short(_user) : _user.username,
+          ),
+          const SizedBox(height: 16),
           FilledButton.icon(
             key: ValueKey('message-${_user.username}'),
             onPressed: _blocked ? null : _message,

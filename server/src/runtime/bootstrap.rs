@@ -171,5 +171,6 @@ fn payload_for(
             .rotation_authority
             .map(|a| a.to_vec())
             .unwrap_or_default(),
+        ..Default::default()
     }
 }

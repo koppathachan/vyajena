@@ -68,6 +68,24 @@ impl Store {
         self.pin_identity(user_id, key, AccountClass::User, now)
     }
 
+    /// The pinned `key` of `user_id` is of an account of this class, whatever the
+    /// server said before.
+    pub fn set_account_class(
+        &self,
+        user_id: &str,
+        key: &[u8],
+        class: AccountClass,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE identity_keys SET account_class = ?3
+                 WHERE user_id = ?1 AND identity_key = ?2",
+                params![user_id, key, class.as_str()],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Pins `key` and the account class `class` the server served with it for
     /// `user_id` on first sight, or compares both with the pinned ones
     /// (service-accounts: Clients learn the account class with the identity

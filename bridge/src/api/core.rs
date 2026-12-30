@@ -23,7 +23,8 @@ use super::types::{
     PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform,
     QuietUserView, ReactionPose, ReaddQuestionView, ReportView, ReturnSettingView,
     SavedStickerView, ServerAdminsInfo, StickerSource, StickerText, UnfinishedGameView,
-    UpdateAdvisory, UserRef, VerifiedStatus, VyrdsSeatsInfo, VyrdsTableInfo, WaitingReturnView,
+    UpdateAdvisory, UserRef, VerifiedStatus, VyrdsSeatsInfo, VyrdsTableInfo, WaitingPersonView,
+    WaitingReturnView,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -697,6 +698,103 @@ impl Core {
     /// Admin: revokes an unused invite by its code.
     pub async fn revoke_invite(&self, code: String) -> Result<(), CoreError> {
         forward(self.client.revoke_invite(&code).await)
+    }
+
+    /// Admin: a new invite for `username` in place of the open one, whichever
+    /// phone made that.
+    pub async fn replace_invite(&self, username: String) -> Result<InviteInfo, CoreError> {
+        Ok(map::invite(forward(
+            self.client.replace_invite(&username).await,
+        )?))
+    }
+
+    // --- invite-proof: who may invite, who waits, safety numbers ---
+
+    /// The people whose invites let somebody in without the admin's phone; unset
+    /// until a lobby admin confirmed them with `set_inviters`.
+    pub fn inviters(&self) -> Result<Option<Vec<UserRef>>, CoreError> {
+        Ok(forward(self.client.inviters())?.map(|people| people.iter().map(map::user).collect()))
+    }
+
+    /// The members whose app must update before the inviters can be confirmed.
+    pub fn people_with_old_apps(&self) -> Result<Vec<UserRef>, CoreError> {
+        Ok(forward(self.client.people_with_old_apps())?
+            .iter()
+            .map(map::user)
+            .collect())
+    }
+
+    /// Lobby admin: confirms who may invite.
+    pub async fn set_inviters(&self, people: Vec<UserRef>) -> Result<(), CoreError> {
+        let people: Vec<UserId> = people.iter().map(map::user_id).collect();
+        forward(self.client.set_inviters(&people).await)
+    }
+
+    /// Admin: the people nothing proves an invite for.
+    pub fn waiting_people(&self) -> Result<Vec<WaitingPersonView>, CoreError> {
+        Ok(forward(self.client.waiting_people())?
+            .into_iter()
+            .map(map::waiting_person)
+            .collect())
+    }
+
+    /// Admin: turns a waiting person away.
+    pub async fn refuse_waiting(&self, user: UserRef) -> Result<(), CoreError> {
+        forward(self.client.refuse_waiting(&map::user_id(&user)).await)
+    }
+
+    /// The safety number of this user or of a person this device knows, as its
+    /// groups of digits.
+    pub fn safety_number(&self, user: UserRef) -> Result<Option<Vec<String>>, CoreError> {
+        Ok(forward(self.client.safety_number(&map::user_id(&user)))?
+            .map(|number| number.groups().map(str::to_owned).collect()))
+    }
+
+    /// Begins comparing the safety number of `user`. The positions of the groups
+    /// to type for `confirm_typed`, counted from 0; unset after too many wrong
+    /// entries, when only `confirm_whole` is left.
+    pub async fn begin_comparison(&self, user: UserRef) -> Result<Option<Vec<i32>>, CoreError> {
+        let comparison = forward(self.client.begin_comparison(&map::user_id(&user)).await)?;
+        Ok(comparison
+            .groups
+            .map(|groups| groups.iter().map(|group| *group as i32).collect()))
+    }
+
+    /// Ends a comparison with the groups it asked for, in order. `true`: they
+    /// match, and the person is let in or trusted.
+    pub async fn confirm_typed(
+        &self,
+        user: UserRef,
+        groups: Vec<String>,
+    ) -> Result<bool, CoreError> {
+        let groups = groups.try_into().map_err(|_| {
+            CoreError::new(CoreErrorKind::InvalidPayload, "the wrong number of groups")
+        })?;
+        forward(
+            self.client
+                .confirm_typed(&map::user_id(&user), &groups)
+                .await,
+        )
+    }
+
+    /// Ends a comparison with the whole number.
+    pub async fn confirm_whole(&self, user: UserRef, digits: String) -> Result<bool, CoreError> {
+        forward(
+            self.client
+                .confirm_whole(&map::user_id(&user), &digits)
+                .await,
+        )
+    }
+
+    /// The admin whose lobby this device stays out of until their safety number
+    /// was compared.
+    pub fn held_admin(&self) -> Result<Option<UserRef>, CoreError> {
+        Ok(forward(self.client.held_admin())?.as_ref().map(map::user))
+    }
+
+    /// The user does not recognise the held lobby's admin: stay out of it.
+    pub async fn refuse_held_admin(&self, user: UserRef) -> Result<(), CoreError> {
+        forward(self.client.refuse_held_admin(&map::user_id(&user)).await)
     }
 
     // --- invite-verified-identity: badges and the challenge flow ---

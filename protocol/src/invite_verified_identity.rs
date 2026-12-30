@@ -116,7 +116,7 @@ pub struct AttestationFields<'a> {
     pub issued_at: i64,
 }
 
-fn put_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
+pub(crate) fn put_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
     out.extend_from_slice(bytes);
 }
@@ -182,7 +182,7 @@ pub fn verify_attestation(
 /// exact strictness and weak-key rejection of
 /// [`crate::device_identity::verify_device_certificate`]. (`verify_device_certificate` prepends its own
 /// context, so it cannot be called directly here.)
-fn verify_device_certificate_like(
+pub(crate) fn verify_device_certificate_like(
     identity_public_key: &[u8],
     signing_input: &[u8],
     signature: &[u8],
@@ -372,7 +372,7 @@ pub fn pin_fingerprint_grouped(tls_spki_sha256: &[u8]) -> String {
 /// compare equal. Also maps the digits `0`/`1`/`8` that writers confuse with
 /// `O`/`I`/`B` — base32 (RFC 4648) has no `0`/`1`/`8`, so this forgives the
 /// common slips.
-fn normalize_typed_fingerprint(typed: &str) -> String {
+pub(crate) fn normalize_typed_fingerprint(typed: &str) -> String {
     typed
         .chars()
         .filter(|c| !c.is_ascii_whitespace() && *c != '-')

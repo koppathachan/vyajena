@@ -117,6 +117,8 @@
 //!                                        #   paused ones still return by themselves.
 //! pause_return_limit = 15552000          # 180 days: a device paused for longer
 //!                                        #   returns only after a person agreed.
+//! offer_interval = 10                    # a newcomer is offered to the next
+//!                                        # lobby device after this long
 //! stream_idle_timeout = 90               # seconds idle before a stream is reaped.
 //! http2_keepalive_interval = 30          # seconds between HTTP/2 keepalive PINGs.
 //! http2_keepalive_timeout = 20           # seconds before an unanswered PING closes it.
@@ -303,6 +305,9 @@ pub struct Limits {
     pub http2_keepalive_timeout: Duration,
     /// How long a created invite is usable (`INVITE_TTL`).
     pub invite_ttl: Duration,
+    /// How long a newcomer waits for one lobby device to let it in before the
+    /// next is asked (`OFFER_INTERVAL`).
+    pub offer_interval: Duration,
     /// How long a stored blob is kept (`BLOB_TTL`).
     pub blob_ttl: Duration,
     /// Auth challenge validity (`CHALLENGE_TTL`).
@@ -361,6 +366,7 @@ impl Default for Limits {
             http2_keepalive_interval: protocol::wire_transport::HTTP2_KEEPALIVE_INTERVAL,
             http2_keepalive_timeout: protocol::wire_transport::HTTP2_KEEPALIVE_TIMEOUT,
             invite_ttl: protocol::device_identity::INVITE_TTL,
+            offer_interval: protocol::invite_proof::OFFER_INTERVAL,
             blob_ttl: protocol::blob_store::BLOB_TTL,
             challenge_ttl: protocol::wire_transport::CHALLENGE_TTL,
             dedup_min_retention: protocol::message_delivery::DEDUP_MIN_RETENTION,
@@ -485,6 +491,7 @@ pub mod field {
         "queue_cap",
         "pause_enabled",
         "pause_return_limit",
+        "offer_interval",
         "stream_idle_timeout",
         "http2_keepalive_interval",
         "http2_keepalive_timeout",
@@ -770,6 +777,9 @@ fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     }
     if let Some(n) = pos_int(sub, "invite_ttl")? {
         limits.invite_ttl = Duration::from_secs(n);
+    }
+    if let Some(n) = pos_int(sub, "offer_interval")? {
+        limits.offer_interval = Duration::from_secs(n);
     }
     if let Some(n) = pos_int(sub, "blob_ttl")? {
         limits.blob_ttl = Duration::from_secs(n);

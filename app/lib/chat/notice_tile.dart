@@ -42,6 +42,9 @@ String noticeText(
         : 'A message from ${name(sender)} could not be read.',
   GamesOffRemovedNotice(:final user) =>
     '${name(user)} turned games off and was removed from games here.',
+  InviteMisusedNotice(:final user) =>
+    '⚠️ ${name(user)} came in with an invite that was revoked or already used. '
+        'Compare safety numbers, or remove them.',
   CommitRefusedNotice(:final reason) =>
     'This phone stopped following the group until it is added again: '
         '$reason',
@@ -73,6 +76,7 @@ bool _holdsUserText(Notice notice) => switch (notice) {
   UnreadableNotice(:final sender) => sender != null,
   KeyChangedNotice() ||
   GamesOffRemovedNotice() ||
+  InviteMisusedNotice() ||
   CommitRefusedNotice() ||
   MemberNotice() ||
   InactivityNotice() => true,
@@ -107,6 +111,7 @@ class NoticeTile extends StatelessWidget {
             !(notice as KeyChangedNotice).acknowledged ||
         notice is ServerIdentityNotice ||
         notice is DeviceRemovedNotice ||
+        notice is InviteMisusedNotice ||
         notice is CommitRefusedNotice;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),

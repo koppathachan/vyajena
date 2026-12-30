@@ -167,6 +167,8 @@ fn invites_and_link_approvals_carry_the_authority_and_older_ones_still_decode() 
         tls_rotation_authority: Some([2; 32]),
         code: "code".to_owned(),
         user: UserId::new("erin", "chat"),
+        secret: None,
+        owner: None,
     };
     assert_eq!(Invite::decode(&invite.encode()), Ok(invite.clone()));
     let older = Invite {
@@ -185,6 +187,11 @@ fn invites_and_link_approvals_carry_the_authority_and_older_ones_still_decode() 
         tls_pin: [1; 32],
         tls_rotation_authority: Some([2; 32]),
         user: UserId::new("akira", "chat"),
+        identity_key: Some([3; 32]),
+        owner: Some(client::identity::Owner {
+            user: UserId::new("alice", "chat"),
+            identity_key: [4; 32],
+        }),
     };
     assert_eq!(LinkApproval::decode(&approval.encode()), Ok(approval));
 
