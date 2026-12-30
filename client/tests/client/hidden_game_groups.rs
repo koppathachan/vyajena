@@ -614,11 +614,16 @@ async fn removing_bob_from_a_named_group_removes_him_from_its_game_group() {
         holds(&admin.client, &alice.user()),
         "Alice is still in the game group"
     );
-    assert_eq!(
-        outcome_on(&admin, weekend),
-        Some(GameOutcome::Void),
-        "Bob's removal voids the game: no winner, nobody resigned"
-    );
+    // The core records the removal after it merged the commit: no winner, nobody
+    // resigned.
+    admin
+        .wait_until("Bob's removal voids the game", |_| {
+            outcome_on(&admin, weekend) == Some(GameOutcome::Void)
+        })
+        .await;
+    alice
+        .wait_until("alice joined Weekend", |c| named(c).is_some())
+        .await;
     let alice_weekend = named(&alice.client).expect("alice's Weekend");
     alice
         .wait_until("alice sees the game cancelled", |_| {

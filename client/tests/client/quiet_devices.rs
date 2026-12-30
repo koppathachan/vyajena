@@ -119,12 +119,12 @@ async fn an_admin_lists_dismisses_nudges_and_evicts() {
         .map(|entry| (entry.user.clone(), entry.quiet_count, entry.device_count))
         .collect();
     assert_eq!(counts, [(user("bob"), 1, 2), (user("carol"), 1, 1)]);
-    assert!(
-        admin
-            .events()
-            .iter()
-            .any(|e| matches!(e, Event::QuietDevicesChanged))
-    );
+    // The core stores the list before it tells the app.
+    admin
+        .wait_event("the list changed", |e| {
+            matches!(e, Event::QuietDevicesChanged)
+        })
+        .await;
     assert_eq!(admin.client.new_quiet_devices().check("new"), 2);
     admin.client.quiet_devices_announced().check("told");
     assert!(bob.client.quiet_devices().check("no admin").is_empty());
