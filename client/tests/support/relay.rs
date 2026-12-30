@@ -181,6 +181,11 @@ impl Relay {
         }
     }
 
+    /// Closes new connections at once; the open ones go on.
+    pub fn refuse_new(&self) {
+        self.shared.up.store(false, Ordering::SeqCst);
+    }
+
     /// Forwards connections again.
     pub fn restore(&self) {
         self.shared.up.store(true, Ordering::SeqCst);

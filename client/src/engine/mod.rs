@@ -84,6 +84,7 @@ use protocol::service_accounts::AccountClass;
 
 pub(crate) use guard::EngineGuard;
 pub(crate) use hidden_game_groups::ParentFacts;
+use hidden_game_groups::record_game_removals;
 pub(crate) use jobs::Job;
 
 use step::{EnvelopeKind, Input, OwnCommit, Sequenced};
@@ -2197,21 +2198,36 @@ impl Engine {
             None => returning.map(|(user, _)| user),
         };
         let admins_before = mls_group::admin_set(group.extensions());
-        let merged = self
-            .store()
-            .transaction(|| -> Result<Vec<Member>, EngineError> {
-                for (user, key) in &repinned {
-                    self.store()
-                        .repin_identity_key(&user.to_string(), key, now)?;
-                }
-                group
-                    .merge_staged_commit(self.store().mls(), *staged)
-                    .map_err(|e| MlsError::new("merging a commit", e))?;
-                self.store().set_processed_seq_in(&envelope.group_id, seq)?;
-                Ok(automatic_changes(self.store(), &review, now)?)
-            });
-        let automatic = match merged {
-            Ok(automatic) => automatic,
+        let game_chat = self.chat_of_game_group(group)?;
+        let merged =
+            self.store()
+                .transaction(|| -> Result<(Vec<Member>, Option<i64>), EngineError> {
+                    for (user, key) in &repinned {
+                        self.store()
+                            .repin_identity_key(&user.to_string(), key, now)?;
+                    }
+                    group
+                        .merge_staged_commit(self.store().mls(), *staged)
+                        .map_err(|e| MlsError::new("merging a commit", e))?;
+                    self.store().set_processed_seq_in(&envelope.group_id, seq)?;
+                    let left_games = match game_chat {
+                        Some(chat)
+                            if record_game_removals(
+                                self.store(),
+                                chat,
+                                group,
+                                &review.evicted_users(),
+                                seq,
+                            )? =>
+                        {
+                            Some(chat)
+                        }
+                        _ => None,
+                    };
+                    Ok((automatic_changes(self.store(), &review, now)?, left_games))
+                });
+        let (automatic, left_games) = match merged {
+            Ok(merged) => merged,
             Err(error) => {
                 if let Some(reloaded) = mls_group::load(self.store().mls(), &envelope.group_id)? {
                     *group = reloaded;
@@ -2236,7 +2252,9 @@ impl Engine {
         if mls_group::admin_set(group.extensions()) != admins_before {
             self.emit(Event::ChatsChanged);
         }
-        self.record_game_removals(group, &review.evicted_users(), seq)?;
+        if let Some(chat) = left_games {
+            self.game_removals_recorded(chat)?;
+        }
         if review.self_removed && review.paused.is_empty() {
             self.settle_readds_in(&envelope.group_id)?;
         } else {
@@ -2966,8 +2984,12 @@ impl Engine {
         let admins_before = self
             .group_ref(&group_id)
             .and_then(|g| mls_group::admin_set(g.extensions()));
+        let game_chat = self
+            .group_ref(&group_id)
+            .map_or(Ok(None), |group| self.chat_of_game_group(group));
         let merged = match self.group_mut(&group_id) {
             Some(group) => store.transaction(|| -> Result<_, EngineError> {
+                let game_chat = game_chat?;
                 let server_index = mls_group::pi_sender_index(group.extensions(), &server);
                 let review = group
                     .pending_commit()
@@ -2983,12 +3005,26 @@ impl Engine {
                 if had_path {
                     store.set_own_leaf_updated_in(&group_id, now)?;
                 }
+                let left_games = match (game_chat, own.accepted) {
+                    (Some(chat), Some(seq))
+                        if record_game_removals(
+                            &store,
+                            chat,
+                            group,
+                            &review.evicted_users(),
+                            seq,
+                        )? =>
+                    {
+                        Some(chat)
+                    }
+                    _ => None,
+                };
                 let automatic = automatic_changes(&store, &review, now)?;
-                Ok((review, automatic))
+                Ok((review, automatic, left_games))
             }),
-            None => Ok((verify::CommitReview::default(), Vec::new())),
+            None => Ok((verify::CommitReview::default(), Vec::new(), None)),
         };
-        let (review, automatic) = match merged {
+        let (review, automatic, left_games) = match merged {
             Ok(merged) => merged,
             Err(error) => {
                 self.reload_group_in(&group_id)?;
@@ -3015,8 +3051,8 @@ impl Engine {
             automatic,
         );
         self.games_off_removed(&group_id, &removed);
-        if let (Some(group), Some(seq)) = (self.group_ref(&group_id), own.accepted) {
-            self.record_game_removals(group, &removed, seq)?;
+        if let Some(chat) = left_games {
+            self.game_removals_recorded(chat)?;
         }
         if let Some(group) = self.group_ref(&group_id) {
             self.settle_readds(group)?;
