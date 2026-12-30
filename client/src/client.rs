@@ -3282,7 +3282,8 @@ impl Client {
     /// Deletes the stored chat message `id` in chat `chat` for everyone
     /// (message-deletion: Who may delete). An own message the server never
     /// accepted (still `sending` or `failed`) is cleared locally in any chat —
-    /// a cancel-send + remove with no tombstone, since no peer ever saw it. For
+    /// a cancel-send + remove with no tombstone, a failed tombstone and a delete
+    /// still waiting included. For
     /// a delivered (accepted) message: in the lobby and named groups only an
     /// admin device may delete, any message; in a DM only the user's own
     /// message. It queues a superseding `Content.Delete`, sent like any message;
@@ -3300,26 +3301,24 @@ impl Client {
             .store
             .message(id)?
             .ok_or(ClientError::NoSuchMessage)?;
-        // It must be a real, not-yet-deleted chat message in this chat.
-        if stored.chat != chat.0 || stored.deleted {
+        if stored.chat != chat.0 {
             return Err(ClientError::NoSuchMessage);
         }
+        let body = crate::messaging::decode(&stored.content).body;
+        // State the chat never shows is no message to delete.
         if matches!(
-            crate::messaging::decode(&stored.content).body,
+            body,
             Decoded::Profile(_)
                 | Decoded::GroupSettings { .. }
-                | Decoded::Delete(_)
                 | Decoded::Reaction(_)
                 | Decoded::GameGroupRequest
         ) {
             return Err(ClientError::NoSuchMessage);
         }
-        // delete-unsent: the sender may always clear their OWN message that the
-        // server never accepted (status `sending` or `failed`) — a local
-        // cancel-send + remove, with no tombstone and no admin gate, since no
-        // peer ever saw it. The outbox only ever sends rows that are still in
-        // the store, so removing the row cancels the pending send. A delivered
-        // (accepted) message still takes the coordinated tombstone path below.
+        // message-deletion: Sender clears their own unsent message. Asked before
+        // any other rule, so nothing the server never accepted can get stuck: a
+        // failed tombstone and a delete still waiting included. The outbox only
+        // sends rows still in the store, so removing the row cancels the send.
         if stored.outgoing
             && matches!(
                 stored.status,
@@ -3330,6 +3329,9 @@ impl Client {
                 self.wipe_media_of(&stored.content)?;
             }
             return Ok(id);
+        }
+        if stored.deleted || matches!(body, Decoded::Delete(_)) {
+            return Err(ClientError::NoSuchMessage);
         }
         let own_user = UserId::new(account.username.clone(), account.server_id.clone());
         // Who may delete: an admin in the lobby/named groups; the sender in a DM.

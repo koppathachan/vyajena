@@ -220,6 +220,9 @@ class _ChatScreenState extends State<ChatScreen> {
     _muteSub = widget.core.events.listen((event) {
       if (event is CoreEvent_MutePrefsChanged) _loadMuted();
       if (event is CoreEvent_ProfileChanged) _loadGamesOff();
+      if (event case CoreEvent_SendStatus(:final id, :final status)) {
+        _onDeleteStatus(id, status);
+      }
     });
     _scroll.addListener(_onScroll);
   }
@@ -838,10 +841,31 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// The deletes queued from this screen that the server has not answered.
+  final Set<int> _deletes = {};
+
+  /// Says when the server refused a delete, whose message stays (app-ui: An
+  /// unsent message always offers Delete).
+  void _onDeleteStatus(int id, SendState status) {
+    switch (status) {
+      case SendState_Accepted():
+        _deletes.remove(id);
+      case SendState_Failed(:final reason):
+        if (_deletes.remove(id) && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            typedSnackBar('Not deleted: ${failureReason(reason)}'),
+          );
+        }
+      case SendState_Sending() || SendState_OutOfSync():
+        break;
+    }
+  }
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await _model.deleteMessage(message.id);
+      final queued = await _model.deleteMessage(message.id);
+      if (queued != message.id) _deletes.add(queued);
     } catch (error) {
       messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
@@ -1023,14 +1047,15 @@ class _ChatScreenState extends State<ChatScreen> {
       };
 
   bool _canDelete(ChatMessage message, bool isGroup) {
+    // Asked before any other rule, so no message the server never accepted can
+    // get stuck, a failed tombstone included (app-ui: An unsent message always
+    // offers Delete).
+    if (_isUnsent(message)) return true;
     if (widget.core.removed.value ||
         message.body is ChatBody_Deleted ||
         isRefereeCard(message)) {
       return false;
     }
-    // A sender may always clear their own unsent message, even in a group
-    // where a delivered message is admin-only.
-    if (_isUnsent(message)) return true;
     return isGroup ? _model.admin : message.ownUser;
   }
 

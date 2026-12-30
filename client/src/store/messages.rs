@@ -136,6 +136,46 @@ pub(super) fn quiet_of(content: &[u8]) -> bool {
     )
 }
 
+/// Whether the encoded `Content` is a delete.
+fn is_delete(content: &[u8]) -> bool {
+    matches!(
+        crate::pb::Content::decode(content).map(|c| c.body),
+        Ok(Some(crate::pb::content::Body::Delete(_)))
+    )
+}
+
+/// Hides the own failed rows that show as deleted: refused deletes, and
+/// messages deleted after they had failed (run once, by a migration;
+/// message-deletion: Sender clears their own unsent message).
+pub(super) fn hide_failed_tombstones(conn: &rusqlite::Connection) -> Result<(), StoreError> {
+    let stuck: Vec<i64> = {
+        let mut stmt = conn.prepare(
+            "SELECT local_id, deleted, content FROM messages
+             WHERE outgoing = 1 AND status = 'failed' AND kind = 'chat' AND hidden = 0",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, bool>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+            ))
+        })?;
+        let mut stuck = Vec::new();
+        for row in rows {
+            let (id, deleted, content) = row?;
+            if deleted || is_delete(&content) {
+                stuck.push(id);
+            }
+        }
+        stuck
+    };
+    let mut hide = conn.prepare("UPDATE messages SET hidden = 1 WHERE local_id = ?1")?;
+    for id in stuck {
+        hide.execute(params![id])?;
+    }
+    Ok(())
+}
+
 /// Sets `quiet` on every stored received row from its content (run once, by
 /// the migrations that add the column and that make every game event quiet).
 pub(super) fn backfill_quiet(conn: &rusqlite::Connection) -> Result<(), StoreError> {
@@ -391,14 +431,19 @@ impl Store {
     }
 
     /// Marks an own message failed with `reason` (client-runtime: Send
-    /// status).
+    /// status). A failed delete is hidden too, so it shows no tombstone
+    /// (message-deletion: A refused delete leaves no tombstone).
     pub fn mark_failed(&self, id: MessageId, reason: &str) -> Result<(), StoreError> {
+        let is_delete = self
+            .message(id)?
+            .is_some_and(|message| is_delete(&message.content));
         self.update_sending(
             id,
             "UPDATE messages SET status = 'failed', failure = ?2,
-                                 sent_epoch = NULL, ciphertext = NULL
+                                 sent_epoch = NULL, ciphertext = NULL,
+                                 hidden = max(hidden, ?3)
              WHERE local_id = ?1 AND status = 'sending'",
-            params![id.0, reason],
+            params![id.0, reason, is_delete],
         )
     }
 

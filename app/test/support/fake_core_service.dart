@@ -702,6 +702,9 @@ class FakeCoreService extends CoreService {
   /// for an admin deleting another user's message in a group.
   bool deleteByAdmin = false;
 
+  /// The id of the last delete queued for a delivered message.
+  int? lastQueuedDelete;
+
   @override
   Future<int> deleteMessage(int chatId, int id) async {
     _call('deleteMessage', (chatId: chatId, id: id));
@@ -723,7 +726,7 @@ class FakeCoreService extends CoreService {
             original.status is SendState_OutOfSync);
     if (unsent) {
       messages.removeAt(index);
-      return _newId();
+      return id;
     }
     // A delete is final, DMs included: the message becomes a tombstone, with
     // nothing kept to reveal.
@@ -743,7 +746,7 @@ class FakeCoreService extends CoreService {
       status: original.status,
     );
     emit(CoreEvent.message(message: messages[index]));
-    return _newId();
+    return lastQueuedDelete = _newId();
   }
 
   @override

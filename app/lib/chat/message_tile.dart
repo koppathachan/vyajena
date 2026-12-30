@@ -55,7 +55,10 @@ String statusText(SendState status) => switch (status) {
 
 /// What a failed send says, in words: the server's rejection names and the
 /// core's own reasons become plain text; anything else is shown as it came.
-String failureText(String reason) {
+String failureText(String reason) => 'Not sent: ${failureReason(reason)}';
+
+/// Why the server or the core refused, in plain words.
+String failureReason(String reason) {
   final known = switch (reason) {
     'REJECTION_REASON_POLICY_VIOLATION' => 'the server refused it',
     'REJECTION_REASON_TOO_LARGE' => 'too large for the server',
@@ -66,7 +69,7 @@ String failureText(String reason) {
     'REJECTION_REASON_UNSPECIFIED' => 'the server refused it',
     _ => null,
   };
-  return 'Not sent: ${known ?? reason}';
+  return known ?? reason;
 }
 
 /// What the long-press sheet's reply entry says.
@@ -103,6 +106,10 @@ const videoQuote = 'Video';
 
 /// What the long-press sheet's Delete entry says (message-deletion).
 const deleteLabel = 'Delete';
+
+/// What the entry says on an own delete still waiting to be sent, whose message
+/// stays when it is cancelled (app-ui: An unsent message always offers Delete).
+const cancelDeleteLabel = 'Cancel delete';
 
 /// What the long-press sheet's Report entry says (moderation: Report a message).
 const reportLabel = 'Report';
@@ -426,7 +433,13 @@ class MessageTile extends StatelessWidget {
                 ListTile(
                   key: const Key('delete'),
                   leading: const Icon(Icons.delete_outline),
-                  title: const Text(deleteLabel),
+                  title: Text(
+                    message.outgoing &&
+                            message.body is ChatBody_Deleted &&
+                            message.status is! SendState_Failed
+                        ? cancelDeleteLabel
+                        : deleteLabel,
+                  ),
                   onTap: () => Navigator.of(context).pop('delete'),
                 ),
               if (onReport != null)
