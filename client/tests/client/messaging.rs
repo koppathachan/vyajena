@@ -545,7 +545,10 @@ async fn after_a_network_drop_messages_arrive_in_order() {
 // spec: group-membership/inactive-devices-are-kept-out
 #[tokio::test(flavor = "multi_thread")]
 async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
-    let server = TestServer::start().await;
+    // Pausing is off. With it on, a member's phone may pause Bob's laptop before
+    // it connects, and what is said until it has rejoined is never readable there
+    // (device-pause: A quiet device is paused; `self_rejoin.rs`).
+    let server = TestServer::start_with("[limits]\npause_enabled = false").await;
     let (mut admin, _alice, mut bob) = chat(&server).await;
     go_offline(&server, &bob).await;
 
