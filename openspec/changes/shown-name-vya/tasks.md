@@ -12,5 +12,5 @@
 ## 3. Checks
 
 - [x] 3.1 Update over 1.21.0 on an iOS simulator: account and chats are there, the label and the share sheet say "Vya", an old invite opens.
-- [ ] 3.2 The same on an Android emulator. Not run yet: only the label and the app id of a built APK are checked.
+- [x] 3.2 The same on an Android emulator.
 - [x] 3.3 All checks of `CLAUDE.md` pass.
