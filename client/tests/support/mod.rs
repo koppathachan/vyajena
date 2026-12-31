@@ -5,6 +5,7 @@ pub mod away;
 pub mod device;
 pub mod members;
 pub mod mls;
+pub mod outdated;
 pub mod referee;
 pub mod relay;
 pub mod server;

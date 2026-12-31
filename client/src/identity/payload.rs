@@ -123,8 +123,8 @@ pub struct Invite {
     pub code: String,
     /// The user id the invite creates.
     pub user: UserId,
-    /// The invite secret; `None` in a bootstrap invite and in one from an older
-    /// app (invite-proof: The invite carries the secret and the owner's key).
+    /// The invite secret; `None` in an invite the server made: the bootstrap and
+    /// the reusable review invite (invite-proof: The invite carries the secret and the owner's key).
     pub secret: Option<InviteSecret>,
     /// The owner-admin and their key, under the same condition.
     pub owner: Option<Owner>,
@@ -268,9 +268,11 @@ pub struct LinkApproval {
     pub tls_rotation_authority: Option<[u8; 32]>,
     /// The user the new device now belongs to.
     pub user: UserId,
-    /// That user's identity public key; `None` from an older app.
-    pub identity_key: Option<[u8; ED25519_PUBLIC_KEY_LEN]>,
-    /// The owner-admin and their key; `None` from an older app.
+    /// That user's identity public key (device-identity: Link approval carries the
+    /// keys).
+    pub identity_key: [u8; ED25519_PUBLIC_KEY_LEN],
+    /// The owner-admin and their key; `None` if the approving device does not know
+    /// them.
     pub owner: Option<Owner>,
 }
 
@@ -291,12 +293,11 @@ impl LinkApproval {
             tls_pin: pin(&payload.tls_spki_sha256)?,
             tls_rotation_authority: authority(&payload.tls_rotation_authority)?,
             user: user(payload.user_id.as_ref())?,
-            identity_key: match payload.identity_public_key.as_slice() {
-                [] => None,
-                key => Some(key.try_into().map_err(|_| {
-                    PayloadError::Invalid("the user's identity key is not 32 bytes")
-                })?),
-            },
+            identity_key: payload
+                .identity_public_key
+                .as_slice()
+                .try_into()
+                .map_err(|_| PayloadError::Invalid("the user's identity key is not 32 bytes"))?,
             owner: Owner::read(payload.owner.as_ref(), &payload.owner_identity_public_key)?,
         })
     }
@@ -318,10 +319,7 @@ impl LinkApproval {
                 .as_ref()
                 .map(|owner| owner.identity_key.to_vec())
                 .unwrap_or_default(),
-            identity_public_key: self
-                .identity_key
-                .map(|key| key.to_vec())
-                .unwrap_or_default(),
+            identity_public_key: self.identity_key.to_vec(),
             ..Default::default()
         }
         .encode_to_vec()

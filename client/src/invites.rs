@@ -12,7 +12,6 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use openmls_traits::signatures::Signer as _;
-use prost::Message as _;
 use protocol::device_identity::{ED25519_PUBLIC_KEY_LEN, INVITE_TTL};
 use protocol::invite_proof::{
     INVITE_SECRET_LEN, InviteAuthorization, InviteClaim, InviteSecret, PickedGroups,
@@ -67,7 +66,7 @@ fn key_32(key: &[u8]) -> Result<[u8; ED25519_PUBLIC_KEY_LEN], ClientError> {
 }
 
 /// What an invite code stands for on the server; `None` if it knows no usable
-/// invite with this code, or no such call.
+/// invite with this code.
 pub(crate) async fn fetch_invite(
     conn: &Conn,
     code: &str,
@@ -80,14 +79,7 @@ pub(crate) async fn fetch_invite(
         .await
     {
         Ok(response) => Ok(Some(response.into_inner())),
-        Err(status)
-            if matches!(
-                status.code(),
-                tonic::Code::NotFound | tonic::Code::Unimplemented
-            ) =>
-        {
-            Ok(None)
-        }
+        Err(status) if status.code() == tonic::Code::NotFound => Ok(None),
         Err(status) => Err(NetError::from(status).into()),
     }
 }
@@ -223,12 +215,7 @@ impl Client {
             return Err(NetError::Protocol("an invite for somebody else".into()).into());
         }
         if info.code != secret.code() {
-            // An older server made its own code: an invite without a proof.
-            info.payload = response
-                .payload
-                .ok_or_else(|| NetError::Protocol("CreateInvite without payload".into()))?
-                .encode_to_vec();
-            return Ok(info);
+            return Err(NetError::Protocol("an invite with another code".into()).into());
         }
         let relay_address = response
             .payload

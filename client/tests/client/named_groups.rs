@@ -93,7 +93,6 @@ async fn the_existing_group_is_the_lobby_and_has_no_rename() {
         assert_eq!(chats[0].id, ChatId::MAIN);
         assert_eq!(chats[0].kind, ChatKind::Lobby);
     }
-    assert!(admin.client.named_groups_available());
     // The lobby can be neither renamed nor closed through the API.
     let renamed = admin.client.rename_group(ChatId::MAIN, "Home chat");
     assert!(

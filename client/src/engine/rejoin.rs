@@ -131,10 +131,10 @@ impl Engine {
             Err(status) => match status.code() {
                 tonic::Code::PermissionDenied
                 | tonic::Code::FailedPrecondition
-                | tonic::Code::NotFound
-                | tonic::Code::Unimplemented => Err(Stop::Failed(RejoinFailure::NotAllowed(
-                    format!("the server gave no state: {:?}", status.code()),
-                ))),
+                | tonic::Code::NotFound => Err(Stop::Failed(RejoinFailure::NotAllowed(format!(
+                    "the server gave no state: {:?}",
+                    status.code()
+                )))),
                 _ => Err(refused(NetError::from(status))),
             },
         }

@@ -78,7 +78,6 @@ async fn wait_dm_ready(device: &Device, peer: &str) -> ChatId {
 async fn alice_and_bob_talk_in_a_dm_and_the_admin_sees_nothing() {
     let server = TestServer::start().await;
     let (mut admin, mut alice, mut bob) = group(&server).await;
-    assert!(alice.client.dms_available());
 
     let chat = alice.client.open_dm(&user("bob")).await.check("open DM");
     assert!(!chat.is_main());

@@ -91,7 +91,7 @@ fn host_payload(real: &[u8], name: &str, secret: &InviteSecret) -> Vec<u8> {
 }
 
 /// Eve, registered with an invite only the host made.
-async fn eve(server: &TestServer, admin: &Device) -> Device {
+pub async fn eve(server: &TestServer, admin: &Device) -> Device {
     let real = admin.client.create_invite("nobody").await.check("invite");
     let secret = secret(7);
     host_invite(server, "eve", secret.code(), None).await;
@@ -108,7 +108,7 @@ fn waiting(device: &Device) -> Vec<(UserId, WaitingReason)> {
         .collect()
 }
 
-async fn wait_waiting(device: &Device, name: &str, reason: WaitingReason) {
+pub async fn wait_waiting(device: &Device, name: &str, reason: WaitingReason) {
     device
         .wait_until("the person waits", |c| {
             c.waiting_people().is_ok_and(|people| {
@@ -545,6 +545,36 @@ async fn a_linked_phone_takes_its_users_key_from_the_approval() {
         .complete_link(&approval)
         .await
         .check("complete");
+    assert_eq!(number(&second), number(&bob));
+}
+
+// spec: device-identity/link-approval-carries-the-keys
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_without_the_users_key_is_refused_and_the_next_one_works() {
+    /// The approval's last field: its tag, its length and the 32-byte key.
+    const KEY_FIELD: usize = 34;
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let bob = device::member_of_group(&admin, "bob").await;
+    let second = Device::new().await;
+    let request = second.client.link_request().await.check("request");
+    let approval = bob.client.approve_link(&request).await.check("approve");
+
+    let (outdated, key) = approval.split_at(approval.len() - KEY_FIELD);
+    assert_eq!(key[..2], [0x4a, 0x20], "identity_public_key = 9");
+    server.relay.cut();
+    let refused = second.client.complete_link(outdated).await;
+    assert!(
+        matches!(refused, Err(ClientError::Payload(_))),
+        "refused before connecting: {refused:?}"
+    );
+    server.relay.restore();
+
+    second
+        .client
+        .complete_link(&approval)
+        .await
+        .check("the approval of the updated phone");
     assert_eq!(number(&second), number(&bob));
 }
 
