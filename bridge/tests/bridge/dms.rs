@@ -42,7 +42,6 @@ async fn alice_opens_a_dm_with_bob_through_the_bridge() {
                 .is_ok_and(|m| m.iter().any(|d| d.user == user("bob")))
         })
         .await;
-    assert!(alice.core.dms_available());
     assert_eq!(alice.core.chats().check("chats").len(), 1);
 
     let chat = alice.core.open_dm(user("bob")).await.check("open DM");

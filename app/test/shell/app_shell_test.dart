@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
-import 'package:vyajena/members/contacts_tab.dart';
 import 'package:vyajena/profile/profile_screen.dart' show serverLabel;
 import 'package:vyajena/shell/avatars.dart';
 
@@ -448,28 +447,22 @@ void main() {
   });
 
   // spec: app-ui/contact-tap
-  testWidgets('Message says so when DMs are not offered', (tester) async {
-    final core = aliceInGroup()..dms = false;
-    await openHome(tester, core);
-    await tap(tester, contactsTab);
-    await tap(tester, find.byKey(const Key('contact-bob')));
-    // The tap still did something: the profile opened.
-    expect(find.byKey(const Key('member-name')), findsOneWidget);
-    await tap(tester, find.byKey(const ValueKey('message-bob')));
-    expect(find.text(dmsUnavailableText), findsOneWidget);
-    expect(core.calls, isNot(contains('openDm')));
-  });
-
-  // spec: app-ui/contact-tap
-  testWidgets('Message opens the DM once DMs are learnt after the tab loaded', (
+  testWidgets('Message opens the DM once the device has connected', (
     tester,
   ) async {
-    final core = aliceInGroup()..dms = false;
+    final core = aliceInGroup()
+      ..fails['openDm'] = const CoreError(
+        kind: CoreErrorKind.offline,
+        message: 'not connected',
+      );
     await openHome(tester, core);
     await tap(tester, contactsTab);
     await tap(tester, find.byKey(const Key('contact-bob')));
-    // The device connects and learns the server offers DMs.
-    core.dms = true;
+    // Offline, the tap says why nothing opens.
+    await tap(tester, find.byKey(const ValueKey('message-bob')));
+    expect(find.text('Not connected to the server right now.'), findsOneWidget);
+    expect(find.byType(ChatScreen), findsNothing);
+    core.fails.remove('openDm');
     await tap(tester, find.byKey(const ValueKey('message-bob')));
     expect(core.calls, contains('openDm'));
     expect(find.byType(ChatScreen), findsOneWidget);

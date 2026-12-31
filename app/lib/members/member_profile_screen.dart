@@ -18,7 +18,6 @@ import '../core/core_service.dart';
 import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
 import '../shell/desktop_pane.dart';
-import 'contacts_tab.dart' show dmsUnavailableText;
 import 'member.dart';
 import 'safety_number.dart';
 import 'verified_badge.dart';
@@ -94,10 +93,6 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
 
   bool _loaded = false;
 
-  /// Whether the server knows DMs: only then "Message" opens one, else it says
-  /// so (app-ui: Contact tap).
-  bool _dms = false;
-
   /// Whether this user is blocked on this device (moderation: Block a user).
   bool _blocked = false;
 
@@ -138,7 +133,6 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
   Future<void> _load() async {
     try {
       await _names.load([_user]);
-      final dms = await widget.core.dmsAvailable();
       final blocked = {
         for (final u in await widget.core.blockedUsers()) _key(u),
       }.contains(_key(_user));
@@ -163,7 +157,6 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       if (mounted) {
         setState(() {
           _retrust = retrust;
-          _dms = dms;
           _blocked = blocked;
           _verified = verified;
           _loaded = true;
@@ -181,19 +174,9 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     ..hideCurrentSnackBar()
     ..showSnackBar(typedSnackBar(text));
 
-  /// Opens or starts the DM with this member (app-ui: Contact tap): DM
-  /// availability is asked afresh, and when DMs are not offered a snack bar says
-  /// why nothing opens, so the button never does nothing.
-  Future<void> _message() async {
-    final dms = await widget.core.dmsAvailable();
-    if (!mounted) return;
-    if (dms != _dms) setState(() => _dms = dms);
-    if (dms) {
-      await messageUser(context, widget.core, _user);
-    } else {
-      _tell(dmsUnavailableText);
-    }
-  }
+  /// Opens or starts the DM with this member (app-ui: Open a DM); without a
+  /// connection a snack bar says why nothing opens.
+  Future<void> _message() => messageUser(context, widget.core, _user);
 
   /// Reports this member to the admin after asking for a reason (moderation:
   /// Report a user; app-ui: Report a message or a user).

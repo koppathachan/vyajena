@@ -156,15 +156,6 @@ enum CoreErrorKind {
   /// The DM is closed: its peer was removed.
   chatClosed,
 
-  /// The server does not support DMs yet.
-  dmsUnavailable,
-
-  /// The server does not support named groups yet.
-  groupsUnavailable,
-
-  /// The server does not support channels yet.
-  channelsUnavailable,
-
   /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`.
   invalidChannelName,
 

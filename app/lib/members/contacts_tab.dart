@@ -37,10 +37,6 @@ import '../shell/inline_title.dart';
 import 'member.dart';
 import 'member_profile_screen.dart';
 
-/// What a contact tap says when the server does not offer DMs (yet).
-const dmsUnavailableText =
-    'Direct messages are not available yet. Try again once connected.';
-
 /// The Contacts tab.
 class ContactsTab extends StatefulWidget {
   const ContactsTab({
@@ -67,7 +63,6 @@ class _ContactsTabState extends State<ContactsTab> {
   List<MemberUser>? _members;
   UserRef? _admin;
   String? _error;
-  bool _groups = false;
   bool _serverAdmin = false;
 
   /// How many devices are quiet (a server admin's app only knows them).
@@ -133,7 +128,6 @@ class _ContactsTabState extends State<ContactsTab> {
       final members = byUser(await widget.core.members());
       await _names.load(members.map((m) => m.user));
       final adminUser = await widget.core.adminUser();
-      final groups = await widget.core.namedGroupsAvailable();
       final serverAdmin = await widget.core.isServerAdmin();
       final quiet = widget.admin || serverAdmin
           ? await widget.core.quietDevices()
@@ -144,7 +138,6 @@ class _ContactsTabState extends State<ContactsTab> {
         setState(() {
           _members = members;
           _admin = adminUser;
-          _groups = groups;
           _serverAdmin = serverAdmin;
           _quiet = quiet.fold(0, (sum, user) => sum + user.devices.length);
           _waiting = waiting.length;
@@ -282,14 +275,13 @@ class _ContactsTabState extends State<ContactsTab> {
         () => Navigator.of(context).pushNamed(Routes.invites),
         short: 'Invites',
       ),
-      if (_groups)
-        _action(
-          'contacts-new-group',
-          Icons.group_add,
-          'New group',
-          _newGroup,
-          short: 'New group',
-        ),
+      _action(
+        'contacts-new-group',
+        Icons.group_add,
+        'New group',
+        _newGroup,
+        short: 'New group',
+      ),
       _action(
         'contacts-remove-user',
         Icons.person_remove_outlined,

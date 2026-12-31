@@ -88,12 +88,6 @@ pub enum CoreErrorKind {
     NoSuchChat,
     /// The DM is closed: its peer was removed.
     ChatClosed,
-    /// The server does not support DMs yet.
-    DmsUnavailable,
-    /// The server does not support named groups yet.
-    GroupsUnavailable,
-    /// The server does not support channels yet.
-    ChannelsUnavailable,
     /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`.
     InvalidChannelName,
     /// A channel with that name exists already.

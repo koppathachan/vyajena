@@ -24,7 +24,6 @@ async fn the_admin_creates_names_and_closes_a_group_through_the_bridge() {
             })
         })
         .await;
-    assert!(admin.core.named_groups_available());
     assert_eq!(
         admin.core.chats().check("chats")[0].kind,
         ChatKindInfo::Lobby

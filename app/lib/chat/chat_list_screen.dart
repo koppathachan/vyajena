@@ -95,16 +95,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// than lost when that load rebuilds the cache.
   Set<int> _dirtyChats = const {};
 
-  /// Whether the server offers DMs: New DM is offered only then (app-ui: Create
-  /// affordance).
-  bool _dms = false;
-
-  /// Whether the server offers named groups: New group is offered only then.
-  bool _groups = false;
-
-  /// Whether the server offers channels: the Channels list is offered only
-  /// then (change `channels`).
-
   /// Whether whole-app mute is on (notification-prefs: Mute the whole app):
   /// shown as a banner, and it overrides the per-row mute markers.
   bool _appMuted = false;
@@ -195,14 +185,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final dirty = _dirtyChats;
     _dirtyChats = const {};
     final chats = _arranged(await widget.core.chats());
-    // The flags, the DM peers' names and the previews below do not depend on
+    // The app mute, the DM peers' names and the previews below do not depend on
     // each other: they are read at the same time (the core serves them from
     // read-only connections in parallel; change `chat-list-fast-load`).
-    final flags = (
-      widget.core.dmsAvailable(),
-      widget.core.namedGroupsAvailable(),
-      widget.core.appMuted(),
-    ).wait;
+    final muted = widget.core.appMuted();
     final peerNames = _names.load([
       for (final c in chats)
         if (c.kind case ChatKindInfo_Dm(:final peer)) peer,
@@ -220,8 +206,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final fetchedPreviews = Future.wait([
       for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
-    final ((dms, groups, appMuted), _, fetched) = await (
-      flags,
+    final (appMuted, _, fetched) = await (
+      muted,
       peerNames,
       fetchedPreviews,
     ).wait;
@@ -256,8 +242,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
         _chats = chats;
         _previews = previews;
         _previewAt = previewAt;
-        _dms = dms;
-        _groups = groups;
         _appMuted = appMuted;
       });
     }
@@ -297,7 +281,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   /// The `+` menu: the actions this device can start (app-ui: Create
-  /// affordance). A non-admin on a server without DMs has none, so no button.
+  /// affordance).
   void _showNewMenu() {
     showModalBottomSheet<void>(
       context: context,
@@ -305,17 +289,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_dms)
-              ListTile(
-                key: const Key('new-dm'),
-                leading: const Icon(Icons.person_add_alt_1),
-                title: const Text('New DM'),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  _newDm();
-                },
-              ),
-            if (widget.admin && _groups)
+            ListTile(
+              key: const Key('new-dm'),
+              leading: const Icon(Icons.person_add_alt_1),
+              title: const Text('New DM'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _newDm();
+              },
+            ),
+            if (widget.admin)
               ListTile(
                 key: const Key('new-group'),
                 leading: const Icon(Icons.group_add),
@@ -859,17 +842,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
     listenable: widget.chat,
     builder: (context, _) => Scaffold(
       appBar: shellAppBar(widget.core, title: 'Chats'),
-      floatingActionButton: (_dms || (widget.admin && _groups))
-          ? ArcadeFloat(
-              distance: 4,
-              child: FloatingActionButton(
-                key: const Key('new-chat-fab'),
-                tooltip: 'New chat',
-                onPressed: _showNewMenu,
-                child: const Icon(Icons.add),
-              ),
-            )
-          : null,
+      floatingActionButton: ArcadeFloat(
+        distance: 4,
+        child: FloatingActionButton(
+          key: const Key('new-chat-fab'),
+          tooltip: 'New chat',
+          onPressed: _showNewMenu,
+          child: const Icon(Icons.add),
+        ),
+      ),
       // Pull down to retry the connection at once (connect-feedback D2);
       // the core makes it a no-op when already connected.
       // Rows are built lazily (ListView.builder), so off-screen conversation

@@ -599,9 +599,6 @@ class RustCoreService extends CoreService {
   }
 
   @override
-  Future<bool> dmsAvailable() => _c.dmsAvailable();
-
-  @override
   Future<List<ChatSummary>> chats() => _c.chats();
 
   @override
@@ -775,9 +772,6 @@ class RustCoreService extends CoreService {
 
   @override
   Future<void> removeUser(UserRef user) => _c.removeUser(user: user);
-
-  @override
-  Future<bool> namedGroupsAvailable() => _c.namedGroupsAvailable();
 
   @override
   Future<int> createNamedGroup(String? name, List<UserRef> members) =>

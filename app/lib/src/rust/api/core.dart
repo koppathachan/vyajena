@@ -324,9 +324,6 @@ abstract class Core implements RustOpaqueInterface {
   /// How to show `user`: "Ali (alice)", or the username alone.
   Future<String> displayName({required UserRef user});
 
-  /// Whether the server knows DMs: the app offers "Message" only then.
-  Future<bool> dmsAvailable();
-
   /// The path of voice message `id`'s clip, an OGG/Opus file in the core's
   /// media cache for a player to open: from the cache, else downloaded,
   /// decrypted and cached (client-runtime: Image download and cache). Dart
@@ -547,10 +544,6 @@ abstract class Core implements RustOpaqueInterface {
   /// This user's own manual presence flag (manual-presence: Manual status,
   /// never inferred).
   Future<PresenceStatus> myPresence();
-
-  /// Whether the server knows named groups: the app offers "Create group"
-  /// only then.
-  Future<bool> namedGroupsAvailable();
 
   /// How many quiet devices the admin was not notified of yet, for the one
   /// notification.

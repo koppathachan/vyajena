@@ -875,9 +875,6 @@ abstract class CoreService {
 
   // --- Chats (direct-messages; app-ui: Chat list, change `dms`) ---
 
-  /// Whether the server knows DMs: "Message" is offered only then.
-  Future<bool> dmsAvailable();
-
   /// The chats: the main group (chat 0) first, then DMs, newest first,
   /// closed ones last.
   Future<List<ChatSummary>> chats();
@@ -1088,10 +1085,6 @@ abstract class CoreService {
 
   /// Admin: removes [user] from the group and the server.
   Future<void> removeUser(UserRef user);
-
-  /// Whether the server knows named groups (it lists protocol version 3):
-  /// "New group", "Rename" and "Close group" are offered only then.
-  Future<bool> namedGroupsAvailable();
 
   /// Admin: creates a named group called [name] (optional) and adds the
   /// devices of [members]; returns its chat id.

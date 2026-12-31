@@ -1658,17 +1658,6 @@ impl Core {
 
     // --- Chats (direct-messages; app-ui: Chat list, change `dms`) ---
 
-    /// Whether the server knows DMs: the app offers "Message" only then.
-    pub fn dms_available(&self) -> bool {
-        self.client.dms_available()
-    }
-
-    /// Whether the server knows named groups: the app offers "Create group"
-    /// only then.
-    pub fn named_groups_available(&self) -> bool {
-        self.client.named_groups_available()
-    }
-
     /// Admin: creates a named group with `name` and adds `members`; its chat
     /// id. The adds finish in the background (a chats-changed event follows).
     pub async fn create_named_group(
