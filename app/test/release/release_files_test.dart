@@ -197,6 +197,12 @@ void main() {
       contains('CFBundleDisplayName = "Vya";'),
     );
     expect(read('lib/app/app.dart'), contains("title: 'Vya'"));
+    expect(
+      read(
+        'android/app/src/main/kotlin/com/purplechaamba/vyajena/Gallery.kt',
+      ),
+      contains('const val FOLDER = "Vya"'),
+    );
   });
 
   // spec: app-release/the-app-is-called-vya
@@ -221,11 +227,9 @@ void main() {
       for (final file in sources)
         for (final line in file.readAsLinesSync())
           if (!RegExp(r'^\s*(//|\*|/\*)').hasMatch(line) &&
-              // Class names, and the gallery folder (design D3).
               RegExp(
                 r'\bVyajena\b|[\x27" ]vyajena (is|on|in|to|for)\b',
               ).hasMatch(line) &&
-              !line.contains('const val FOLDER = "Vyajena"') &&
               !line.contains('share sheets list Vyajena'))
             '${file.path}: ${line.trim()}',
     ];

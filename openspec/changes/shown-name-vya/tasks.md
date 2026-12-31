@@ -4,6 +4,7 @@
 - [x] 1.2 The texts in `app/lib/` and in the share extension say "Vya". Test: `app-release/the-app-is-called-vya`.
 - [x] 1.3 `app/store/release-check.sh` expects "Vya".
 - [x] 1.4 The names inside are pinned. Test: `app-release/names-that-never-change`.
+- [x] 1.5 Android saves into the gallery folder "Vya". Test: `app-release/the-app-is-called-vya`.
 
 ## 2. Store text
 

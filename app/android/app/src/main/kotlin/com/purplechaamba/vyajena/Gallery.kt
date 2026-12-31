@@ -25,7 +25,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 // app-ui: Save a photo or video (change `save-resend-media`). Adds one picture or
-// clip to the phone's gallery, in Pictures/Vyajena or Movies/Vyajena. Nothing is
+// clip to the phone's gallery, in Pictures/Vya or Movies/Vya. Nothing is
 // converted here; the core makes the picture file and the clip is already an MP4.
 // Android 10 and later need no permission to add; older versions ask for
 // WRITE_EXTERNAL_STORAGE, and only when something is saved.
@@ -39,7 +39,7 @@ class Gallery(private val activity: Activity) {
     companion object {
         const val CHANNEL = "chat.vyajena/gallery"
         const val PERMISSION_REQUEST = 41
-        private const val FOLDER = "Vyajena"
+        private const val FOLDER = "Vya"
         private val worker = Executors.newSingleThreadExecutor()
     }
 

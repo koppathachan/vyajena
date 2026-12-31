@@ -13,7 +13,7 @@ flowchart LR
 | Where | How |
 |---|---|
 | iPhone | `CFBundleDisplayName` and `CFBundleName` of the app; `CFBundleDisplayName` of the share and notification extensions; the three permission texts; the share sheet's messages |
-| Android | `android:label`, which the launcher and the share sheet both use |
+| Android | `android:label`, which the launcher and the share sheet both use; the gallery folder (D5) |
 | Mac | menus, the menu bar item, the title of the opened `.dmg`, and the name in Finder and the Dock (D2) |
 | In the app | title, app bar, update screen and banner, onboarding, share notice, launch at login, moderation policy |
 
@@ -32,7 +32,6 @@ whose file name differs from their shown name.
 
 | What | Why |
 |---|---|
-| Android gallery folder `Pictures/Vyajena`, `Movies/Vyajena` | saved pictures would be split over two folders |
 | `vyajena-invite:`, `vyajena-link:`, `vyajena-approval:` in front of a copied text | an app without the change must still read it, and old invites must still open |
 | Download names `vyajena-<version>-…` on the release page | links and the release scripts use them |
 | `purplechaamba.com/vyajena/…` | the website is a separate step |
@@ -41,6 +40,14 @@ whose file name differs from their shown name.
 
 "Vyajena is a share target" keeps its title: three unarchived changes modify it by that
 name, and tests point to it. "Vyajena" in a spec means the project.
+
+### D5. The Android gallery folder becomes "Vya"
+
+New pictures and videos go to `Pictures/Vya` and `Movies/Vya` (owner, 2027-01-01).
+
+- What was saved before stays in the `Vyajena` folders. The app does not move it: those files
+  belong to the person, and moving them can need a permission the app does not ask for.
+- *Rejected: keep `Vyajena`.* It avoids two folders but keeps showing the old name.
 
 ## Risks / Trade-offs
 
@@ -56,4 +63,3 @@ None. An update replaces the label. Going back shows the old one again.
 ## Open Questions
 
 1. The store name, subtitle and description in `app/store/listing.md` are a proposal.
-2. The Android gallery folder: stays "Vyajena" unless the owner prefers a new "Vya" folder.

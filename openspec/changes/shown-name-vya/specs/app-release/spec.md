@@ -3,7 +3,8 @@
 ### Requirement: The app is called Vya
 Everywhere the app shows its own name to a person it SHALL say "Vya": the home screen and
 app list, the operating system's share sheet, its permission questions, the Mac's menus,
-menu bar item, Finder and Dock, and every text on its own screens. A text of the app SHALL
+menu bar item, Finder and Dock, the Android gallery folder for saved pictures and videos,
+and every text on its own screens. A text of the app SHALL
 NOT say "Vyajena". The release check enforces the name on Android and iOS; the app's tests
 enforce the texts.
 
@@ -15,6 +16,10 @@ enforce the texts.
 #### Scenario: Alice shares a picture
 - **WHEN** Alice shares a picture from her gallery
 - **THEN** the share sheet lists "Vya"
+
+#### Scenario: Saving on Android before and after
+- **WHEN** Bob saved a picture with an app called "Vyajena", updates, and saves another
+- **THEN** the new one is in the gallery folder "Vya", and the older one stays where it was
 
 ### Requirement: Names that never change
 The names that an installed app, a stored key or a sent text depends on SHALL keep
