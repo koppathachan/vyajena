@@ -194,8 +194,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Text('Link this Mac', style: text.titleLarge),
           const SizedBox(height: 8),
           const Text(
-            'Vyajena on the Mac joins as an additional device for an account '
-            'you already use on your phone. Open Vyajena on your phone to '
+            'Vya on the Mac joins as an additional device for an account '
+            'you already use on your phone. Open Vya on your phone to '
             'approve this Mac.',
           ),
           const SizedBox(height: 24),

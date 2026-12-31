@@ -177,12 +177,86 @@ void main() {
   });
 
   // spec: app-release/store-listing-and-icons
-  test('Same name everywhere: "Vyajena" on Android, iOS and the app', () {
-    expect(read(manifest), contains('android:label="Vyajena"'));
+  // spec: app-release/the-app-is-called-vya
+  test('Same name everywhere: "Vya" on Android, iOS, the Mac and the app', () {
+    expect(read(manifest), contains('android:label="Vya"'));
     final plist = read(infoPlist);
-    expect(plistValue(plist, 'CFBundleDisplayName'), 'Vyajena');
-    expect(plistValue(plist, 'CFBundleName'), 'Vyajena');
-    expect(read('lib/app/app.dart'), contains("title: 'Vyajena'"));
+    expect(plistValue(plist, 'CFBundleDisplayName'), 'Vya');
+    expect(plistValue(plist, 'CFBundleName'), 'Vya');
+    for (final extension in ['ShareExtension', 'NotificationService']) {
+      expect(
+        plistValue(read('ios/$extension/Info.plist'), 'CFBundleDisplayName'),
+        'Vya',
+      );
+    }
+    final mac = read('macos/Runner/Info.plist');
+    expect(plistValue(mac, 'CFBundleName'), 'Vya');
+    expect(plistValue(mac, 'LSHasLocalizedDisplayName'), 'true');
+    expect(
+      read('macos/Runner/en.lproj/InfoPlist.strings'),
+      contains('CFBundleDisplayName = "Vya";'),
+    );
+    expect(read('lib/app/app.dart'), contains("title: 'Vya'"));
+  });
+
+  // spec: app-release/the-app-is-called-vya
+  test('No text of the app says "Vyajena"', () {
+    final sources = [
+      for (final folder in [
+        'lib',
+        'ios/Runner',
+        'ios/ShareExtension',
+        'ios/NotificationService',
+        'macos/Runner',
+        'android/app/src/main',
+      ])
+        ...Directory(folder).listSync(recursive: true).whereType<File>().where(
+          (f) => RegExp(
+            r'\.(dart|swift|kt|xml|plist|strings|storyboard|xib)$',
+          ).hasMatch(f.path),
+        ),
+    ];
+    expect(sources, isNotEmpty);
+    final shown = [
+      for (final file in sources)
+        for (final line in file.readAsLinesSync())
+          if (!RegExp(r'^\s*(//|\*|/\*)').hasMatch(line) &&
+              // Class names, and the gallery folder (design D3).
+              RegExp(
+                r'\bVyajena\b|[\x27" ]vyajena (is|on|in|to|for)\b',
+              ).hasMatch(line) &&
+              !line.contains('const val FOLDER = "Vyajena"') &&
+              !line.contains('share sheets list Vyajena'))
+            '${file.path}: ${line.trim()}',
+    ];
+    expect(shown, isEmpty);
+  });
+
+  // spec: app-release/names-that-never-change
+  test('The names an installed app depends on stay "vyajena"', () {
+    const id = 'com.purplechaamba.vyajena';
+    expect(read(gradle), contains('applicationId = "$id"'));
+    expect(read(pbxproj), contains('PRODUCT_BUNDLE_IDENTIFIER = $id;'));
+    final mac = read('macos/Runner/Configs/AppInfo.xcconfig');
+    expect(mac, contains('PRODUCT_BUNDLE_IDENTIFIER = $id'));
+    expect(mac, contains('PRODUCT_NAME = vyajena'));
+    expect(
+      read('ios/ShareExtension/SharedFolder.swift'),
+      contains('"group.$id"'),
+    );
+    for (final (file, name) in [
+      ('../client/src/client.rs', '"vyajena2.sqlite"'),
+      ('../client/src/keystore/os.rs', '"vyajena2"'),
+      ('../client/src/keystore/phone.rs', '"vyajena2"'),
+      ('../client/src/mls/storage.rs', 'b"vyajena2-mls-storage-seal-v1"'),
+      ('../client/src/moderation.rs', '"[vyajena-report v1]"'),
+      ('../client/src/net/tls.rs', '"vyajena2-server"'),
+      ('../bridge/src/api/text.rs', '"vyajena-invite:"'),
+      ('../bridge/src/api/text.rs', '"vyajena-link:"'),
+      ('../bridge/src/api/text.rs', '"vyajena-approval:"'),
+    ]) {
+      expect(read(file), contains(name), reason: file);
+    }
   });
 
   // spec: app-release/store-listing-and-icons

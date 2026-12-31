@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Vyajena</string>
+	<string>Vya</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Vyajena</string>
+	<string>Vya</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -65,11 +65,11 @@
 		</dict>
 	</dict>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Vyajena adds the photos and videos you choose to save to your library. It never reads your photos.</string>
+	<string>Vya adds the photos and videos you choose to save to your library. It never reads your photos.</string>
 	<key>NSCameraUsageDescription</key>
-		<string>Vyajena uses the camera for the photos and videos you record and send.</string>
+		<string>Vya uses the camera for the photos and videos you record and send.</string>
 		<key>NSMicrophoneUsageDescription</key>
-	<string>Vyajena records your voice for the voice messages you send.</string>
+	<string>Vya records your voice for the voice messages you send.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

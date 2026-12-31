@@ -19,7 +19,7 @@ import 'platform.dart';
 import 'theme.dart';
 
 /// Shown when content is shared before a user is registered on the device.
-const shareBeforeOnboardingText = 'Finish setting up Vyajena to share here';
+const shareBeforeOnboardingText = 'Finish setting up Vya to share here';
 
 /// Receives inbound shares and routes them to the chat picker. Start it at the
 /// app root once the core exists; stop it on dispose.

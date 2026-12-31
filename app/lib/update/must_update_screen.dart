@@ -55,7 +55,7 @@ class _MustUpdateScreenState extends State<MustUpdateScreen> {
               Icon(Icons.system_update, size: 64, color: scheme.primary),
               const SizedBox(height: 24),
               Text(
-                'Please update Vyajena',
+                'Please update Vya',
                 style: Theme.of(context).textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
