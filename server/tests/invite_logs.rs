@@ -8,7 +8,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use support::harness::{TestServer, authed};
-use support::{Check, bootstrap_admin, pb};
+use support::{Check, bootstrap_admin, invite_request, pb};
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -58,14 +58,7 @@ async fn revoking_an_invite_is_logged_without_the_code() {
     let (_, admin) = bootstrap_admin(&server, &conn).await;
     let invite = conn
         .admin()
-        .create_invite(authed(
-            admin.token(),
-            pb::CreateInviteRequest {
-                username: "bob".to_owned(),
-                challenge_question: String::new(),
-                ..Default::default()
-            },
-        ))
+        .create_invite(authed(admin.token(), invite_request(&admin, "bob")))
         .await
         .check("CreateInvite")
         .into_inner()

@@ -1,6 +1,6 @@
 //! manual-presence on the server (change `manual-presence`): the durable manual
-//! flag, its broadcast to co-members, the on-connect snapshot, the version-4
-//! gate and durability across disconnect.
+//! flag, its broadcast to co-members, the on-connect snapshot
+//! and durability across disconnect.
 //!
 //! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group (`GROUP_ID`).
@@ -120,25 +120,6 @@ async fn a_user_who_never_set_one_is_reported_at_the_default_offline() {
     assert!(!snapshot.is_empty(), "a snapshot is sent");
     assert!(snapshot.iter().all(|u| u.status == OFFLINE));
     assert_eq!(stored(&w, "alice").await, OFFLINE);
-}
-
-// spec: presence/broadcasting-a-status-change
-#[tokio::test]
-async fn an_old_version_3_client_gets_no_presence_update() {
-    let mut w = world().await;
-
-    // Bob reconnects on a version-3 stream (an older client).
-    w.phone.authenticate(&w.conn).await;
-    let mut old = Stream::open_version(&w.conn, &w.phone, 3).await;
-    old.sync().await;
-    // A v3 connect sends no snapshot.
-    assert!(old.drain_presence_updates().is_empty());
-
-    // Alice sets Online: the v3 stream is sent no PresenceUpdate.
-    w.laptop_stream.send_presence(ONLINE).await;
-    old.assert_no_presence_update().await;
-    // The flag is still stored (the broadcast is simply gated, not dropped).
-    assert_eq!(stored(&w, "alice").await, ONLINE);
 }
 
 // spec: presence/durable-per-user-status-storage

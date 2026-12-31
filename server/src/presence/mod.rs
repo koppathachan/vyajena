@@ -126,8 +126,7 @@ pub(crate) fn update_frame(
 
 /// manual-presence: Status snapshot on connect. One `PresenceUpdate` per user
 /// `username` may see (the co-member set), carrying that user's current flag, so
-/// the connecting device can render every visible avatar's dot at once. Only the
-/// stream's caller gates this on protocol version 4+ (D7).
+/// the connecting device can render every visible avatar's dot at once.
 pub(crate) fn snapshot_frames(
     conn: &Connection,
     username: &str,

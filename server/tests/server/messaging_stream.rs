@@ -99,42 +99,14 @@ async fn silent_client_is_closed_after_90_seconds_and_treated_as_offline() {
 #[tokio::test]
 async fn unsupported_version_is_failed_precondition_listing_supported_versions() {
     let w = world().await;
-    let hello = pb::ClientFrame {
-        frame: Some(In::Hello(pb::Hello {
-            protocol_version: 99,
-        })),
-    };
-    let mut stream = Stream::open_with(&w.conn, w.phone.token(), Some(hello))
-        .await
-        .check("Connect");
-    let status = stream.ended().await.err().check("an error status");
-    assert_eq!(status.code(), Code::FailedPrecondition);
-    assert!(
-        status
-            .message()
-            .contains("supported versions: [1, 2, 3, 4, 5, 6, 7, 8]"),
-        "{}",
-        status.message()
-    );
-}
-
-// spec: wire-transport/protocol-version-negotiation
-#[tokio::test]
-async fn an_old_app_says_version_1_and_is_served() {
-    let w = world().await;
-    for version in [1, 2] {
-        let hello = pb::ClientFrame {
-            frame: Some(In::Hello(pb::Hello {
-                protocol_version: version,
-            })),
-        };
-        let mut stream = Stream::open_with(&w.conn, w.phone.token(), Some(hello))
-            .await
-            .check("Connect");
-        stream.send(In::Heartbeat(pb::Heartbeat {})).await;
+    for version in [1, 7, 9] {
+        let mut stream = Stream::open_version(&w.conn, &w.phone, version).await;
+        let status = stream.ended().await.err().check("an error status");
+        assert_eq!(status.code(), Code::FailedPrecondition, "version {version}");
         assert!(
-            matches!(stream.next().await, Out::Heartbeat(_)),
-            "version {version}"
+            status.message().contains("supported versions: [8]"),
+            "{}",
+            status.message()
         );
     }
 }
@@ -156,7 +128,7 @@ async fn first_frame_must_be_hello_and_only_the_first() {
 
     w.laptop_stream
         .send(In::Hello(pb::Hello {
-            protocol_version: 1,
+            protocol_version: PROTOCOL_VERSION,
         }))
         .await;
     assert_eq!(

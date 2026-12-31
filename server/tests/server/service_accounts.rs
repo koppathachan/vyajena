@@ -17,7 +17,8 @@ use crate::support::messaging::{Stream, World, commit_envelope_in, offline, reco
 use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
 use crate::support::{
-    Check, config_text, pb, referee_account_config, register_service, server_external_sender,
+    Check, config_text, invite_request, pb, referee_account_config, register_service,
+    server_external_sender,
 };
 
 const REFEREE: &str = "referee";
@@ -353,14 +354,7 @@ async fn the_server_refuses_the_service_account_everything_but_game_play() {
 
     let invite = conn
         .admin()
-        .create_invite(authed(
-            admin.token(),
-            pb::CreateInviteRequest {
-                username: REFEREE.into(),
-                challenge_question: String::new(),
-                ..Default::default()
-            },
-        ))
+        .create_invite(authed(admin.token(), invite_request(admin, REFEREE)))
         .await;
     is_refused(invite, "CreateInvite for the service username");
     let remove = conn

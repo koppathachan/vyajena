@@ -29,10 +29,6 @@ pub(crate) enum Event {
 struct Registered {
     id: u64,
     username: String,
-    /// The `Hello.protocol_version` this stream negotiated, so presence frames
-    /// reach only v4+ streams (manual-presence: Broadcasting a status change,
-    /// D7) and `MembershipUpkeep` only v7+ ones.
-    protocol_version: u32,
     events: mpsc::UnboundedSender<Event>,
 }
 
@@ -75,7 +71,6 @@ impl Hub {
         &self,
         device_id: DeviceId,
         username: &str,
-        protocol_version: u32,
     ) -> (u64, mpsc::UnboundedReceiver<Event>, u64) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (events, receiver) = mpsc::unbounded_channel();
@@ -84,7 +79,6 @@ impl Hub {
             Registered {
                 id,
                 username: username.to_owned(),
-                protocol_version,
                 events,
             },
         );
@@ -144,32 +138,16 @@ impl Hub {
             .is_some_and(|r| r.events.send(event).is_ok())
     }
 
-    /// Hands `frame` to `device_id`'s stream; false if it has none, or if the
-    /// stream negotiated a protocol version that does not know the frame
-    /// (device-pause: `MembershipUpkeep` needs version 7).
+    /// Hands `frame` to `device_id`'s stream; false if it has none.
     pub fn send_frame(&self, device_id: &DeviceId, frame: pb::ServerFrame) -> bool {
-        let min_version = match frame.frame {
-            Some(pb::server_frame::Frame::MembershipUpkeep(_)) => {
-                protocol::wire_transport::MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION
-            }
-            _ => 0,
-        };
-        self.streams().get(device_id).is_some_and(|r| {
-            r.protocol_version >= min_version
-                && r.events.send(Event::Frame(Box::new(frame))).is_ok()
-        })
+        self.send(device_id, Event::Frame(Box::new(frame)))
     }
 
     /// manual-presence: Broadcasting a status change (D1, D7). Hands `frame` to
-    /// every connected stream whose user is in `usernames` and that negotiated
-    /// protocol version 4 or above. A v1–v3 stream is skipped (it would ignore
-    /// the unknown frame anyway).
+    /// every connected stream whose user is in `usernames`.
     pub(crate) fn broadcast_presence(&self, usernames: &BTreeSet<String>, frame: &pb::ServerFrame) {
         for registered in self.streams().values() {
-            if registered.protocol_version
-                >= protocol::wire_transport::PRESENCE_MIN_PROTOCOL_VERSION
-                && usernames.contains(&registered.username)
-            {
+            if usernames.contains(&registered.username) {
                 let _ = registered
                     .events
                     .send(Event::Frame(Box::new(frame.clone())));

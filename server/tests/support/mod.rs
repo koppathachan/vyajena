@@ -17,6 +17,8 @@ pub mod tls_client;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use openmls_traits::signatures::Signer as _;
+use protocol::invite_proof::{InviteAuthorization, InviteSecret, SignedAuthorization};
 use server::runtime::{Config, ManualClock};
 
 /// 2026-11-09T00:00:00Z, where test clocks start.
@@ -143,6 +145,39 @@ pub fn referee_account_config(username: &str, identity: &ed25519_dalek::SigningK
     format!("[referee_account]\nusername = \"{username}\"\nidentity_public_key = \"{key}\"\n")
 }
 
+/// What `admin_device`'s app sends to invite `username`: a fresh code and the
+/// authorization it signed, which outlives every invite of the server.
+pub fn invite_request(
+    admin_device: &clients::TestDevice,
+    username: &str,
+) -> pb::CreateInviteRequest {
+    let random = clients::random32();
+    let secret = InviteSecret::from_bytes(std::array::from_fn(|at| random[at]));
+    let server_id = &admin_device.server_id;
+    let fields = InviteAuthorization {
+        server_id: server_id.clone(),
+        lobby_group_id: messaging::GROUP_ID.to_vec(),
+        inviter: format!("{}@{server_id}", admin_device.username),
+        inviter_device_id: admin_device.device_id,
+        invited: format!("{username}@{server_id}"),
+        invite_public_key: secret.invite_public_key(),
+        created_at: 0,
+        expires_at: 4_102_444_800_000,
+    };
+    let authorization = SignedAuthorization::sign(fields, |input| {
+        let signature = admin_device.signer.sign(input).check("sign");
+        Ok::<_, std::convert::Infallible>(signature.try_into().check("64 bytes"))
+    })
+    .check("authorization")
+    .to_bytes();
+    pb::CreateInviteRequest {
+        username: username.to_owned(),
+        code: secret.code(),
+        authorization,
+        ..Default::default()
+    }
+}
+
 /// A new invite for `username`, created by the admin's `device`.
 pub async fn create_invite(
     conn: &harness::Conn,
@@ -152,11 +187,7 @@ pub async fn create_invite(
     conn.admin()
         .create_invite(harness::authed(
             admin_device.token(),
-            pb::CreateInviteRequest {
-                username: username.to_owned(),
-                challenge_question: String::new(),
-                ..Default::default()
-            },
+            invite_request(admin_device, username),
         ))
         .await
         .check("CreateInvite")

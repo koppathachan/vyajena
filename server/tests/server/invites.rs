@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::support::harness::{TestServer, authed};
-use crate::support::{Check, bootstrap_admin, create_invite, invite_user, pb};
+use crate::support::{Check, bootstrap_admin, create_invite, invite_request, invite_user, pb};
 use protocol::device_identity::INVITE_TTL;
 use tonic::Code;
 
@@ -46,14 +46,7 @@ async fn non_admin_creating_an_invite_is_permission_denied() {
     denied(
         admin_rpcs
             .clone()
-            .create_invite(authed(
-                alice.token(),
-                pb::CreateInviteRequest {
-                    username: "carol".to_owned(),
-                    challenge_question: String::new(),
-                    ..Default::default()
-                },
-            ))
+            .create_invite(authed(alice.token(), invite_request(&alice, "carol")))
             .await
             .map(drop),
     );
@@ -167,14 +160,7 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
     // admin-recovery instead (device-identity: Re-inviting an existing user).
     let admin_reinvite = conn
         .admin()
-        .create_invite(authed(
-            admin.token(),
-            pb::CreateInviteRequest {
-                username: "akira".to_owned(),
-                challenge_question: String::new(),
-                ..Default::default()
-            },
-        ))
+        .create_invite(authed(admin.token(), invite_request(&admin, "akira")))
         .await;
     assert_eq!(
         admin_reinvite.err().map(|s| s.code()),
@@ -184,14 +170,7 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
     for bad in ["", "a@b", "has space"] {
         let result = conn
             .admin()
-            .create_invite(authed(
-                admin.token(),
-                pb::CreateInviteRequest {
-                    username: bad.to_owned(),
-                    challenge_question: String::new(),
-                    ..Default::default()
-                },
-            ))
+            .create_invite(authed(admin.token(), invite_request(&admin, bad)))
             .await;
         assert_eq!(
             result.err().map(|s| s.code()),
@@ -199,4 +178,43 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
             "{bad:?}"
         );
     }
+}
+
+// spec: invite-proof/invites-are-authorized-by-an-admin-s-device
+#[tokio::test]
+async fn an_invite_without_a_code_and_an_authorization_is_refused() {
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (_, admin) = bootstrap_admin(&server, &conn).await;
+    let good = invite_request(&admin, "bob");
+    for request in [
+        pb::CreateInviteRequest {
+            username: "bob".to_owned(),
+            ..Default::default()
+        },
+        pb::CreateInviteRequest {
+            code: String::new(),
+            ..good.clone()
+        },
+        pb::CreateInviteRequest {
+            authorization: Vec::new(),
+            ..good
+        },
+    ] {
+        let refused = conn
+            .admin()
+            .create_invite(authed(admin.token(), request))
+            .await;
+        assert_eq!(refused.err().map(|s| s.code()), Some(Code::InvalidArgument));
+    }
+    let invites: i64 = server
+        .query(|db| {
+            db.query_row(
+                "SELECT count(*) FROM invites WHERE username = 'bob'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await;
+    assert_eq!(invites, 0);
 }

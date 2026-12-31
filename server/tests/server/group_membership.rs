@@ -931,12 +931,12 @@ async fn old_invite_dies_with_the_removal() {
         ..
     } = setup().await;
     // Two invites for bob@chat: Bob signs up with one, the other stays unused.
+    let (bob, _phone) = invite_user(&conn, &admin, "bob").await;
     let spare = crate::support::create_invite(&conn, &admin, "bob")
         .await
         .invite
         .check("spare invite")
         .code;
-    let (bob, _phone) = invite_user(&conn, &admin, "bob").await;
 
     conn.admin()
         .remove_user(authed(

@@ -54,11 +54,7 @@ async fn invite(w: &World, caller: &TestDevice, username: &str) -> Result<(), to
         .admin()
         .create_invite(authed(
             caller.token(),
-            pb::CreateInviteRequest {
-                username: username.to_owned(),
-                challenge_question: String::new(),
-                ..Default::default()
-            },
+            crate::support::invite_request(caller, username),
         ))
         .await
         .map(|_| ())

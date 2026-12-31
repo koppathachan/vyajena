@@ -434,37 +434,6 @@ async fn the_server_stores_kind_epoch_members_and_no_name() {
     );
 }
 
-// spec: wire-transport/protocol-version-negotiation
-#[tokio::test]
-async fn hello_accepts_versions_1_through_8_and_refuses_9() {
-    let w = world().await;
-    // Version 4 adds manual presence (change `manual-presence`), 5 channels,
-    // 6 co-admins, 7 pauses and self-rejoin, 8 invite proofs.
-    for version in [1, 2, 3, 4, 5, 6, 7, 8] {
-        let hello = pb::ClientFrame {
-            frame: Some(crate::support::pb::client_frame::Frame::Hello(pb::Hello {
-                protocol_version: version,
-            })),
-        };
-        let mut stream = Stream::open_with(&w.conn, w.phone.token(), Some(hello))
-            .await
-            .check("Connect");
-        stream.sync().await;
-    }
-    let hello = pb::ClientFrame {
-        frame: Some(crate::support::pb::client_frame::Frame::Hello(pb::Hello {
-            protocol_version: 9,
-        })),
-    };
-    match Stream::open_with(&w.conn, w.phone.token(), Some(hello)).await {
-        Err(status) => assert_eq!(status.code(), Code::FailedPrecondition),
-        Ok(mut stream) => {
-            let status = stream.ended().await.err().check("an error status");
-            assert_eq!(status.code(), Code::FailedPrecondition);
-        }
-    }
-}
-
 // spec: multi-group/named-groups-reach-only-v3-apps
 // spec: key-directory/keypackage-upload
 #[tokio::test]
