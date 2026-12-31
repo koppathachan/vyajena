@@ -540,8 +540,7 @@ pub struct RequestReaddRequest {
     pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
     /// The group the device is stuck out of: a DM or a named group it is a member
     /// of on the server but holds no usable local group for. Empty means the
-    /// system lobby (an older core sends none), so the server reads an empty
-    /// `group_id` as the lobby. The server checks membership, the queued-Welcome
+    /// system lobby. The server checks membership, the queued-Welcome
     /// guard and the pending Remove against this group, and sends the `RejoinNotice`
     /// to the devices that may re-add into it.
     #[prost(bytes = "vec", tag = "5")]
@@ -1041,8 +1040,8 @@ pub struct CreateInviteRequest {
     /// invite-proof: Invites are authorized by an admin's device (change
     /// `invite-proof`). The code the inviting device derived from the invite's
     /// secret (22 base64url characters). The secret itself never travels here.
-    /// Empty from an app that does not sign its invites; the server then makes the
-    /// code. Set together with `authorization`.
+    /// Set together with `authorization`; a call without them is refused with
+    /// `INVALID_ARGUMENT`.
     #[prost(string, tag = "3")]
     pub code: ::prost::alloc::string::String,
     /// The signed `InviteAuthorization`, in the one encoding
@@ -2148,7 +2147,7 @@ pub struct Limits {
     /// ciphertext bytes and cannot tell a video blob from an image blob). Clients
     /// read it and refuse a video whose encrypted blob would exceed it; they
     /// enforce the 30-second duration themselves, since the server never sees
-    /// duration. An older client ignores this field.
+    /// duration.
     #[prost(uint64, tag = "3")]
     pub max_video_blob_bytes: u64,
     /// la-pipopipette: Config-driven limit. The largest board side (in boxes) a
@@ -2156,7 +2155,7 @@ pub struct Limits {
     /// `\[protocol::games::MIN_BOX_SIDE, protocol::games::MAX_BOX_SIDE\]`. The server
     /// still never reads a game; this only lets clients bound the board a starter
     /// can pick. A starter keeps each side within these, and a client falls back to
-    /// `protocol::games::MAX_BOX_SIDE` when an older server omits them.
+    /// `protocol::games::MAX_BOX_SIDE` when they are 0.
     #[prost(uint32, tag = "4")]
     pub max_game_box_rows: u32,
     #[prost(uint32, tag = "5")]
@@ -2192,9 +2191,8 @@ pub struct RegisterRequest {
     pub certificate: ::core::option::Option<SignedDeviceCertificate>,
     /// invite-proof: The joining device proves it holds the invite (change
     /// `invite-proof`). The signed `InviteClaim`, in the one encoding
-    /// `protocol::invite_proof` defines. Empty from an app that does not know it,
-    /// and for an invite without an authorization; the user then waits for an
-    /// admin.
+    /// `protocol::invite_proof` defines. Empty for an invite without
+    /// an authorization; the user then waits for an admin.
     #[prost(bytes = "vec", tag = "4")]
     pub claim: ::prost::alloc::vec::Vec<u8>,
 }
@@ -2341,14 +2339,14 @@ pub struct GetSelfResponse {
     #[prost(message, optional, tag = "6")]
     pub referee: ::core::option::Option<UserId>,
     /// channels: Games in a channel. True when `GameGroups.CreateGameGroup` takes
-    /// the channels group as a parent; false on an older server, where the app
-    /// offers no game in a channel.
+    /// the channels group as a parent; where it is false the app offers no game in
+    /// a channel.
     #[prost(bool, tag = "7")]
     pub channel_games: bool,
     /// vyrds-games: Vyrds is offered only when the referee plays it (change
     /// `vyrds-games`). The game kinds the referee plays, from the server's
     /// `\[game\] kinds`. Empty from a server that names a referee means
-    /// `GAME_KIND_DOTS_AND_BOXES` alone, which is what an older server offers.
+    /// `GAME_KIND_DOTS_AND_BOXES` alone.
     /// Each value is a `GameKind` number (content.proto); this file cannot import
     /// that enum, because content.proto imports this file through
     /// game_push.proto. A client skips a number it does not know.
@@ -4299,8 +4297,8 @@ pub struct CreateDmRequest {
     /// group-roster: Pseudonymous member reference (change `roster-of-record`). The
     /// caller's own `member_ref` for this DM, signed under its device auth key, so
     /// the roster of record holds the DM's first ref at open time without a second
-    /// round-trip (design D7). Optional and transitional: an older core omits it and
-    /// the DM still opens, addressed by `peer`.
+    /// round-trip (design D7). Optional: a linked device holds no identity key to
+    /// derive it from and omits it; the DM still opens, addressed by `peer`.
     #[prost(message, optional, tag = "5")]
     pub member_ref_proof: ::core::option::Option<MemberRefProof>,
 }
@@ -4553,7 +4551,7 @@ pub mod server_frame {
         MutePrefs(super::MutePrefs),
         /// manual-presence: Broadcasting a status change; Status snapshot on connect
         /// (change `manual-presence`). The current manual flag of a user the viewer
-        /// may see. Sent only to streams that negotiated protocol version 4+.
+        /// may see.
         #[prost(message, tag = "13")]
         PresenceUpdate(super::PresenceUpdate),
         /// device-history-sync: A joining device requests history (change
@@ -4584,7 +4582,7 @@ pub mod server_frame {
         ReadStateUpdate(super::ReadStateUpdate),
         /// device-pause: A quiet device is paused (change
         /// `quiet-devices-self-rejoin`). What this member device is to commit for one
-        /// group. Sent only to streams that negotiated protocol version 7+.
+        /// group.
         #[prost(message, tag = "19")]
         MembershipUpkeep(super::MembershipUpkeep),
     }
@@ -4966,8 +4964,7 @@ pub struct JoinNotice {
 /// device of the other user that was a member of the DM, until the device sends
 /// `Ack` with this `group_id` and `server_seq` 0. The device marks the chat
 /// closed and keeps its history read-only; envelopes for it are rejected with
-/// `REJECTION_REASON_GROUP_CLOSED`. Never sent to a version 1 device, which is
-/// never in a DM.
+/// `REJECTION_REASON_GROUP_CLOSED`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DmClosed {
     #[prost(bytes = "vec", tag = "1")]
@@ -5008,8 +5005,7 @@ pub struct MutePrefs {
 /// multi-group: Closing a named group. Sent to each member device of a closed
 /// named group on every connect until it sends `Ack(group_id, server_seq = 0)`.
 /// The client marks the chat closed and keeps its history read-only; envelopes for
-/// it are rejected with `REJECTION_REASON_GROUP_CLOSED`. Never sent to a device
-/// below protocol version 3, which is never in a named group.
+/// it are rejected with `REJECTION_REASON_GROUP_CLOSED`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GroupClosed {
     #[prost(bytes = "vec", tag = "1")]

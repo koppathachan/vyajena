@@ -1,5 +1,5 @@
 //! External tests for the DM rules in `protocol` (change `dms`): the DM
-//! extension, the DM commit authority rule and the protocol versions.
+//! extension and the DM commit authority rule.
 //!
 //! Cast: Alice (`alice@chat`, phone at leaf 0, tablet at leaf 2), Bob (`bob@chat`,
 //! phone at leaf 1) in the Alice–Bob DM, and Carol (`carol@chat`) outside it.
@@ -7,9 +7,6 @@
 use protocol::group_membership::{
     CommitAuthorityError, Committer, DM_EXTENSION_TYPE, Proposal, ProposalKind, ProposalSender,
     Violation, check_dm_commit_authority, dm_extension_data, parse_dm_extension,
-};
-use protocol::wire_transport::{
-    PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version, server_knows_dms,
 };
 
 const ALICE: &str = "alice@chat";
@@ -177,16 +174,4 @@ fn a_committer_outside_the_pair_is_refused() {
             violation: Violation::NotAllowed
         })
     );
-}
-
-// spec: wire-transport/protocol-version-negotiation
-#[test]
-fn version_2_with_a_new_server_and_1_with_an_old_one() {
-    assert_eq!(PROTOCOL_VERSION, 8);
-    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [1, 2, 3, 4, 5, 6, 7, 8]);
-    assert_eq!(negotiate_protocol_version(&[1, 2]), Some(2));
-    assert_eq!(negotiate_protocol_version(&[1]), Some(1));
-    assert_eq!(negotiate_protocol_version(&[9]), None);
-    assert!(server_knows_dms(&[1, 2]));
-    assert!(!server_knows_dms(&[1]));
 }

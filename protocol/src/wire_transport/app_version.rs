@@ -8,6 +8,10 @@ use std::cmp::Ordering;
 /// `vyajena-app/<version>`.
 pub const USER_AGENT_PRODUCT: &str = "vyajena-app";
 
+/// The oldest app release the server, the core and the app support
+/// (wire-transport: Oldest supported app).
+pub const OLDEST_SUPPORTED_APP: &str = "1.21.0";
+
 /// The response metadata key that carries the server's minimum app version
 /// when it refuses an app below it.
 pub const MIN_APP_VERSION_METADATA_KEY: &str = "x-vyajena-min-app-version";
@@ -50,6 +54,12 @@ pub fn parse(version: &str) -> Option<[u64; 3]> {
         }
     }
     Some(parts)
+}
+
+/// Whether a server whose minimum is `min` (`None`: unset) serves apps older than
+/// [`OLDEST_SUPPORTED_APP`].
+pub fn serves_unsupported_apps(min: Option<&str>) -> bool {
+    !meets_minimum(min, OLDEST_SUPPORTED_APP)
 }
 
 /// Whether an app that stated `running` (`None` when it stated nothing) may be

@@ -158,14 +158,30 @@ fn the_minimum_is_fail_closed_for_the_app() {
 
 // spec: wire-transport/protocol-version-negotiation
 #[test]
-fn version_7_brings_pauses_and_self_rejoin() {
+fn version_8_is_the_only_one() {
     use protocol::wire_transport::{
-        MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, negotiate_protocol_version,
-        server_knows_self_rejoin,
+        PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version,
     };
     assert_eq!(PROTOCOL_VERSION, 8);
-    assert_eq!(MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, 7);
-    assert!(server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6, 7]));
-    assert!(!server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6]));
-    assert_eq!(negotiate_protocol_version(&[1, 2, 3, 4, 5, 6]), Some(6));
+    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [8]);
+    // Server 0.17.0 lists every version up to 8.
+    assert_eq!(
+        negotiate_protocol_version(&[1, 2, 3, 4, 5, 6, 7, 8]),
+        Some(8)
+    );
+    assert_eq!(negotiate_protocol_version(&[1, 2, 3, 4, 5, 6, 7]), None);
+    assert_eq!(negotiate_protocol_version(&[9]), None);
+}
+
+// spec: wire-transport/oldest-supported-app
+#[test]
+fn a_minimum_below_1_21_0_serves_unsupported_apps() {
+    use protocol::wire_transport::app_version::{OLDEST_SUPPORTED_APP, serves_unsupported_apps};
+    assert_eq!(OLDEST_SUPPORTED_APP, "1.21.0");
+    for min in [None, Some("1.15.0"), Some("1.20.9"), Some("")] {
+        assert!(serves_unsupported_apps(min), "{min:?}");
+    }
+    for min in [Some("1.21.0"), Some("1.21"), Some("1.21.1"), Some("2.0.0")] {
+        assert!(!serves_unsupported_apps(min), "{min:?}");
+    }
 }

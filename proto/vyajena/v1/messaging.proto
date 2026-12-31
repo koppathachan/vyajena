@@ -95,7 +95,7 @@ message ServerFrame {
     MutePrefs mute_prefs = 12;
     // manual-presence: Broadcasting a status change; Status snapshot on connect
     // (change `manual-presence`). The current manual flag of a user the viewer
-    // may see. Sent only to streams that negotiated protocol version 4+.
+    // may see.
     PresenceUpdate presence_update = 13;
     // device-history-sync: A joining device requests history (change
     // `device-history-sync`). A request relayed to this device because another
@@ -120,7 +120,7 @@ message ServerFrame {
     ReadStateUpdate read_state_update = 18;
     // device-pause: A quiet device is paused (change
     // `quiet-devices-self-rejoin`). What this member device is to commit for one
-    // group. Sent only to streams that negotiated protocol version 7+.
+    // group.
     MembershipUpkeep membership_upkeep = 19;
   }
 }
@@ -429,8 +429,7 @@ message JoinNotice {
 // device of the other user that was a member of the DM, until the device sends
 // `Ack` with this `group_id` and `server_seq` 0. The device marks the chat
 // closed and keeps its history read-only; envelopes for it are rejected with
-// `REJECTION_REASON_GROUP_CLOSED`. Never sent to a version 1 device, which is
-// never in a DM.
+// `REJECTION_REASON_GROUP_CLOSED`.
 message DmClosed {
   bytes group_id = 1;
   google.protobuf.Timestamp closed_at = 2;
@@ -465,8 +464,7 @@ message MutePrefs {
 // multi-group: Closing a named group. Sent to each member device of a closed
 // named group on every connect until it sends `Ack(group_id, server_seq = 0)`.
 // The client marks the chat closed and keeps its history read-only; envelopes for
-// it are rejected with `REJECTION_REASON_GROUP_CLOSED`. Never sent to a device
-// below protocol version 3, which is never in a named group.
+// it are rejected with `REJECTION_REASON_GROUP_CLOSED`.
 message GroupClosed {
   bytes group_id = 1;
   google.protobuf.Timestamp closed_at = 2;
