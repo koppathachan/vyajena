@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../app/page_bar.dart';
 import 'picture_picker.dart';
 import 'sticker_library.dart';
 import 'sticker_plugins.dart'
@@ -386,7 +387,7 @@ class _StickerManageScreenState extends State<StickerManageScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('sticker-manage'),
-    appBar: AppBar(
+    appBar: pageBar(
       title: const Text('Your stickers'),
       actions: [
         IconButton(

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../chat/time_text.dart';
 import '../core/core_service.dart';
@@ -154,7 +155,7 @@ class _YourDevicesScreenState extends State<YourDevicesScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Your devices')),
+      appBar: pageBar(title: const Text('Your devices')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

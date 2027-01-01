@@ -10,6 +10,7 @@ import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import 'picture_picker.dart' show PhotoReader;
 import 'sticker_batch.dart';
 import 'sticker_library.dart';
@@ -180,7 +181,7 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
         canPop: _batch.work != BatchWork.saving,
         child: Scaffold(
           key: const Key('sticker-batch'),
-          appBar: AppBar(
+          appBar: pageBar(
             leading: CloseButton(
               key: const Key('batch-close'),
               onPressed: _batch.work == BatchWork.saving

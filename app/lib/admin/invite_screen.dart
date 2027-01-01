@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/shell_app_bar.dart';
 import '../app/text_box.dart';
 import '../app/theme.dart';
@@ -186,7 +187,7 @@ class _InviteScreenState extends State<InviteScreen> {
     final invite = _invite;
     final text = invite?.text;
     return Scaffold(
-      appBar: AppBar(title: const Text('Invite a user')),
+      appBar: pageBar(title: const Text('Invite a user')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

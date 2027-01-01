@@ -3,7 +3,8 @@
 ## D1. Two looks, picked from pictures (owner, 2027-01-01)
 For the arcade the owner saw three directions: "High score" (black, blue lines, yellow), "Vector" (one
 glowing green) and "Marquee" (a lit yellow sign with stripes), and chose High score. The name in the app
-is `Arcade Max`.
+is `Arcade Max`. After seeing it in the app the owner asked for fighting-game colours and fire, and chose the
+palette "Street brawl" (D3).
 
 Today's look was first to live on unchanged as "A Lavender dream". The owner then asked for a real
 lavender: no arcade style in the headers, all lines drawn by hand. Of all lavender, lavender with rose and
@@ -34,14 +35,14 @@ flowchart LR
 
 | Role | Lavender light | Lavender dark | Arcade Max |
 |---|---|---|---|
-| page | `#FBF4E4` | `#1E1733` | `#050507` |
-| card, bars | `#FFFCF4` | `#2B2247` | `#0C0D16` |
-| text | `#2C2147` | `#F1EBFF` | `#F4F4F4` |
-| muted | `#574A78` | `#BDB0DD` | `#A9AFC6` |
-| line | `#6A55A6` | `#A995E0` | `#3F74FF` |
-| title | `#6344AE` | `#C9B5FA` | `#FFE100` |
-| accent | `#6344AE` | `#C9B5FA` | `#FFE100` |
-| own message | `#D5C6F5` | `#4D3C85` | `#1C3FE0` |
+| page | `#FBF4E4` | `#1E1733` | `#0A0E33` |
+| card, bars | `#FFFCF4` | `#2B2247` | `#121850` |
+| text | `#2C2147` | `#F1EBFF` | `#FFF6E0` |
+| muted | `#574A78` | `#BDB0DD` | `#D6DAF6` |
+| line | `#6A55A6` | `#A995E0` | `#FF8A1F` |
+| title | `#6344AE` | `#C9B5FA` | `#FFD23F` |
+| accent | `#6344AE` | `#C9B5FA` | `#FFB81A` |
+| own message | `#D5C6F5` | `#4D3C85` | `#1D4ED8` |
 
 The light page was pale lavender first. The owner asked for cream with lavender on it, and for no red in
 Arcade Max (2027-01-01).
@@ -57,7 +58,8 @@ five per palette, tested the same way.
 | Hard box shadow | kept, in pale lavender | none |
 | Pixel font | none: titles in Caveat, text in the phone's font | titles and labels |
 | Monospace text | none | kept |
-| Icons that bob, rows that slide in | kept | kept |
+| Icons that bob | kept | round in a circle |
+| Rows that slide in | kept | kept, and a message that comes |
 | Sounds | kept | kept |
 | Old colours | none | none |
 
@@ -83,7 +85,9 @@ package and looks the same in every theme today, so it stays that way in all of 
 
 ## D7. Nothing flashes
 The scan lines are painted once and stand still, on the top and bottom bars only, never over a message.
-Motion stays what `Arcade motion` allows, and stops under reduce motion.
+The fire changes square by square; over a patch of 42px its brightness moves by less than a tenth of full
+white from one step to the next, which is what WCAG counts as a flash (tested). The chain moves by less than one square a
+step. All motion stops under reduce motion.
 
 ## D8. Counters
 Max shows an unread count with at least two digits (`02`). A screen reader still hears the plain number.
@@ -104,3 +108,30 @@ about 3.5:1. They now take the bubble's muted colour, as Calm and Bouncy Balls a
 Its light palette needed a red accent, which the owner does not want, and the look is a lit screen in a dim
 room. So Max has one palette. While it is chosen, Appearance says so in place of the Auto, Light and Dark
 list; the kept choice is not touched and counts again in the next theme.
+
+## D13. Fire (owner, 2027-01-01)
+Chosen from five moving backgrounds, at 70%. At that strength only text in a box is readable, so it is that strong
+in a chat only, where texts that lie on the page get a plate, and 15% elsewhere. WCAG 2.2.2 asks for a way to stop
+what moves longer than 5 seconds, hence the switch `Moving fire and chain`, kept under `moving-background`.
+
+Fire, chain and Bouncy Balls' drift share one base, `MovingBackground`: a timer that runs only while a visible page
+listens and the app is in front.
+
+## D14. Chain (owner, 2027-01-01)
+It replaces the double line: a glowing chain that sags and rocks in the wind, with a light running along it. It first
+hung in three sags that moved one after the other; the owner chose one slight sag with one motion. A
+theme's `ShapeBorder` cannot move, so each page's bar comes from `pageBar`, which puts the chain behind the title. The
+chain hangs a few pixels over the page, above its content, and takes no touches. The bar is 88 points high, so that
+the largest title stays clear of it.
+
+## D15. Power ball and slide in (owner, 2027-01-01)
+An own message comes by power ball, a received one slides in, both under Arcade Max only. The owner saw sliding
+boxes and pen lines that redraw themselves for Lavender as well, and wants its boxes still.
+
+## D16. One box for texts in a row (owner, 2027-01-01)
+Lavender only. `Irregular boxes` and `Compact message runs` said that every message has its own bubble, and now
+point here. A mention keeps its own box because the colour of the box is what shows it. The cap of 40 keeps a list row
+from growing without end.
+
+## D17. The line of an own message
+It was blue on blue and hardly visible in Arcade Max. All boxes now have the same orange line.

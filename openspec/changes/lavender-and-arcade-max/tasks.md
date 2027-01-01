@@ -13,11 +13,18 @@
 - [x] 2.4 Avatar hues
 - [x] 2.5 Strokes thicker in places, rules a little tilted, the same on every repaint
 - [x] 2.6 Cream page in light
+- [x] 2.7 One box for texts in a row
 
 ## 3. Arcade Max
-- [x] 3.1 2px ruled lines, double line and still scan lines on the bars, chosen tab in the accent
+- [x] 3.1 2px ruled lines, still scan lines on the bars, chosen tab in the accent
 - [x] 3.2 Colours of avatars and sender names; two-digit counters, plain for a screen reader
 - [x] 3.3 Always dark, said on the Appearance screen
+
+- [x] 3.4 The colours of "Street brawl", no red, the orange line on own messages too
+- [x] 3.5 Fire behind the pages, readable text, no flash, the switch on the Appearance screen
+- [x] 3.6 Power ball for a sent message, slide in for a received one
+- [x] 3.7 The glowing chain under every top bar: sag, wind, running light
+- [x] 3.8 Icons that go round
 
 ## 4. Shared
 - [x] 4.1 The Vyrds board is the same in every theme

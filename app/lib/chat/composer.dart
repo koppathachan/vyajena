@@ -163,6 +163,7 @@ class Composer extends StatefulWidget {
     this.gameDisabledReason,
     this.onOtherSound,
     this.playSend,
+    this.sendKey,
     this.enterSends,
   });
 
@@ -257,6 +258,9 @@ class Composer extends StatefulWidget {
   /// arcade-sounds: plays the outgoing send sound (already gated on the toggle
   /// and the Arcade theme). Fired once per successful send; unset = silent.
   final VoidCallback? playSend;
+
+  /// Finds the send button's place (app-ui: Arcade power ball).
+  final GlobalKey? sendKey;
 
   /// Whether Enter sends and Shift+Enter starts a new line (desktop-macos-shell:
   /// Enter sends on desktop). Unset: on macOS only; on a phone the keyboard's
@@ -1442,6 +1446,7 @@ class _ComposerState extends State<Composer> {
           // Hand-drawn look: the button is smaller than the field, sits a
           // little high and a little turned, so the row never looks ruled.
           BallPop(
+            key: widget.sendKey,
             of: (_micShown && !removed) || _recording,
             child: (_micShown && !removed) || _recording
             ? _micButton(context, removed)

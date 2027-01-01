@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -206,7 +207,7 @@ class _GamesScreenState extends State<GamesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageBar(
         key: const Key('games-screen'),
         title: const Text('Games'),
       ),

@@ -20,10 +20,14 @@ import 'package:flutter/services.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/cabinet.dart';
+import '../app/arcade/fire.dart';
+import '../app/arcade/motion.dart';
+import '../app/arcade/power_ball.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
+import '../app/page_bar.dart';
 import '../app/platform.dart';
 import '../app/connection_indicator.dart';
 import '../app/theme.dart';
@@ -372,6 +376,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String _name(Object user) => _model.names.of(user as UserRef);
 
+  final GlobalKey _sendKey = GlobalKey();
+
   GlobalKey _tileKey(int id) => _tiles.putIfAbsent(id, GlobalKey.new);
 
   /// Draws the "New messages" divider above [tile] when [id] is the first
@@ -435,6 +441,156 @@ class _ChatScreenState extends State<ChatScreen> {
         if (id == dividerBeforeId) const _NewMessagesDivider(),
         tile,
       ],
+    );
+  }
+
+  /// Whether [item] may share a box with its run's other texts
+  /// (app-ui: One box for texts in a row): a text or the trace of a deleted
+  /// message. A mention of this user keeps a box of its own, in the mention
+  /// colour.
+  bool _joinable(ChatItem item) =>
+      item is MessageItem &&
+      !item.message.mentionsMe &&
+      switch (item.message.body) {
+        ChatBody_Text() || ChatBody_Deleted() => true,
+        _ => false,
+      };
+
+  /// The list's rows, oldest first, as the first and last of the [items] each
+  /// one shows: a row per item, or one for the texts that share a box.
+  List<(int, int)> _rows(List<ChatItem> items, int? dividerBeforeId) {
+    final joins = context.arcade.joinsTexts;
+    final rows = <(int, int)>[];
+    for (var at = 0; at < items.length; at++) {
+      final (from, to) = rows.lastOrNull ?? (0, -1);
+      if (joins &&
+          at > 0 &&
+          at - from < maxJoinedTexts &&
+          _joinable(items[to]) &&
+          _joinable(items[at]) &&
+          _joins(items[to], items[at], dividerBeforeId)) {
+        rows.last = (from, at);
+      } else {
+        rows.add((at, at));
+      }
+    }
+    return rows;
+  }
+
+  Widget _row(List<ChatItem> items, (int, int) row, int? dividerBeforeId) {
+    final (from, to) = row;
+    return switch (items[from]) {
+      MessageItem(:final message) => _withDivider(
+        message.id,
+        dividerBeforeId,
+        from == to
+            ? _tile(items, from, dividerBeforeId)
+            : JoinedTexts(
+                id: message.id,
+                own: message.ownUser,
+                firstInRun: _startsRun(items, from, dividerBeforeId),
+                lastInRun: _endsRun(items, to, dividerBeforeId),
+                children: [
+                  for (var at = from; at <= to; at++)
+                    _tile(items, at, dividerBeforeId, joined: true),
+                ],
+              ),
+      ),
+      NoticeItem(:final notice) => NoticeTile(
+        notice: notice,
+        text: noticeText(context, notice, _name),
+        onAccept: notice is KeyChangedNotice && !notice.acknowledged
+            ? () => _retrust(notice.user)
+            : null,
+      ),
+    };
+  }
+
+  /// The message at [at].
+  Widget _tile(
+    List<ChatItem> items,
+    int at,
+    int? dividerBeforeId, {
+    bool joined = false,
+  }) {
+    final message = (items[at] as MessageItem).message;
+    final report = _reportText(message);
+    final fresh = message.id == _freshId;
+    return KeyedSubtree(
+      key: _tileKey(message.id),
+      child: report != null
+          ? ReportTile(core: widget.core, text: report)
+          : PowerBall(
+              fresh: fresh && message.outgoing,
+              button: _sendKey,
+              child: MessageSlide(
+                fresh: fresh && !message.outgoing,
+                child: BubbleBounce(
+                  fresh: fresh,
+                  own: message.ownUser,
+                  child: MessageTile(
+                    key: ValueKey('message-${message.id}'),
+                    message: message,
+                    sender: _model.names.of(message.sender),
+                    showSender: _model.peer == null,
+                    firstInRun: _startsRun(items, at, dividerBeforeId),
+                    lastInRun: _endsRun(items, at, dividerBeforeId),
+                    joined: joined,
+                    mentionLabel: _mentionLabel,
+                    onMention: _openMention,
+                    me: widget.core.user.value,
+                    replyTo: switch (message.reply) {
+                      final ReplyQuote r => _model.names.of(r.to),
+                      null => null,
+                    },
+                    core: widget.core,
+                    onResendImage: () => _resendImage(message),
+                    onResendAudio: () => _resendAudio(message),
+                    onResendVideo: () => _resendVideo(message),
+                    onRetryText: () => _retryText(message),
+                    playback: _playback,
+                    stickerSound: _stickerSound,
+                    onReply: widget.core.removed.value || isRefereeCard(message)
+                        ? null
+                        : () => _startReply(message),
+                    onCopy: _copyText(message) != null
+                        ? () => _copyMessage(message)
+                        : null,
+                    onForward: _forwardText(message) != null || _hasMedia(message)
+                        ? (context) => _forwardMessage(context, message)
+                        : null,
+                    onSave: switch (GalleryScope.of(context)) {
+                      final gallery? when _hasMedia(message) =>
+                        (context) => _saveMedia(context, gallery, message),
+                      _ => null,
+                    },
+                    onReact: _canReact(message)
+                        ? (pose) => _react(message, pose)
+                        : null,
+                    reactorName: _model.names.of,
+                    onDelete: _canDelete(message, _model.peer == null)
+                        ? () => _deleteMessage(message)
+                        : null,
+                    onReport: _canModerate(message)
+                        ? () => _reportMessage(message)
+                        : null,
+                    onBlock: _canModerate(message)
+                        ? () => _blockUser(message.sender)
+                        : null,
+                    onSaveSticker:
+                        (!message.outgoing &&
+                            message.body is ChatBody_Image &&
+                            StickerLibraryScope.maybeOf(context) != null)
+                        ? () => _saveReceivedSticker(message)
+                        : null,
+                    onQuoteTap: switch (message.reply) {
+                      final ReplyQuote r => () => _openOriginal(r),
+                      null => null,
+                    },
+                  ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -1220,7 +1376,7 @@ class _ChatScreenState extends State<ChatScreen> {
     required String title,
     required Widget avatar,
     required List<Widget> actions,
-  }) => AppBar(
+  }) => pageBar(
     titleSpacing: 0,
     title: Row(
       children: [
@@ -1247,7 +1403,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (item is! MessageItem || !_gameHidden(item.message)) item,
             ]
           : _model.items;
-      final me = widget.core.user.value;
       final peer = _model.peer;
       final peerName = peer == null ? '' : _model.names.short(peer);
       final games = _startable(peerName);
@@ -1274,6 +1429,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       _dayStarts = _dayLabels(items);
+      final rows = _rows(items, dividerBeforeId);
       _noteNewest(items);
       _queueCheck();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1282,6 +1438,8 @@ class _ChatScreenState extends State<ChatScreen> {
         _markRead(items);
       });
       return Scaffold(
+        // The fire burns behind the messages only.
+        backgroundColor: context.arcade.cabinet ? context.arcade.bg : null,
         appBar: _appBar(
           title: peer == null ? _model.title : peerName,
           // manual-presence: Presence indicator on avatars. A DM header shows
@@ -1349,10 +1507,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
             Expanded(
-              child: Stack(
+              child: FireBackdrop(
+                strength: chatFire,
+                child: Stack(
                 children: [
                   if (items.isEmpty)
-                    const Center(child: Text('No messages yet'))
+                    const Center(child: FirePlate(child: Text('No messages yet')))
                   else
                     NotificationListener<ScrollNotification>(
                       onNotification: (_) {
@@ -1364,122 +1524,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         controller: _scroll,
                         reverse: true,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final at = items.length - 1 - index;
-                          final item = items[at];
-                          return switch (item) {
-                            MessageItem(:final message) => _withDivider(
-                              message.id,
-                              dividerBeforeId,
-                              KeyedSubtree(
-                                key: _tileKey(message.id),
-                                child: switch (_reportText(message)) {
-                                  final String t => ReportTile(
-                                    core: widget.core,
-                                    text: t,
-                                  ),
-                                  null => BubbleBounce(
-                                    fresh: message.id == _freshId,
-                                    own: message.ownUser,
-                                    child: MessageTile(
-                                    key: ValueKey('message-${message.id}'),
-                                    message: message,
-                                    sender: _model.names.of(message.sender),
-                                    showSender: peer == null,
-                                    firstInRun: _startsRun(
-                                      items,
-                                      at,
-                                      dividerBeforeId,
-                                    ),
-                                    lastInRun: _endsRun(
-                                      items,
-                                      at,
-                                      dividerBeforeId,
-                                    ),
-                                    mentionLabel: _mentionLabel,
-                                    onMention: _openMention,
-                                    me: me,
-                                    replyTo: switch (message.reply) {
-                                      final ReplyQuote r => _model.names.of(
-                                        r.to,
-                                      ),
-                                      null => null,
-                                    },
-                                    core: widget.core,
-                                    onResendImage: () => _resendImage(message),
-                                    onResendAudio: () => _resendAudio(message),
-                                    onResendVideo: () => _resendVideo(message),
-                                    onRetryText: () => _retryText(message),
-                                    playback: _playback,
-                                    stickerSound: _stickerSound,
-                                    onReply:
-                                        widget.core.removed.value ||
-                                            isRefereeCard(message)
-                                        ? null
-                                        : () => _startReply(message),
-                                    onCopy: _copyText(message) != null
-                                        ? () => _copyMessage(message)
-                                        : null,
-                                    onForward:
-                                        _forwardText(message) != null ||
-                                            _hasMedia(message)
-                                        ? (context) =>
-                                              _forwardMessage(context, message)
-                                        : null,
-                                    onSave: switch (GalleryScope.of(context)) {
-                                      final gallery? when _hasMedia(message) =>
-                                        (context) => _saveMedia(
-                                          context,
-                                          gallery,
-                                          message,
-                                        ),
-                                      _ => null,
-                                    },
-                                    onReact: _canReact(message)
-                                        ? (pose) => _react(message, pose)
-                                        : null,
-                                    reactorName: _model.names.of,
-                                    onDelete: _canDelete(message, peer == null)
-                                        ? () => _deleteMessage(message)
-                                        : null,
-                                    onReport: _canModerate(message)
-                                        ? () => _reportMessage(message)
-                                        : null,
-                                    onBlock: _canModerate(message)
-                                        ? () => _blockUser(message.sender)
-                                        : null,
-                                    onSaveSticker:
-                                        (!message.outgoing &&
-                                            message.body is ChatBody_Image &&
-                                            StickerLibraryScope.maybeOf(
-                                                  context,
-                                                ) !=
-                                                null)
-                                        ? () => _saveReceivedSticker(message)
-                                        : null,
-                                    onQuoteTap: switch (message.reply) {
-                                      final ReplyQuote r => () => _openOriginal(
-                                        r,
-                                      ),
-                                      null => null,
-                                    },
-                                  ),
-                                  ),
-                                },
-                              ),
-                            ),
-                            NoticeItem(:final notice) => NoticeTile(
-                              notice: notice,
-                              text: noticeText(context, notice, _name),
-                              onAccept:
-                                  notice is KeyChangedNotice &&
-                                      !notice.acknowledged
-                                  ? () => _retrust(notice.user)
-                                  : null,
-                            ),
-                          };
-                        },
+                        itemCount: rows.length,
+                        itemBuilder: (context, index) => _row(
+                          items,
+                          rows[rows.length - 1 - index],
+                          dividerBeforeId,
+                        ),
                       ),
                     ),
                   if (items.isNotEmpty && !_atBottom)
@@ -1494,6 +1544,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                 ],
+                ),
               ),
             ),
             if (_model.closed && _model.isChannel)
@@ -1637,6 +1688,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 choices: _choices,
                 reply: _reply,
                 onCancelReply: () => setState(() => _reply = null),
+                sendKey: _sendKey,
                 playSend: SendSoundScope.maybeOf(context),
               ),
             ],
@@ -1700,11 +1752,13 @@ class _NewMessagesDivider extends StatelessWidget {
           Expanded(child: SketchDivider(seed: 1, color: scheme.primary)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              'New messages',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
+            child: FirePlate(
+              child: Text(
+                'New messages',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),

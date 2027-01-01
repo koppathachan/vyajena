@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'links.dart';
@@ -578,7 +579,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
     final scheme = Theme.of(context).colorScheme;
     const side = EdgeInsets.symmetric(horizontal: 16);
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageBar(
         title: const Text('New card'),
         actions: [
           ListenableBuilder(

@@ -264,16 +264,16 @@ void main() {
 
   group('Arcade Max', () {
     // spec: app-ui/arcade-look
-    test('the top bar ends in a double line and has still scan lines', () {
+    test('the bars have still scan lines, and only the bottom one a rule', () {
       const bar = Rect.fromLTWH(0, 0, 200, 56);
-      for (final b in Brightness.values) {
-        final shape = themeFor(AppTheme.arcadeMax, b).appBarTheme.shape!;
+      for (final top in [false, true]) {
+        final shape = cabinetBar(ArcadeTokens.arcadeMax, top: top);
         final drawn = _Strokes();
         shape.paint(drawn, bar);
-        final rules = drawn.rects.where((r) => r.height == 2).toList();
-        expect(rules, hasLength(2));
-        expect(rules.last.bottom, bar.bottom);
-        expect(rules.last.top - rules.first.bottom, 2);
+        expect(
+          drawn.rects.where((r) => r.height == 2),
+          top ? hasLength(1) : isEmpty,
+        );
         final scan = drawn.rects.where((r) => r.height == 1).toList();
         expect(scan.length, greaterThan(10));
         // Still: a second frame draws the same.

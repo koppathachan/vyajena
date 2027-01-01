@@ -8,8 +8,8 @@ import 'tokens.dart';
 /// How far apart the scan lines on a bar are.
 const double scanLineGap = 3;
 
-/// The edge of a top or bottom bar: faint scan lines over the bar, and its rule,
-/// a double one under a top bar. Painted once; nothing in it moves.
+/// A top or bottom bar: faint scan lines over it, and a bottom bar's rule. Under
+/// a top bar hangs the chain. Painted once; nothing in it moves.
 class CabinetBarBorder extends ShapeBorder {
   const CabinetBarBorder({
     required this.color,
@@ -24,15 +24,12 @@ class CabinetBarBorder extends ShapeBorder {
   final Color scan;
   final double width;
 
-  /// A bottom bar's single rule on its top edge, in place of the double one.
+  /// Whether it has a rule on its top edge, as a bottom bar has.
   final bool top;
-
-  /// The space the rule takes: two lines and the gap between them, or one.
-  double get _rule => top ? width : width * 3;
 
   @override
   EdgeInsetsGeometry get dimensions =>
-      EdgeInsets.only(top: top ? _rule : 0, bottom: top ? 0 : _rule);
+      EdgeInsets.only(top: top ? width : 0);
 
   @override
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
@@ -45,17 +42,14 @@ class CabinetBarBorder extends ShapeBorder {
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     final lines = Paint()..color = scan;
-    for (var y = rect.top; y < rect.bottom - _rule; y += scanLineGap) {
+    for (var y = rect.top; y < rect.bottom; y += scanLineGap) {
       canvas.drawRect(Rect.fromLTWH(rect.left, y, rect.width, 1), lines);
     }
-    final rule = Paint()..color = color;
-    void line(double y) =>
-        canvas.drawRect(Rect.fromLTWH(rect.left, y, rect.width, width), rule);
     if (top) {
-      line(rect.top);
-    } else {
-      line(rect.bottom - _rule);
-      line(rect.bottom - width);
+      canvas.drawRect(
+        Rect.fromLTWH(rect.left, rect.top, rect.width, width),
+        Paint()..color = color,
+      );
     }
   }
 

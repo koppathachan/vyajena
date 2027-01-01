@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/core_service.dart';
 import 'arcade/tokens.dart';
 import 'connection_indicator.dart';
+import 'page_bar.dart';
 import 'theme.dart';
 
 /// An app bar with [title], this device's user under it, the connection
@@ -13,7 +14,7 @@ AppBar shellAppBar(
   CoreService core, {
   String title = 'Vyajena',
   List<Widget> actions = const [],
-}) => AppBar(
+}) => pageBar(
   centerTitle: false,
   title: ValueListenableBuilder<UserRef?>(
     valueListenable: core.user,

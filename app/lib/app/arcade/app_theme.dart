@@ -34,8 +34,8 @@ enum AppTheme {
     ThemeSounds.arcade,
   ),
 
-  /// An early 1980s cabinet: pixel titles, ruled lines, bobbing icons; blue and
-  /// yellow on near-black, always dark.
+  /// An arcade fighting game: pixel titles, ruled lines, bobbing icons, fire
+  /// behind the pages; royal blue, orange and gold, always dark.
   arcadeMax(
     'Arcade Max',
     ArcadeTokens.arcadeMax,

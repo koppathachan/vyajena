@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -94,7 +95,7 @@ class _ChallengeAnswerScreenState extends State<ChallengeAnswerScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Verify yourself')),
+      appBar: pageBar(title: const Text('Verify yourself')),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : ListView(

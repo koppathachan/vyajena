@@ -2,12 +2,12 @@
 // behind every page, the glossy ball an avatar is drawn as, and the drop, hop
 // and bounce of a ball. All of it stands still under reduce motion, and none
 // of it is used by the other themes.
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'motion.dart';
+import 'moving_background.dart';
 import 'sketch.dart';
 import 'tokens.dart';
 
@@ -123,18 +123,11 @@ class BallField {
 }
 
 /// The one set of background balls every page draws, so they do not jump when
-/// a page opens. It moves only while something listens and the app is in the
-/// foreground (design D5).
-class BallDrift extends ChangeNotifier {
+/// a page opens (design D5).
+class BallDrift extends MovingBackground {
+  BallDrift() : super(ballStep);
+
   BallField? _field;
-  Timer? _timer;
-  AppLifecycleListener? _lifecycle;
-  bool _foreground = true;
-
-  /// How long the balls have moved in this run.
-  Duration elapsed = Duration.zero;
-
-  bool get moving => _timer != null;
 
   BallField fieldFor(Size area) {
     final field = _field;
@@ -143,45 +136,8 @@ class BallDrift extends ChangeNotifier {
   }
 
   @override
-  void addListener(VoidCallback listener) {
-    if (!hasListeners) {
-      final state = WidgetsBinding.instance.lifecycleState;
-      _foreground = state == null || state == AppLifecycleState.resumed;
-      _lifecycle = AppLifecycleListener(
-        onStateChange: (state) {
-          _foreground = state == AppLifecycleState.resumed;
-          _update();
-        },
-      );
-    }
-    super.addListener(listener);
-    _update();
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-    if (!hasListeners) {
-      _lifecycle?.dispose();
-      _lifecycle = null;
-    }
-    _update();
-  }
-
-  void _update() {
-    if (hasListeners && _foreground) {
-      _timer ??= Timer.periodic(ballStep, (_) {
-        elapsed += ballStep;
-        _field?.advance(
-          ballStep.inMicroseconds / Duration.microsecondsPerSecond,
-        );
-        notifyListeners();
-      });
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
-  }
+  void advance() =>
+      _field?.advance(step.inMicroseconds / Duration.microsecondsPerSecond);
 }
 
 final BallDrift ballDrift = BallDrift();
@@ -282,52 +238,6 @@ class _BackdropPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BackdropPainter old) =>
       old.field != field || old.page != page || old.opacity != opacity;
-}
-
-/// Puts each page on its own [BallBackdrop], inside the platform's usual page
-/// transition: the pages are see-through, so without it the page beneath would
-/// show through one sliding in (design D4).
-class BallPageTransitions extends PageTransitionsBuilder {
-  const BallPageTransitions(this.platform);
-
-  final PageTransitionsBuilder platform;
-
-  static PageTransitionsTheme get theme {
-    final usual = const PageTransitionsTheme().builders;
-    return PageTransitionsTheme(
-      builders: {
-        for (final p in TargetPlatform.values)
-          p: BallPageTransitions(
-            usual[p] ?? const ZoomPageTransitionsBuilder(),
-          ),
-      },
-    );
-  }
-
-  @override
-  Duration get transitionDuration => platform.transitionDuration;
-
-  @override
-  Duration get reverseTransitionDuration => platform.reverseTransitionDuration;
-
-  @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      platform.delegatedTransition;
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => platform.buildTransitions(
-    route,
-    context,
-    animation,
-    secondaryAnimation,
-    BallBackdrop(child: child),
-  );
 }
 
 /// The colour of the ball for [seed]; [next] is the colour after it, for a

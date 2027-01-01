@@ -159,6 +159,10 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   /// counters.
   bool get cabinet => people != null;
 
+  /// Whether texts one person sends in a row share one box (app-ui: One box for
+  /// texts in a row).
+  bool get joinsTexts => handwritten;
+
   /// How thick the line under a top bar and over a bottom one is: a pen's line
   /// needs room for its pressure to show.
   double get ruleWidth => handwritten ? 2 : lineWidth;
@@ -238,36 +242,35 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     shadowScale: 1,
   );
 
-  /// Arcade Max, always dark: a cabinet's screen, blue lines and yellow titles on
-  /// near-black.
+  /// Arcade Max, always dark: a fighting game's royal blue, orange lines and gold.
   static const arcadeMax = ArcadeTokens(
     brightness: Brightness.dark,
-    bg: Color(0xFF050507),
-    text: Color(0xFFF4F4F4),
-    border: Color(0xFF3F74FF),
-    card: Color(0xFF0C0D16),
-    heading: Color(0xFFFFE100),
-    button: Color(0xFFFFE100),
-    onButton: Color(0xFF050507),
-    focus: Color(0xFFFFE100),
-    bubbleMine: Color(0xFF1C3FE0),
+    bg: Color(0xFF0A0E33),
+    text: Color(0xFFFFF6E0),
+    border: Color(0xFFFF8A1F),
+    card: Color(0xFF121850),
+    heading: Color(0xFFFFD23F),
+    button: Color(0xFFFFB81A),
+    onButton: Color(0xFF1A0E00),
+    focus: Color(0xFFFFD23F),
+    bubbleMine: Color(0xFF1D4ED8),
     onBubbleMine: Color(0xFFFFFFFF),
-    bubbleTheirs: Color(0xFF0C0D16),
-    onBubbleTheirs: Color(0xFFF4F4F4),
+    bubbleTheirs: Color(0xFF121850),
+    onBubbleTheirs: Color(0xFFFFF6E0),
     shadow: Colors.transparent,
-    muted: Color(0xFFA9AFC6),
-    error: Color(0xFFFF6B6B),
-    onError: Color(0xFF050507),
-    mention: Color(0xFFFFE100),
-    disabled: Color(0xFF8A90AB),
+    muted: Color(0xFFD6DAF6),
+    error: Color(0xFFFF8E8E),
+    onError: Color(0xFF0A0E33),
+    mention: Color(0xFF6CEBFF),
+    disabled: Color(0xFF9AA2CF),
     lineWidth: 2,
     bobs: true,
     people: [
-      Color(0xFFFF4040),
+      Color(0xFFFF9F45),
       Color(0xFF3DFF6E),
-      Color(0xFFFF7AE0),
+      Color(0xFFFF8FE5),
       Color(0xFF35E0FF),
-      Color(0xFFFFE100),
+      Color(0xFFFFD23F),
     ],
   );
 

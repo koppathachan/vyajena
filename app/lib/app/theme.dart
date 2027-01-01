@@ -8,6 +8,8 @@ import 'arcade/app_theme.dart';
 import 'arcade/arcade_border.dart';
 import 'arcade/balls.dart';
 import 'arcade/cabinet.dart';
+import 'arcade/chain.dart';
+import 'arcade/page_backdrop.dart';
 import 'arcade/steps.dart';
 import 'arcade/tokens.dart';
 
@@ -326,16 +328,17 @@ ThemeData arcadeTheme(ArcadeTokens t) {
   final scheme = t.scheme;
   // Under a theme without lines nothing is ruled.
   final line = t.lineless ? Colors.transparent : t.border;
+  final seeThrough = t.bouncy || t.cabinet;
   return ThemeData(
     useMaterial3: true,
     brightness: t.brightness,
     colorScheme: scheme,
     extensions: [t],
-    // See-through pages show the balls behind them (BallPageTransitions).
-    scaffoldBackgroundColor: t.bouncy ? Colors.transparent : t.bg,
+    // See-through pages show what moves behind them (BackdropPageTransitions).
+    scaffoldBackgroundColor: seeThrough ? Colors.transparent : t.bg,
     canvasColor: t.bouncy ? t.card : t.bg,
     fontFamily: t.bouncy ? ballFont : null,
-    pageTransitionsTheme: t.bouncy ? BallPageTransitions.theme : null,
+    pageTransitionsTheme: seeThrough ? BackdropPageTransitions.theme : null,
     badgeTheme: t.cabinet
         ? BadgeThemeData(
             backgroundColor: t.button,
@@ -393,6 +396,8 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           // A title in handwriting and the user under it, at the largest text.
           : t.handwritten
           ? handTopBarHeight
+          : t.cabinet
+          ? chainBarHeight
           : null,
       // The bar has no colour to read light or dark from.
       systemOverlayStyle: !t.bouncy

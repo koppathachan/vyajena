@@ -13,7 +13,7 @@ Max SHALL have a light and a dark palette, and the Appearance choice (Auto, Ligh
 between them. Arcade Max SHALL always be dark; while it is chosen the Appearance screen SHALL say so in
 place of that list, and the kept choice SHALL hold again in the next theme.
 The theme SHALL be kept on this device between runs, SHALL NOT be sent to anyone, and the app's first
-screen SHALL already be in it. A kept theme this version does not know, the former `arcade` included,
+screen SHALL already be in it, and so SHALL the choice whether Arcade Max's fire and chain move. A kept theme this version does not know, the former `arcade` included,
 SHALL read as A Lavender dream. Under Calm and under Bouncy Balls the requirements `Arcade look`,
 `A Lavender dream look`, `Hand-drawn lines`, `Irregular boxes` and `Arcade motion` do not apply, except
 the cap on the text scale.
@@ -35,8 +35,8 @@ the cap on the text scale.
 
 #### Scenario: Choose Arcade Max
 - **WHEN** Alice picks Arcade Max on the Appearance screen, whatever her phone's appearance is
-- **THEN** its row is ticked, and at once the page is near-black with blue lines and yellow pixel titles,
-  and it is still Arcade Max the next time the app opens
+- **THEN** its row is ticked, and at once the page is deep blue with orange lines, gold pixel titles and a
+  fire at the bottom, and it is still Arcade Max the next time the app opens
 
 #### Scenario: Arcade Max and the appearance choice
 - **WHEN** Alice has Light on, picks Arcade Max, and later A Lavender dream
@@ -56,20 +56,20 @@ the cap on the text scale.
 - **THEN** the app opens in A Lavender dream and does not fail
 
 ### Requirement: Arcade look
-Under Arcade Max the app SHALL look like an early 1980s arcade cabinet, in Material 3 widgets themed from
-one token set, always dark. The page SHALL be near-black `#050507`, the lines blue `#3F74FF`, the titles
-and the accent yellow `#FFE100`. Every shape SHALL have square corners and
+Under Arcade Max the app SHALL look like an arcade cabinet, in Material 3 widgets themed from
+one token set, always dark. The page SHALL be deep blue `#0A0E33`, the lines orange `#FF8A1F`, own
+messages blue `#1D4ED8`, the titles gold `#FFD23F` and the buttons `#FFB81A`; no accent SHALL be red. Every shape SHALL have square corners and
 straight, ruled 2px lines, with no shadow and nothing set askew. Titles and labels SHALL use the bundled
-Press Start 2P font and body text SHALL use a monospace font, never the pixel font. The top bar SHALL end
-in a double line, and the top and bottom bars SHALL carry faint scan lines that never move. Avatars and sender names SHALL take
+Press Start 2P font and body text SHALL use a monospace font, never the pixel font. The chain (`Arcade
+chain`) SHALL hang under the top bar in place of a line, and the top and bottom bars SHALL carry faint scan lines that never move. Avatars and sender names SHALL take
 one of five strong colours from the person, the same one each time. An unread count SHALL show at least
 two digits, while a screen reader gets the plain number. Text and background colours SHALL meet WCAG AA
 contrast. Nothing SHALL flash.
 
 #### Scenario: The screen
 - **WHEN** Alice uses Arcade Max
-- **THEN** the page is `#050507`, others' messages lie in blue-lined boxes, her own are filled blue with
-  white text, and buttons are yellow with near-black icons and text on them, the send icon included
+- **THEN** the page is `#0A0E33`, every message lies in an orange-lined box, her own filled blue with
+  cream text, and buttons are gold with near-black icons and text on them, the send icon included
 
 #### Scenario: Dialogs, sheets and menus
 - **WHEN** Alice opens a dialog, a bottom sheet, a pop-up menu or a snack bar
@@ -92,9 +92,11 @@ contrast. Nothing SHALL flash.
 ### Requirement: Arcade motion
 Under A Lavender dream and Arcade Max motion SHALL use stepped curves only. Hover and press SHALL take
 200ms in 10 steps; an entrance slide 800ms in 10 steps with a 60ms stagger; a float one
-3s loop of at most 8 frames, each a whole number of pixels high (a sprite's
-jump, never a glide). The Profile avatar, the chat list's row icons and the
-Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no entrance or hover motion. Text scale SHALL
+3s loop in whole pixels (a sprite's jump, never a glide): up and down in at most 8 frames under A
+Lavender dream, round in a small circle of 12 places under Arcade Max. The Profile avatar, the chat list's row icons and the
+Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no hover motion and no
+entrance, but for two under Arcade Max: a message that comes while the chat is open slides in like a row, and one the user sends
+comes by `Arcade power ball`. Text scale SHALL
 be capped at 1.3. When the system asks to reduce motion, the app SHALL run no
 animation or transition of its own.
 
@@ -109,14 +111,22 @@ animation or transition of its own.
   down to the last one, rather than the later rows starting together; a row first
   scrolled into view afterwards slides in without waiting
 
+#### Scenario: Icons go round
+- **WHEN** the chat list or the Contacts tab is shown under Arcade Max
+- **THEN** each row's icon goes round in a small circle by whole pixels, not in step with its neighbours
+
 #### Scenario: Icons bob like sprites
-- **WHEN** the chat list or the Contacts tab is shown
+- **WHEN** the chat list or the Contacts tab is shown under A Lavender dream
 - **THEN** each row's icon bobs up and down by whole pixels a few times a
   second, not in step with its neighbours
 
 #### Scenario: Message list stays instant
-- **WHEN** a message arrives in a chat
-- **THEN** it appears with no entrance animation
+- **WHEN** a message arrives in a chat under A Lavender dream
+- **THEN** it appears with no entrance animation, and no box or line of it moves
+
+#### Scenario: A message slides in under Arcade Max
+- **WHEN** Bob's message arrives while Alice has the chat open under Arcade Max
+- **THEN** it slides up into place in 10 steps, and does not slide again when she scrolls or comes back
 
 #### Scenario: Reduced motion
 - **WHEN** the phone's reduce-motion setting is on
@@ -147,21 +157,103 @@ stickers and pets are pictures of their own, and the Vyrds board is drawn by its
 - **THEN** its lines are drawn by hand, and the blinking last move lies exactly on its line
 
 ### Requirement: Irregular boxes
-Under A Lavender dream boxes SHALL NOT line up as if on a grid. In a chat each bubble SHALL have its own
-hand-drawn outline, from its message id; chat-list and Contacts icons SHALL be set a little askew; the
+Under A Lavender dream boxes SHALL NOT line up as if on a grid. In a chat each box SHALL have its own
+hand-drawn outline, from the id of its first message; chat-list and Contacts icons SHALL be set a little askew; the
 composer's send and microphone buttons SHALL be smaller than the text box and sit off its
 line.
 
 #### Scenario: Stacked bubbles
-- **WHEN** a chat shows several messages from Alice in a row
-- **THEN** their bubbles do not share an outline, and each keeps its own when the list redraws
+- **WHEN** a chat shows several boxes under each other
+- **THEN** no two have the same outline, and each keeps its own when the list redraws
 
 #### Scenario: The composer
 - **WHEN** Alice types a message
 - **THEN** the send button is smaller than the text box and not aligned with
   its edges
 
+### Requirement: Compact message runs
+The chat SHALL group consecutive messages from one sender, each sent within 2
+minutes of the one before, into a run. In a run only the first bubble names the sender, and
+only the last shows the time and the delivery tick (an earlier bubble shows a
+mark only when it is not simply delivered, such as sending or failed). Bubbles
+SHALL sit 2px apart inside a run and 8px apart between runs, 10px from the
+screen edge, without tilt, with 10x6 padding; the hard shadow SHALL be drawn on
+the last bubble of a run only. A notice, a report or the new-messages divider
+SHALL end a run. Each message SHALL stay on its own for reply, copy,
+forward, delete, report and swipe-to-reply. Under A Lavender dream the texts of a run share one box
+(`One box for texts in a row`).
+
+#### Scenario: Three messages in a row
+- **WHEN** Bob sends three messages within a minute, in any theme but A Lavender dream
+- **THEN** the first names Bob, only the third shows the time, and they are 2px
+  apart
+
+#### Scenario: A long pause starts a new run
+- **WHEN** Bob's next message arrives more than 2 minutes after his last
+- **THEN** it starts a new run with the sender and the time shown
+
 ## ADDED Requirements
+
+### Requirement: One box for texts in a row
+Under A Lavender dream the texts of a run, and the traces of deleted messages in it, SHALL share one
+hand-drawn box, at most 40 in one. A text that mentions this user, a picture, a voice message, a video, a
+sticker and a game SHALL keep a box of their own. Each text in a shared box SHALL keep its own long press, double tap,
+swipe, tick and place for a screen reader. The other themes SHALL keep a box for each message.
+
+#### Scenario: Three texts
+- **WHEN** Bob sends three texts within a minute and Alice uses A Lavender dream
+- **THEN** they lie in one box, with his name once and the time once
+
+#### Scenario: Reply to the second
+- **WHEN** Alice swipes the second of them
+- **THEN** only that text moves, and her reply quotes it
+
+#### Scenario: A mention
+- **WHEN** the second text mentions Alice
+- **THEN** it has a box of its own in the mention colour
+
+### Requirement: Arcade fire
+Under Arcade Max a fire of 3px squares SHALL burn at the bottom of the page: at 70% behind the messages of a chat,
+and at 15% behind the other pages, whose texts lie on it. Text that lies on the page of a chat SHALL have a
+plate in the card colour. Text SHALL keep a contrast of 4.5:1 over the fire, and no part of the fire SHALL flash. The
+fire SHALL stand still under reduce motion, while the app is in the background, and when the user turns
+off `Moving fire and chain` on the Appearance screen, a choice kept on this device.
+
+#### Scenario: A chat
+- **WHEN** Alice opens a chat under Arcade Max
+- **THEN** the fire burns behind the messages and not behind the composer
+
+#### Scenario: Turned off
+- **WHEN** Alice turns off `Moving fire and chain`
+- **THEN** fire and chain stand still at once, and still do the next time the app opens
+
+### Requirement: Arcade chain
+Under Arcade Max a glowing chain of 2px squares SHALL hang at the lower edge of every top bar, but for the
+black pages over a picture or video. It SHALL hang from a peg at each side in one slight sag,
+rock gently as a whole as in the wind, with its ends on the pegs, and a light SHALL run slowly along it. It SHALL NOT flash or take
+touches. It SHALL hang still, without the running light, when the fire stands still.
+
+#### Scenario: In the wind
+- **WHEN** Alice looks at any page under Arcade Max
+- **THEN** the chain under its title sags and rocks slowly, and a light travels along it
+
+#### Scenario: Reduced motion
+- **WHEN** the phone's reduce-motion setting is on
+- **THEN** the chain sags, glows and does not move
+
+### Requirement: Arcade power ball
+Under Arcade Max a message the user sends from the open chat SHALL come as a power ball: it charges at the send button,
+flies to the message's place and bursts there, within 900ms, and the message shows when it lands. A screen
+reader SHALL have the message at once. There SHALL be none under reduce motion, in another theme, or for a message
+from someone else.
+
+#### Scenario: Send
+- **WHEN** Alice sends a text under Arcade Max
+- **THEN** a power ball flies from the send button to the text's place and the text appears there
+
+#### Scenario: Leaving at once
+- **WHEN** Alice leaves the chat while the ball flies
+- **THEN** the ball is gone and the message is sent as usual
 
 ### Requirement: A Lavender dream look
 Under A Lavender dream the app SHALL use lavender colours: in light a cream page of `#FBF4E4` with deep violet

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../chat/chat_model.dart' show lobbyName, unnamedGroupName;
 import '../core/core_service.dart';
@@ -219,7 +220,7 @@ class _ReaddQuestionsScreenState extends _QuestionsState<ReaddQuestionsScreen> {
   Widget build(BuildContext context) {
     final all = questions;
     return Scaffold(
-      appBar: AppBar(title: const Text('Coming back')),
+      appBar: pageBar(title: const Text('Coming back')),
       body: all == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(

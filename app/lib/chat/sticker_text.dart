@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -280,7 +281,7 @@ class _StickerTextScreenState extends State<_StickerTextScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('sticker-text'),
-    appBar: AppBar(
+    appBar: pageBar(
       leading: const CloseButton(key: Key('sticker-text-close')),
       title: const Text('Text'),
       actions: [

@@ -35,14 +35,14 @@ void main() {
   });
 
   // spec: app-ui/arcade-look
-  test('Arcade Max: near-black, blue lines, yellow titles, always dark', () {
+  test('Arcade Max: royal blue, orange lines, gold titles, always dark', () {
     for (final b in Brightness.values) {
       final theme = _max(b);
       expect(theme.brightness, Brightness.dark);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFF050507));
-      expect(theme.colorScheme.outline, const Color(0xFF3F74FF));
-      expect(theme.colorScheme.primary, const Color(0xFFFFE100));
-      expect(theme.textTheme.titleLarge!.color, const Color(0xFFFFE100));
+      expect(theme.colorScheme.surface, const Color(0xFF0A0E33));
+      expect(theme.colorScheme.outline, const Color(0xFFFF8A1F));
+      expect(theme.colorScheme.primary, const Color(0xFFFFB81A));
+      expect(theme.textTheme.titleLarge!.color, const Color(0xFFFFD23F));
     }
   });
 

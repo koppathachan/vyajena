@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import '../app/names.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
@@ -582,7 +583,7 @@ class GameBoardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('game-screen'),
-      appBar: AppBar(
+      appBar: pageBar(
         title: const Text('La Pipopipette'),
         actions: [
           IconButton(

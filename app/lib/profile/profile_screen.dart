@@ -13,6 +13,7 @@ import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../app/desktop_settings.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/platform.dart';
 import '../app/theme_mode.dart';
 import '../app/routes.dart';
@@ -303,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: widget.embedded
           ? shellAppBar(widget.core, title: 'Profile')
-          : AppBar(title: const Text('Profile')),
+          : pageBar(title: const Text('Profile')),
       // On the Profile tab the keyboard hides the shell's bottom navigation,
       // so tapping outside a field must dismiss it to get back to Chats
       // (app-shell: Profile tab).
