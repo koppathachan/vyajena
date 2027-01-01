@@ -23,5 +23,5 @@
 
 ## 5. Checks
 - [x] 5.1 `openspec validate --strict`, `flutter analyze`, `flutter test`
-- [ ] 5.2 Screenshots of every theme from a simulator, shown to the owner
+- [x] 5.2 Screenshots of every theme from a simulator, shown to the owner
 - [ ] 5.3 The owner's look at it on a phone
