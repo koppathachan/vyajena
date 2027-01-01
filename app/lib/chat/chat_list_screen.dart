@@ -28,6 +28,7 @@ import '../members/member.dart';
 import '../members/readd_questions.dart';
 import '../pet/member_pet_indicator.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/cabinet.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
@@ -450,7 +451,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (chat.unseenMentions > 0)
         Badge(
           key: ValueKey('chat-mentions-${chat.chatId}'),
-          label: Text('${chat.unseenMentions}'),
+          label: CountText(chat.unseenMentions),
           child: const Icon(Icons.alternate_email),
         ),
       if (chat.unread > 0)
@@ -458,7 +459,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           of: chat.unread,
           child: Badge(
             key: ValueKey('chat-unread-${chat.chatId}'),
-            label: Text('${chat.unread}'),
+            backgroundColor: context.arcade.cabinet ? Colors.transparent : null,
+            textColor: context.arcade.cabinet ? scheme.primary : null,
+            textStyle: context.arcade.cabinet
+                ? const TextStyle(fontFamily: pixelFont, fontSize: 12)
+                : null,
+            label: CountText(chat.unread),
           ),
         ),
     ];

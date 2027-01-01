@@ -170,8 +170,8 @@ class _ArcadeFloatState extends State<ArcadeFloat>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Still under reduce-motion, and under a theme that is not lively.
-    if (reducedMotion(context) || !context.arcade.lively) {
+    // Still under reduce-motion, and under a theme whose icons do not bob.
+    if (reducedMotion(context) || !context.arcade.bobs) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -193,7 +193,7 @@ class _ArcadeFloatState extends State<ArcadeFloat>
         child: widget.child,
       );
     }
-    final still = reducedMotion(context) || !context.arcade.lively;
+    final still = reducedMotion(context) || !context.arcade.bobs;
     // Whole logical pixels only: a sprite jumps, it does not glide.
     final dy = still ? 0.0 : -(widget.distance * floatFrames[_frame]).round();
     return Transform.translate(

@@ -19,6 +19,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/cabinet.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
@@ -817,27 +818,19 @@ class MessageTile extends StatelessWidget {
     );
   }
 
-  /// The time and tick: faded in a bubble; not on the page, nor under Bouncy
-  /// Balls, where a ball may be behind them.
-  static Color _metaColor(BuildContext context, {required bool onPage}) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return onPage || context.arcade.lineless
-        ? color
-        : color.withValues(alpha: 0.6);
-  }
+  /// The sender's name: the accent, or the person's own colour (app-ui: Arcade
+  /// look).
+  Color _senderColor(BuildContext context) =>
+      personColor(context.arcade, message.sender.username) ??
+      Theme.of(context).colorScheme.primary;
 
   // The time and the delivery tick sit on one right-aligned line below the
   // body. A MainAxisSize.max Row forwards its intrinsic width, so the bubble
   // widens to keep both on the line; the status is Flexible so a long failure
   // reason wraps rather than overflowing the bubble.
-  Widget _meta(
-    BuildContext context,
-    int? sentMs,
-    SendState? status, {
-    required bool onPage,
-  }) {
-    final color = _metaColor(context, onPage: onPage);
+  Widget _meta(BuildContext context, int? sentMs, SendState? status) {
     final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onSurfaceVariant;
     final text = Theme.of(context).textTheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -939,7 +932,7 @@ class MessageTile extends StatelessWidget {
                   style: asTyped(
                     context,
                     theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.primary,
+                      color: _senderColor(context),
                     ),
                   ),
                 ),
@@ -956,7 +949,7 @@ class MessageTile extends StatelessWidget {
                         DateTime.fromMillisecondsSinceEpoch(sentMs),
                       ),
               ),
-              _meta(context, sentMs, status, onPage: true),
+              _meta(context, sentMs, status),
             ],
           ),
         ),
@@ -1027,7 +1020,7 @@ class MessageTile extends StatelessWidget {
                   sender,
                   style: asTyped(
                     context,
-                    text.labelMedium?.copyWith(color: scheme.primary),
+                    text.labelMedium?.copyWith(color: _senderColor(context)),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1073,6 +1066,7 @@ class MessageTile extends StatelessWidget {
                       color: message.mentionsMe
                           ? arcade.mention
                           : arcade.border,
+                      width: arcade.lineWidth,
                       shadow: shadow,
                       shadowColor: arcade.shadow,
                       seed: sketchSeed('bubble-${message.id}'),
@@ -1102,7 +1096,7 @@ class MessageTile extends StatelessWidget {
                       content,
                       if (showMeta) ...[
                         const SizedBox(height: 2),
-                        _meta(context, sentMs, status, onPage: sticker),
+                        _meta(context, sentMs, status),
                       ],
                     ],
                   ),

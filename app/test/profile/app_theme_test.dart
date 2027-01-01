@@ -1,5 +1,5 @@
 // app-ui: Theme choice (change arcade-restyle, design D15). A theme is the
-// look and its colours together: Arcade (default) and Calm.
+// look and its colours together; A Lavender dream is the default.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
@@ -28,11 +28,11 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp));
 
   // spec: app-ui/theme-choice
-  testWidgets('Arcade by default; picking Calm restyles the app at once and '
+  testWidgets('A Lavender dream by default; picking Calm restyles the app at once and '
       'is kept', (tester) async {
     final store = MemoryThemeModeStore();
     await openProfile(tester, store);
-    expect(app(tester).theme, themeFor(AppTheme.arcade, Brightness.light));
+    expect(app(tester).theme, themeFor(AppTheme.lavender, Brightness.light));
 
     await openAppearance(tester);
     await tester.tap(find.byKey(const Key('app-theme-calm')));
@@ -49,10 +49,13 @@ void main() {
     expect(find.text('If you have ADHD'), findsOneWidget);
     expect(find.text('Calm'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('app-theme-arcade')));
+    await tester.tap(find.byKey(const Key('app-theme-arcadeMax')));
     await settle(tester);
-    expect(app(tester).theme!.extension<ArcadeTokens>(), ArcadeTokens.light);
-    expect(store.theme, AppTheme.arcade);
+    expect(
+      app(tester).theme!.extension<ArcadeTokens>(),
+      ArcadeTokens.arcadeMaxLight,
+    );
+    expect(store.theme, AppTheme.arcadeMax);
   });
 
   // spec: app-ui/theme-choice
@@ -123,14 +126,14 @@ void main() {
 
     await openAppearance(tester);
     expect(find.byKey(const Key('appearance-screen')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('app-theme-arcade')));
+    await tester.tap(find.byKey(const Key('app-theme-arcadeMax')));
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
     expect(
       find.descendant(
         of: find.byKey(const Key('settings-appearance')),
-        matching: find.text('Arcade · Dark'),
+        matching: find.text('Arcade Max · Dark'),
       ),
       findsOneWidget,
     );
@@ -150,7 +153,7 @@ void main() {
   });
 
   // spec: app-ui/theme-choice
-  test('Calm is without lines, shadowless, still and plain; Arcade is not', () {
+  test('Calm is without lines, shadowless, still and plain; Lavender is not', () {
     for (final b in Brightness.values) {
       final calm = themeFor(AppTheme.calm, b);
       final card = calm.cardTheme.shape! as ArcadeBorder;
@@ -165,14 +168,16 @@ void main() {
       expect(calm.textTheme.titleLarge!.fontFamily, isNot(bodyFont));
       expect(calm.textTheme.titleLarge!.shadows ?? const [], isEmpty);
       final t = AppTheme.calm.tokens(b);
-      expect(t.lively, isFalse);
+      expect(t.askew, isFalse);
+      expect(t.bobs, isFalse);
 
-      final arcade = themeFor(AppTheme.arcade, b);
-      final box = arcade.cardTheme.shape! as ArcadeBorder;
+      final lavender = themeFor(AppTheme.lavender, b);
+      final box = lavender.cardTheme.shape! as ArcadeBorder;
       expect(box.rough, sketchCorner);
       expect(box.shadow, cardShadow);
-      expect(arcade.textTheme.titleLarge!.fontFamily, pixelFont);
-      expect(AppTheme.arcade.tokens(b).lively, isTrue);
+      expect(lavender.textTheme.titleLarge!.fontFamily, handFont);
+      expect(AppTheme.lavender.tokens(b).askew, isTrue);
+      expect(AppTheme.lavender.tokens(b).bobs, isTrue);
     }
     // A straight outline is the rectangle itself.
     const rect = Rect.fromLTWH(0, 0, 120, 40);

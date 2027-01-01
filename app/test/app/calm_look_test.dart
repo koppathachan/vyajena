@@ -488,8 +488,11 @@ void main() {
     await tap(tester, find.byKey(const Key('tab-channels')));
     await tap(tester, find.byKey(const Key('tab-profile')));
     await openAppearance(tester);
-    for (final to in ['arcade', 'bouncy', 'calm', 'bouncy', 'arcade', 'calm']) {
-      await tester.tap(find.byKey(Key('app-theme-$to')));
+    final [l, m, c, b] = [for (final t in AppTheme.values) t.name];
+    for (final to in [l, m, l, c, l, b, m, c, m, b, c, b, l]) {
+      final row = find.byKey(Key('app-theme-$to'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: to);
     }

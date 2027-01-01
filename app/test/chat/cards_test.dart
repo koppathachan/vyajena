@@ -362,6 +362,7 @@ void main() {
   // spec: polaroid-cards/the-link-fills-in-the-card
   testWidgets('text typed while the page loads stays, and so does a picture '
       'the user removed', (tester) async {
+    tall(tester);
     final gate = Completer<void>();
     final core = aliceInGroup()
       ..cardGate = gate

@@ -5,6 +5,8 @@
 // that, just the sprite at rest. Never the fullness or any count.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/arcade_border.dart';
+import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../core/core_service.dart';
 import 'pet_sprite_view.dart';
@@ -96,13 +98,21 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
         width: widget.size,
         height: widget.size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: colour.withValues(alpha: 0.18),
-          border: context.arcade.calm != null
-              ? null
-              : Border.all(color: colour, width: 1.5),
-        ),
+        decoration: context.arcade.lineless
+            ? BoxDecoration(
+                shape: BoxShape.circle,
+                color: colour.withValues(alpha: 0.18),
+                border: context.arcade.calm != null
+                    ? null
+                    : Border.all(color: colour, width: 1.5),
+              )
+            : sketchBox(
+                fill: colour.withValues(alpha: 0.18),
+                border: colour,
+                width: 1.5,
+                rough: context.arcade.rough,
+                seed: sketchSeed(pet.name),
+              ),
         child: dead ? Opacity(opacity: 0.5, child: sprite) : sprite,
       ),
     );

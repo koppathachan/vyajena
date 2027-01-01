@@ -75,7 +75,8 @@ class AppearanceScreen extends StatelessWidget {
 }
 
 String _themeDetail(AppTheme theme) => switch (theme) {
-  AppTheme.arcade => 'Pixel headings, hand-drawn boxes, sounds',
+  AppTheme.lavender => 'Lavender, all drawn by hand, sounds',
+  AppTheme.arcadeMax => 'Hard edges, pixel titles, sounds',
   AppTheme.calm => 'No lines, no motion, silent',
   AppTheme.bouncy => 'Round and see-through, moving balls, sounds',
 };
@@ -144,6 +145,7 @@ class _ThemeSwatch extends StatelessWidget {
     decoration: sketchBox(
       fill: tokens.bg,
       border: tokens.border,
+      width: tokens.lineWidth,
       rough: tokens.rough,
       radius: tokens.lineless ? 22 : null,
       seed: 31,

@@ -44,7 +44,9 @@ class LobbyHashTile extends StatelessWidget {
               rough: context.arcade.rough,
               fill: lobbyTileColor,
               border: scheme.outline,
-              shadow: 2,
+              width: context.arcade.lineWidth,
+              shadow: 2 * context.arcade.shadowScale,
+              shadowColor: scheme.shadow,
               seed: 41,
             ),
       child: Text(

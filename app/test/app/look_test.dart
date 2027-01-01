@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/steps.dart';
 import 'package:vyajena/app/arcade/tokens.dart';
@@ -20,96 +21,116 @@ double contrast(Color a, Color b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+ThemeData _max(Brightness b) => themeFor(AppTheme.arcadeMax, b);
+
 void main() {
-  // spec: app-ui/arcade-look
+  // spec: app-ui/a-lavender-dream-look
   test('light and dark come from the one token set', () {
-    expect(lightTheme.useMaterial3, isTrue);
-    expect(darkTheme.useMaterial3, isTrue);
     expect(darkTheme.colorScheme.brightness, Brightness.dark);
     expect(lightTheme.colorScheme.brightness, Brightness.light);
-    expect(darkTheme.scaffoldBackgroundColor, const Color(0xFF0F0F23));
-    expect(darkTheme.colorScheme.onSurface, const Color(0xFFFFFFFF));
-    expect(darkTheme.cardTheme.color, const Color(0xFF1B1B3A));
-    // A duller amber than #FFFF00 (owner reviews 2 and 3).
-    expect(darkTheme.colorScheme.primary, const Color(0xFFD9B84A));
-    expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFF6EBCB));
-    expect(lightTheme.colorScheme.onSurface, const Color(0xFF0F0F23));
-    expect(lightTheme.cardTheme.color, const Color(0xFFFFFBEF));
-    expect(lightTheme.colorScheme.primary, const Color(0xFF764BA2));
-    expect(ArcadeTokens.dark.border, const Color(0xFFFFFFFF));
-    expect(ArcadeTokens.light.border, const Color(0xFF0F0F23));
-    expect(ArcadeTokens.light.headingShadowColor, const Color(0xFFD9A520));
-    expect(ArcadeTokens.dark.headingShadowColor, const Color(0xFFE5484D));
+    expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFEFE8FB));
+    expect(darkTheme.scaffoldBackgroundColor, const Color(0xFF1E1733));
+    expect(lightTheme.colorScheme.primary, const Color(0xFF6344AE));
+    expect(darkTheme.colorScheme.primary, const Color(0xFFC9B5FA));
   });
 
   // spec: app-ui/arcade-look
-  test('square corners, 2px borders and hard shadows', () {
+  test('Arcade Max: near-black and yellow, near-white and red, blue lines', () {
+    final dark = _max(Brightness.dark);
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF050507));
+    expect(dark.colorScheme.outline, const Color(0xFF3F74FF));
+    expect(dark.colorScheme.primary, const Color(0xFFFFE100));
+    expect(dark.textTheme.titleLarge!.color, const Color(0xFFFFE100));
+    final light = _max(Brightness.light);
+    expect(light.scaffoldBackgroundColor, const Color(0xFFEEF1F8));
+    expect(light.colorScheme.outline, const Color(0xFF1C3FE0));
+    expect(light.colorScheme.primary, const Color(0xFFC40018));
+    expect(light.textTheme.titleLarge!.color, const Color(0xFFC40018));
+  });
+
+  // spec: app-ui/a-lavender-dream-look
+  test('square corners, thin lines and hard shadows in lavender', () {
     for (final theme in [lightTheme, darkTheme]) {
       final card = theme.cardTheme.shape! as ArcadeBorder;
       expect(card.width, arcadeBorderWidth);
       expect(card.shadow, cardShadow);
+      expect(card.shadowColor, theme.extension<ArcadeTokens>()!.shadow);
+      expect(card.shadowColor, isNot(Colors.black));
       final button =
           theme.filledButtonTheme.style!.shape!.resolve({})! as ArcadeBorder;
-      expect(button.width, arcadeBorderWidth);
       expect(button.shadow, buttonShadow);
-      final field = theme.inputDecorationTheme.border! as SketchInputBorder;
-      expect(field.borderSide.width, arcadeBorderWidth);
+      expect(theme.inputDecorationTheme.border, isA<SketchInputBorder>());
       expect(bubbleShadow, 2);
     }
   });
 
   // spec: app-ui/arcade-look
-  test('dialogs, sheets, menus and snack bars are square and bordered', () {
-    for (final theme in [lightTheme, darkTheme]) {
-      final dialog = theme.dialogTheme.shape! as ArcadeBorder;
-      expect(dialog.width, arcadeBorderWidth);
-      expect(dialog.shadow, cardShadow);
-      expect(theme.dialogTheme.titleTextStyle?.fontFamily, pixelFont);
-      expect(theme.dialogTheme.contentTextStyle?.fontFamily, bodyFont);
-      final sheet = theme.bottomSheetTheme.shape! as ArcadeBorder;
-      expect(sheet.width, arcadeBorderWidth);
-      expect(sheet.shadow, 0);
-      final menu = theme.popupMenuTheme.shape! as ArcadeBorder;
-      expect(menu.shadow, buttonShadow);
+  test('Arcade Max: every box is square, ruled at 2px and without shadow', () {
+    for (final b in Brightness.values) {
+      final theme = _max(b);
+      for (final shape in [
+        theme.cardTheme.shape!,
+        theme.filledButtonTheme.style!.shape!.resolve({})!,
+        theme.dialogTheme.shape!,
+        theme.bottomSheetTheme.shape!,
+        theme.popupMenuTheme.shape!,
+        theme.snackBarTheme.shape!,
+        theme.chipTheme.shape!,
+      ]) {
+        final box = shape as ArcadeBorder;
+        expect(box.width, 2);
+        expect(box.shadow, 0);
+        expect(box.rough, 0);
+        expect(box.radius, isNull);
+      }
+      expect(theme.dialogTheme.titleTextStyle!.fontFamily, pixelFont);
+      expect(theme.dialogTheme.contentTextStyle!.fontFamily, bodyFont);
       expect(
-        theme.popupMenuTheme.labelTextStyle!.resolve({})?.fontFamily,
+        theme.popupMenuTheme.labelTextStyle!.resolve({})!.fontFamily,
         bodyFont,
       );
-      expect(theme.snackBarTheme.shape, isA<ArcadeBorder>());
     }
   });
 
   // spec: app-ui/arcade-look
-  test('headings are pixel with a red offset shadow; body is never pixel', () {
-    for (final theme in [lightTheme, darkTheme]) {
-      final text = theme.textTheme;
-      for (final heading in [text.titleLarge!, text.headlineSmall!]) {
-        expect(heading.fontFamily, pixelFont);
-        // 4px on headlines, 2px on the app-bar title (legibility).
-        final offset = heading == text.titleLarge! ? 2.0 : 4.0;
-        final red = heading.shadows!.first;
-        expect(red.offset, Offset(offset, offset));
-        expect(red.blurRadius, 0);
-        // Red in dark, dull gold in light (owner review 3).
+  test('Arcade Max: titles are pixel, the body never is', () {
+    for (final b in Brightness.values) {
+      final text = _max(b).textTheme;
+      for (final title in [text.titleLarge!, text.headlineSmall!]) {
+        expect(title.fontFamily, pixelFont);
+        // Light draws it twice, 0.6px apart, to read as thick as in dark.
         expect(
-          red.color,
-          theme.brightness == Brightness.light
-              ? const Color(0xFFD9A520)
-              : const Color(0xFFE5484D),
+          [for (final s in title.shadows ?? const <Shadow>[]) s.offset],
+          b == Brightness.light ? [const Offset(0.6, 0)] : isEmpty,
         );
-        // Light mode draws the heading twice, 0.6px apart, so dark-on-light
-        // reads as thick as light-on-dark (owner review 2).
-        if (theme.brightness == Brightness.light) {
-          expect(heading.shadows!.length, 2);
-          expect(heading.shadows![1].offset, const Offset(0.6, 0));
-          expect(heading.shadows![1].color, heading.color);
-        } else {
-          expect(heading.shadows!.length, 1);
-        }
       }
       for (final body in [text.bodyLarge!, text.bodyMedium!, text.bodySmall!]) {
-        expect(body.fontFamily, isNot(pixelFont));
         expect(body.fontFamily, bodyFont);
+      }
+    }
+  });
+
+  // spec: app-ui/a-lavender-dream-look
+  test('titles are handwritten and nothing is in the pixel font', () {
+    for (final theme in [lightTheme, darkTheme]) {
+      final text = theme.textTheme;
+      for (final title in [text.titleLarge!, text.headlineSmall!]) {
+        expect(title.fontFamily, handFont);
+        expect(title.shadows ?? const <Shadow>[], isEmpty);
+      }
+      expect(theme.dialogTheme.titleTextStyle!.fontFamily, handFont);
+      for (final style in [
+        text.titleMedium!,
+        text.labelLarge!,
+        text.labelMedium!,
+        text.labelSmall!,
+        text.bodyLarge!,
+        text.bodyMedium!,
+        text.bodySmall!,
+        theme.filledButtonTheme.style!.textStyle!.resolve({})!,
+        theme.navigationBarTheme.labelTextStyle!.resolve({})!,
+      ]) {
+        expect(style.fontFamily, isNot(anyOf(pixelFont, bodyFont)));
       }
     }
   });
@@ -119,8 +140,10 @@ void main() {
   test('text and controls meet WCAG AA contrast on their fills', () {
     // Every theme's palettes (app-ui: Theme choice).
     for (final t in [
-      ArcadeTokens.light,
-      ArcadeTokens.dark,
+      ArcadeTokens.lavenderLight,
+      ArcadeTokens.lavenderDark,
+      ArcadeTokens.arcadeMaxLight,
+      ArcadeTokens.arcadeMaxDark,
       ArcadeTokens.calmLight,
       ArcadeTokens.calmDark,
     ]) {
@@ -153,7 +176,7 @@ void main() {
     }
   });
 
-  // spec: app-ui/arcade-look
+  // spec: app-ui/a-lavender-dream-look
   testWidgets('Dark mode: the app uses the dark tokens', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
@@ -166,13 +189,13 @@ void main() {
     expect(app.themeMode, ThemeMode.system);
     final context = tester.element(find.byType(HomeScreen));
     expect(Theme.of(context).colorScheme, darkTheme.colorScheme);
-    expect(context.arcade, ArcadeTokens.dark);
+    expect(context.arcade, ArcadeTokens.lavenderDark);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await tester.pumpAndSettle();
     final light = tester.element(find.byType(HomeScreen));
     expect(Theme.of(light).colorScheme, lightTheme.colorScheme);
-    expect(light.arcade, ArcadeTokens.light);
+    expect(light.arcade, ArcadeTokens.lavenderLight);
   });
 
   // spec: app-ui/arcade-motion
@@ -246,8 +269,7 @@ void main() {
       RegExp(r'family:').allMatches(active).length,
       4,
       reason:
-          'the pixel headings, the handwriting on cards and the two of Bouncy '
-          'Balls',
+          'the pixel titles, the handwriting and the two of Bouncy Balls',
     );
     expect(active, isNot(contains('assets/images')));
     expect(active, contains('family: Caveat'));

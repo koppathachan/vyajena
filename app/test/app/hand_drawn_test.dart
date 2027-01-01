@@ -119,7 +119,7 @@ void main() {
   });
 
   // spec: app-ui/irregular-boxes
-  testWidgets('dark mode: the send icon is navy on the yellow button', (
+  testWidgets('dark mode: the send icon is dark on the pale button', (
     tester,
   ) async {
     late ButtonStyle style;
@@ -137,7 +137,7 @@ void main() {
     final scheme = darkTheme.colorScheme;
     expect(style.backgroundColor!.resolve({}), scheme.primary);
     expect(style.foregroundColor!.resolve({}), scheme.onPrimary);
-    expect(scheme.onPrimary, const Color(0xFF0F0F23));
+    expect(scheme.onPrimary, const Color(0xFF241A3F));
     // Smaller than the field (at least 44px tall), so they do not line up.
     expect(style.fixedSize!.resolve({})!.height, lessThan(44));
   });

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/cabinet.dart';
 import '../app/arcade/tokens.dart';
 
 import '../chat/channels_screen.dart';
@@ -230,12 +231,14 @@ class _HomeShellState extends State<HomeShell> {
         // or the bar's own fill would hide it).
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(
-          shape: SketchEdgeBorder(
-            color: Theme.of(context).colorScheme.outline,
-            top: true,
-            seed: 9,
-            rough: context.arcade.rough,
-          ),
+          shape: context.arcade.cabinet
+              ? cabinetBar(context.arcade, top: true)
+              : SketchEdgeBorder(
+                  color: Theme.of(context).colorScheme.outline,
+                  top: true,
+                  seed: 9,
+                  rough: context.arcade.rough,
+                ),
         ),
         child: NavigationBar(
           key: const Key('bottom-nav'),

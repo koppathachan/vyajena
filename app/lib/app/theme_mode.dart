@@ -1,6 +1,6 @@
-// app-ui: Arcade look and Theme choice. The Auto/Light/Dark choice and the
-// theme (Arcade, Calm): where they are kept and how the screens reach them.
-// Auto and Arcade are the defaults.
+// app-ui: Appearance choice and Theme choice. The Auto/Light/Dark choice and the
+// theme: where they are kept and how the screens reach them. Auto and A Lavender
+// dream are the defaults.
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,9 +54,9 @@ class DeviceThemeModeStore extends ThemeModeStore {
       final saved = (await SharedPreferences.getInstance()).getString(
         _themeKey,
       );
-      return AppTheme.values.asNameMap()[saved] ?? AppTheme.arcade;
+      return AppTheme.kept(saved);
     } catch (_) {
-      return AppTheme.arcade;
+      return AppTheme.standard;
     }
   }
 
@@ -96,7 +96,7 @@ class DeviceThemeModeStore extends ThemeModeStore {
 class MemoryThemeModeStore extends ThemeModeStore {
   MemoryThemeModeStore([
     this.mode = ThemeMode.system,
-    this.theme = AppTheme.arcade,
+    this.theme = AppTheme.standard,
   ]);
 
   ThemeMode mode;
@@ -118,7 +118,7 @@ class MemoryThemeModeStore extends ThemeModeStore {
 /// The live theme choice, shared with the screens through [ThemeModeScope].
 class ThemeModeController extends ValueNotifier<ThemeMode> {
   ThemeModeController(this._store, [KeptLook? kept])
-    : theme = ValueNotifier(kept?.theme ?? AppTheme.arcade),
+    : theme = ValueNotifier(kept?.theme ?? AppTheme.standard),
       super(kept?.mode ?? ThemeMode.system);
 
   final ThemeModeStore _store;

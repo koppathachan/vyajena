@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/cabinet.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
@@ -1206,7 +1207,7 @@ class _ChatScreenState extends State<ChatScreen> {
       tooltip: count == 1 ? '1 unseen mention' : '$count unseen mentions',
       onPressed: _nextMention,
       icon: Badge(
-        label: Text('$count'),
+        label: CountText(count),
         child: const Icon(Icons.alternate_email),
       ),
     );

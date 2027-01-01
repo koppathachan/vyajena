@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/cabinet.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import '../app/theme.dart';
@@ -95,6 +96,16 @@ String monogram(String name) {
   return '?';
 }
 
+/// The fill of an avatar tile of [hue]. A Lavender dream keeps to the hues near
+/// lavender, from blue to rose.
+Color _tileColor(BuildContext context, double hue, double lightness) =>
+    HSLColor.fromAHSL(
+      1,
+      context.arcade.handwritten ? 215 + hue / 3 : hue,
+      0.35,
+      lightness,
+    ).toColor();
+
 /// A round avatar for [name]: a monogram on a colour derived from [seed]
 /// (the name by default), so the same name always looks the same.
 class NameAvatar extends StatelessWidget {
@@ -128,7 +139,7 @@ class NameAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final hue = ((seed ?? name).hashCode.abs() % 360).toDouble();
-    final base = HSLColor.fromAHSL(1, hue, 0.35, 0.42).toColor();
+    final base = _tileColor(context, hue, 0.42);
     final background = muted ? scheme.surfaceContainerHighest : base;
     final foreground = muted ? scheme.onSurfaceVariant : Colors.white;
     if (context.arcade.bouncy) {
@@ -156,7 +167,9 @@ class NameAvatar extends StatelessWidget {
             : _letter(context, ink),
       );
     }
-    // Arcade look: a hand-drawn square, not a circle.
+    final person = muted ? null : personColor(context.arcade, seed ?? name);
+    if (person != null) return _cabinetTile(context, person);
+    // A hand-drawn square, not a circle.
     return Container(
       width: radius * 2,
       height: radius * 2,
@@ -166,6 +179,8 @@ class NameAvatar extends StatelessWidget {
         fill: background,
         border: scheme.outline,
         shadow: muted ? 0 : shadow,
+        shadowColor: context.arcade.shadow,
+        width: context.arcade.lineWidth,
         seed: sketchSeed(seed ?? name),
       ),
       child: icon != null
@@ -174,10 +189,31 @@ class NameAvatar extends StatelessWidget {
     );
   }
 
+  /// Arcade look: lit lines on a dark screen, a filled tile on a light one.
+  Widget _cabinetTile(BuildContext context, Color person) {
+    final t = context.arcade;
+    final lit = t.brightness == Brightness.dark;
+    final ink = lit ? person : t.card;
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      alignment: Alignment.center,
+      decoration: sketchBox(
+        rough: t.rough,
+        fill: lit ? t.card : person,
+        border: person,
+        width: t.lineWidth,
+      ),
+      child: icon != null
+          ? Icon(icon, size: radius, color: ink)
+          : _letter(context, ink),
+    );
+  }
+
   Widget _letter(BuildContext context, Color color) => Text(
     monogram(name),
-    // Explicit family and no shadow: an app-bar title's pixel font and red
-    // shadow must not leak into the monogram.
+    // Explicit family and no shadow: an app-bar title's font and shadow must
+    // not leak into the monogram.
     style: TextStyle(
       fontFamily: plainFont(context.arcade),
       fontFamilyFallback: bodyFontFallback,
@@ -226,7 +262,7 @@ class GroupAvatar extends StatelessWidget {
     // The tile behind: the same hue turned a third of the way round.
     final back = muted
         ? scheme.surfaceContainerHighest
-        : HSLColor.fromAHSL(1, (hue + 120) % 360, 0.35, 0.5).toColor();
+        : _tileColor(context, (hue + 120) % 360, 0.5);
     // Calm: two fills of one colour would run together, so one circle; the
     // people glyph sets it apart from a person's letter.
     if (context.arcade.calm != null) {
@@ -257,6 +293,7 @@ class GroupAvatar extends StatelessWidget {
                       rough: context.arcade.rough,
                       fill: back,
                       border: scheme.outline,
+                      width: context.arcade.lineWidth,
                       seed: sketchSeed('back-$seed'),
                     )
                   : muted

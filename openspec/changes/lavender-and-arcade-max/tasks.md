@@ -1,0 +1,27 @@
+# Tasks: lavender-and-arcade-max
+
+## 1. Tokens and the kept choice
+- [x] 1.1 `lavender` (default) and `arcadeMax` in place of `arcade`; both palettes; `askew` and `bobs` in
+  place of `lively`; contrast tests
+- [x] 1.2 The kept theme: old `arcade`, nothing and an unknown word read as `lavender`, also in the
+  headless wake
+
+## 2. A Lavender dream
+- [x] 2.1 Titles in handwriting, text in the phone's font, no pixel font, 64-point top bar
+- [x] 2.2 Every line by hand: chips, tick boxes, reactions, tray, pickers, pet ring, dividers
+- [x] 2.3 The Pipopipette board by hand, the last move on its line
+- [x] 2.4 Avatar hues
+
+## 3. Arcade Max
+- [x] 3.1 2px ruled lines, double line and still scan lines on the bars, chosen tab in the accent
+- [x] 3.2 Colours of avatars and sender names; two-digit counters, plain for a screen reader
+
+## 4. Shared
+- [x] 4.1 The Vyrds board's colours
+- [x] 4.2 Appearance rows
+- [x] 4.3 Large text on a small phone in both themes; Calm and Bouncy Balls unchanged
+
+## 5. Checks
+- [x] 5.1 `openspec validate --strict`, `flutter analyze`, `flutter test`
+- [ ] 5.2 Screenshots of every theme from a simulator, shown to the owner
+- [ ] 5.3 The owner's look at it on a phone

@@ -21,6 +21,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../app/names.dart';
+import '../app/arcade/sketch.dart';
+import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
@@ -1061,6 +1063,7 @@ class _GameBoardState extends State<GameBoard> with SingleTickerProviderStateMix
           lineColor: scheme.outline,
           drawnColor: scheme.primary,
           dotColor: scheme.onSurfaceVariant,
+          rough: context.arcade.rough,
         ),
         foregroundPainter: last == null
             ? null
@@ -1070,6 +1073,7 @@ class _GameBoardState extends State<GameBoard> with SingleTickerProviderStateMix
                 cell: cell,
                 pad: boardPad,
                 blink: _blink,
+                rough: context.arcade.rough,
               ),
       ),
     );
@@ -1120,6 +1124,42 @@ int _playerIndex(GameView view, String username) {
 String _edgeKey(GameOrientation o, int row, int col) =>
     '${o == GameOrientation.horizontal ? 'H' : 'V'}-$row-$col';
 
+/// A line's own wobble, from its place on the board.
+int _lineSeed(GameOrientation o, int row, int col) =>
+    row * 211 + col * 2 + (o == GameOrientation.horizontal ? 0 : 1);
+
+/// One line of the board: ruled, or drawn by hand where [rough] is above 0
+/// (app-ui: Hand-drawn lines).
+void _paintBoardLine(
+  Canvas canvas,
+  Offset a,
+  Offset b, {
+  required int seed,
+  required double rough,
+  required Color color,
+  required double width,
+}) {
+  if (rough > 0) {
+    paintSketchStroke(
+      canvas,
+      [a, b],
+      seed,
+      color: color,
+      width: width,
+      rough: rough,
+    );
+    return;
+  }
+  canvas.drawLine(
+    a,
+    b,
+    Paint()
+      ..strokeWidth = width
+      ..color = color
+      ..strokeCap = StrokeCap.round,
+  );
+}
+
 /// The last drawn line in its mover's colour, faded by [blink] (app-ui: Last
 /// move blinks in the mover's colour).
 class LastMovePainter extends CustomPainter {
@@ -1129,6 +1169,7 @@ class LastMovePainter extends CustomPainter {
     required this.cell,
     required this.pad,
     required this.blink,
+    this.rough = 0,
   }) : super(repaint: blink);
 
   final GameEdgeView edge;
@@ -1137,6 +1178,9 @@ class LastMovePainter extends CustomPainter {
   final double pad;
   final Animation<double> blink;
 
+  /// The theme's, so this line lies on the drawn one.
+  final double rough;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.translate(pad, pad);
@@ -1144,16 +1188,24 @@ class LastMovePainter extends CustomPainter {
     final b = edge.orientation == GameOrientation.horizontal
         ? Offset((edge.col + 1) * cell, edge.row * cell)
         : Offset(edge.col * cell, (edge.row + 1) * cell);
-    final paint = Paint()
-      ..strokeWidth = math.min(5, cell * 0.16)
-      ..color = color.withValues(alpha: blink.value)
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(a, b, paint);
+    _paintBoardLine(
+      canvas,
+      a,
+      b,
+      seed: _lineSeed(edge.orientation, edge.row, edge.col),
+      rough: rough,
+      color: color.withValues(alpha: blink.value),
+      width: math.min(5, cell * 0.16),
+    );
   }
 
   @override
   bool shouldRepaint(LastMovePainter old) =>
-      old.edge != edge || old.color != color || old.cell != cell || old.pad != pad;
+      old.edge != edge ||
+      old.color != color ||
+      old.cell != cell ||
+      old.pad != pad ||
+      old.rough != rough;
 }
 
 class _BoardPainter extends CustomPainter {
@@ -1167,6 +1219,7 @@ class _BoardPainter extends CustomPainter {
     required this.lineColor,
     required this.drawnColor,
     required this.dotColor,
+    required this.rough,
   });
 
   final BuildContext context;
@@ -1178,6 +1231,7 @@ class _BoardPainter extends CustomPainter {
   final Color lineColor;
   final Color drawnColor;
   final Color dotColor;
+  final double rough;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1196,13 +1250,13 @@ class _BoardPainter extends CustomPainter {
     for (var r = 0; r <= view.boxRows; r++) {
       for (var c = 0; c < view.boxCols; c++) {
         final isDrawn = drawn.contains(_edgeKey(GameOrientation.horizontal, r, c));
-        _line(canvas, Offset(c * cell, r * cell), Offset((c + 1) * cell, r * cell), isDrawn);
+        _line(canvas, GameOrientation.horizontal, r, c, isDrawn);
       }
     }
     for (var r = 0; r < view.boxRows; r++) {
       for (var c = 0; c <= view.boxCols; c++) {
         final isDrawn = drawn.contains(_edgeKey(GameOrientation.vertical, r, c));
-        _line(canvas, Offset(c * cell, r * cell), Offset(c * cell, (r + 1) * cell), isDrawn);
+        _line(canvas, GameOrientation.vertical, r, c, isDrawn);
       }
     }
     // Dots (the box corners) — just markers, not tap targets, so kept small.
@@ -1214,15 +1268,24 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  void _line(Canvas canvas, Offset a, Offset b, bool isDrawn) {
-    final paint = Paint()
-      ..strokeWidth = isDrawn ? math.min(3.5, cell * 0.11) : math.min(1.4, cell * 0.05)
-      ..color = isDrawn ? drawnColor : lineColor.withValues(alpha: 0.4)
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(a, b, paint);
+  void _line(Canvas canvas, GameOrientation o, int row, int col, bool isDrawn) {
+    final a = Offset(col * cell, row * cell);
+    _paintBoardLine(
+      canvas,
+      a,
+      a + (o == GameOrientation.horizontal ? Offset(cell, 0) : Offset(0, cell)),
+      seed: _lineSeed(o, row, col),
+      rough: rough,
+      color: isDrawn ? drawnColor : lineColor.withValues(alpha: 0.4),
+      width: isDrawn ? math.min(3.5, cell * 0.11) : math.min(1.4, cell * 0.05),
+    );
   }
 
   @override
   bool shouldRepaint(_BoardPainter old) =>
-      old.drawn != drawn || old.ownerAt != ownerAt || old.cell != cell || old.pad != pad;
+      old.drawn != drawn ||
+      old.ownerAt != ownerAt ||
+      old.cell != cell ||
+      old.pad != pad ||
+      old.rough != rough;
 }

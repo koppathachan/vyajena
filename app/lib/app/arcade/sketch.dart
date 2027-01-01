@@ -189,14 +189,14 @@ class SketchDivider extends StatelessWidget {
     super.key,
     this.seed = 0,
     this.color,
-    this.thickness = arcadeBorderWidth,
+    this.thickness,
     this.height = 12,
     this.indent = 0,
   });
 
   final int seed;
   final Color? color;
-  final double thickness;
+  final double? thickness;
   final double height;
   final double indent;
 
@@ -210,10 +210,37 @@ class SketchDivider extends StatelessWidget {
         rough: context.arcade.rough,
         seed: seed,
         color: color ?? Theme.of(context).colorScheme.outline,
-        width: thickness,
+        width: thickness ?? context.arcade.lineWidth,
         indent: indent,
       ),
     ),
+  );
+}
+
+/// A hand-drawn vertical rule, for where a [VerticalDivider] would go: [width]
+/// of space with the line in its middle.
+class SketchVerticalDivider extends StatelessWidget {
+  const SketchVerticalDivider({super.key, this.seed = 0, this.width = 1});
+
+  final int seed;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: double.infinity,
+    child: context.arcade.lineless
+        ? null
+        : CustomPaint(
+            painter: _LinePainter(
+              rough: context.arcade.rough,
+              seed: seed,
+              color: Theme.of(context).colorScheme.outline,
+              width: context.arcade.lineWidth,
+              indent: 0,
+              vertical: true,
+            ),
+          ),
   );
 }
 
@@ -224,6 +251,7 @@ class _LinePainter extends CustomPainter {
     required this.color,
     required this.width,
     required this.indent,
+    this.vertical = false,
   });
 
   final double rough;
@@ -231,14 +259,18 @@ class _LinePainter extends CustomPainter {
   final Color color;
   final double width;
   final double indent;
+  final bool vertical;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
     final y = size.height / 2;
     paintSketchStroke(
       canvas,
-      [Offset(indent, y), Offset(size.width - indent, y)],
-      seed * 31 + size.width.round(),
+      vertical
+          ? [Offset(x, indent), Offset(x, size.height - indent)]
+          : [Offset(indent, y), Offset(size.width - indent, y)],
+      seed * 31 + (vertical ? size.height : size.width).round(),
       color: color,
       width: width,
       rough: rough,
@@ -251,12 +283,13 @@ class _LinePainter extends CustomPainter {
       old.seed != seed ||
       old.color != color ||
       old.width != width ||
-      old.indent != indent;
+      old.indent != indent ||
+      old.vertical != vertical;
 }
 
 /// [child] set a little askew: turned by up to [degrees] and shifted by up to
 /// [shift] px, both from [seed], so a row of tiles never lines up exactly.
-/// Straight under a theme that is not lively (app-ui: Theme choice).
+/// Straight under a theme that sets nothing askew (app-ui: Irregular boxes).
 class Askew extends StatelessWidget {
   const Askew({
     super.key,
@@ -273,7 +306,7 @@ class Askew extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.arcade.lively) return child;
+    if (!context.arcade.askew) return child;
     final r = SketchRandom(seed * 2654435761);
     final angle = r.range(degrees) * math.pi / 180;
     final offset = Offset(r.range(shift), r.range(shift));
