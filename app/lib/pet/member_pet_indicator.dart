@@ -1,17 +1,15 @@
 // app-ui: Other members' pets show in lists (change
 // `activity-pet-visible-to-others`). A member's pet as a small indicator: the
-// species sprite inside a ring tinted by the coarse band, moving with it, but
+// species sprite on a patch tinted by the coarse band, moving with it, but
 // only for a member who shares their pet (change `pet-optin-sharing`); without
 // that, just the sprite at rest. Never the fullness or any count.
 import 'package:flutter/material.dart';
 
-import '../app/arcade/arcade_border.dart';
-import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../core/core_service.dart';
 import 'pet_sprite_view.dart';
 
-/// The ring colour for [band].
+/// The tint for [band].
 Color petBandColor(PetBand band) => switch (band) {
   PetBand.healthy => const Color(0xFF2E9E5B),
   PetBand.hungry => const Color(0xFFE0A030),
@@ -91,7 +89,7 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
         ),
       );
     }
-    final colour = petBandColor(band);
+    final tint = petBandColor(band).withValues(alpha: 0.18);
     return Semantics(
       label: '${pet.name}, ${petBandLabel(band)}',
       child: Container(
@@ -99,20 +97,8 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
         height: widget.size,
         alignment: Alignment.center,
         decoration: context.arcade.lineless
-            ? BoxDecoration(
-                shape: BoxShape.circle,
-                color: colour.withValues(alpha: 0.18),
-                border: context.arcade.calm != null
-                    ? null
-                    : Border.all(color: colour, width: 1.5),
-              )
-            : sketchBox(
-                fill: colour.withValues(alpha: 0.18),
-                border: colour,
-                width: 1.5,
-                rough: context.arcade.rough,
-                seed: sketchSeed(pet.name),
-              ),
+            ? BoxDecoration(shape: BoxShape.circle, color: tint)
+            : BoxDecoration(color: tint),
         child: dead ? Opacity(opacity: 0.5, child: sprite) : sprite,
       ),
     );

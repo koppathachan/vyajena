@@ -276,3 +276,16 @@ background colours SHALL meet WCAG AA contrast.
 #### Scenario: Large text
 - **WHEN** Alice sets the phone's largest text size and opens the chat list, a chat and the Appearance screen
 - **THEN** nothing overflows
+
+### Requirement: No line around a pet
+In every theme the app SHALL draw no border around a pet: not on the Profile tab, chosen or not, and not around
+another member's pet in a list or on their profile. The coarse state of a shared pet SHALL still show as a tint
+behind it.
+
+#### Scenario: Chosen Profile tab
+- **WHEN** Alice has a pet and opens the Profile tab
+- **THEN** the tab's pet has no border, and the tab still shows that it is the chosen one
+
+#### Scenario: Hungry pet in a list
+- **WHEN** Bob's shared pet is hungry
+- **THEN** Alice sees it on a hungry tint without a line around it

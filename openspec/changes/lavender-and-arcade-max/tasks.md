@@ -30,6 +30,7 @@
 - [x] 4.1 The Vyrds board is the same in every theme
 - [x] 4.2 Appearance rows
 - [x] 4.3 Large text on a small phone in both themes; Calm and Bouncy Balls unchanged
+- [x] 4.4 No line around a pet in any theme
 
 ## 5. Checks
 - [x] 5.1 `openspec validate --strict`, `flutter analyze`, `flutter test`

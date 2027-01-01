@@ -101,31 +101,21 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final me = widget.core.user.value;
     final avatarName = _ownName.isEmpty ? (me?.username ?? '?') : _ownName;
-    Widget picture({required bool selected}) => Stack(
+    final picture = Stack(
       clipBehavior: Clip.none,
       children: [
-        DecoratedBox(
-          decoration: sketchBox(
-            rough: context.arcade.rough,
-            radius: context.arcade.radius,
-            border: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.transparent,
-            seed: 21,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(1),
-            // The pet is the tab's icon once there is one (activity-pet:
-            // The pet is the Profile tab's icon); the avatar until then.
-            child: PetPicture(
-              core: widget.core,
-              spriteKey: const Key('tab-pet'),
-              fallback: NameAvatar(
-                key: const Key('profile-avatar'),
-                name: avatarName,
-                seed: me?.username,
-                radius: 13,
-              ),
+        Padding(
+          padding: const EdgeInsets.all(1),
+          // The pet is the tab's icon once there is one (activity-pet:
+          // The pet is the Profile tab's icon); the avatar until then.
+          child: PetPicture(
+            core: widget.core,
+            spriteKey: const Key('tab-pet'),
+            fallback: NameAvatar(
+              key: const Key('profile-avatar'),
+              name: avatarName,
+              seed: me?.username,
+              radius: 13,
             ),
           ),
         ),
@@ -165,12 +155,9 @@ class _HomeShellState extends State<HomeShell> {
               shape: const CircleBorder(),
               color: context.arcade.bg,
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: picture(selected: false),
-            ),
+            child: Padding(padding: const EdgeInsets.all(6), child: picture),
           )
-        : picture(selected: selected);
+        : picture;
     return RemovePromptHost(
       core: widget.core,
       child: ListenableBuilder(
@@ -190,27 +177,23 @@ class _HomeShellState extends State<HomeShell> {
     ];
     final tab = tabs.contains(_tab) ? _tab : ShellTab.chats;
     final pages = [
-          ChatListScreen(
-            core: widget.core,
-            chat: widget.chat,
-            admin: widget.admin,
-          ),
-          if (_channels.shown)
-            ChannelsScreen(
-              core: widget.core,
-              chat: widget.chat,
-              admin: widget.admin,
-              inView: tab == ShellTab.channels,
-              onSeen: _channels.refresh,
-            )
-          else
-            const SizedBox.shrink(),
-          ContactsTab(
-            core: widget.core,
-            admin: widget.admin,
-            onOpenProfile: () => _choose(ShellTab.profile),
-          ),
-          ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
+      ChatListScreen(core: widget.core, chat: widget.chat, admin: widget.admin),
+      if (_channels.shown)
+        ChannelsScreen(
+          core: widget.core,
+          chat: widget.chat,
+          admin: widget.admin,
+          inView: tab == ShellTab.channels,
+          onSeen: _channels.refresh,
+        )
+      else
+        const SizedBox.shrink(),
+      ContactsTab(
+        core: widget.core,
+        admin: widget.admin,
+        onOpenProfile: () => _choose(ShellTab.profile),
+      ),
+      ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
     ];
     if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
     if (context.arcade.calm != null) {
@@ -313,32 +296,32 @@ class _HomeShellState extends State<HomeShell> {
     List<ShellTab> tabs,
     Widget Function({required bool selected}) avatar,
   ) => [
-        for (final t in tabs)
-          switch (t) {
-            ShellTab.chats => const BallTab(
-              key: Key('tab-chats'),
-              label: 'Chats',
-              icon: Icon(Icons.chat_bubble_outline),
-              chosenIcon: Icon(Icons.chat_bubble),
-            ),
-            ShellTab.channels => BallTab(
-              key: const Key('tab-channels'),
-              label: 'Channels',
-              icon: ChannelsTabIcon(dot: _channels.dot),
-              note: _channels.dot ? 'New channel' : null,
-            ),
-            ShellTab.contacts => const BallTab(
-              key: Key('tab-contacts'),
-              label: 'Contacts',
-              icon: Icon(Icons.people_outline),
-              chosenIcon: Icon(Icons.people),
-            ),
-            ShellTab.profile => BallTab(
-              key: const Key('tab-profile'),
-              label: 'Profile',
-              icon: avatar(selected: false),
-              chosenIcon: avatar(selected: true),
-            ),
-          },
-      ];
+    for (final t in tabs)
+      switch (t) {
+        ShellTab.chats => const BallTab(
+          key: Key('tab-chats'),
+          label: 'Chats',
+          icon: Icon(Icons.chat_bubble_outline),
+          chosenIcon: Icon(Icons.chat_bubble),
+        ),
+        ShellTab.channels => BallTab(
+          key: const Key('tab-channels'),
+          label: 'Channels',
+          icon: ChannelsTabIcon(dot: _channels.dot),
+          note: _channels.dot ? 'New channel' : null,
+        ),
+        ShellTab.contacts => const BallTab(
+          key: Key('tab-contacts'),
+          label: 'Contacts',
+          icon: Icon(Icons.people_outline),
+          chosenIcon: Icon(Icons.people),
+        ),
+        ShellTab.profile => BallTab(
+          key: const Key('tab-profile'),
+          label: 'Profile',
+          icon: avatar(selected: false),
+          chosenIcon: avatar(selected: true),
+        ),
+      },
+  ];
 }
