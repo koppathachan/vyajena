@@ -215,6 +215,22 @@ SketchInputBorder _field(ArcadeTokens t, Color color) => SketchInputBorder(
   radius: t.radius,
 );
 
+/// The phone's own bars in a theme of [brightness]: their icons readable on it,
+/// and no strip in the phone's colour behind Android's navigation buttons.
+SystemUiOverlayStyle _systemBars(Brightness brightness) {
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: brightness,
+    statusBarIconBrightness: icons,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
 /// The height of a top bar whose title is in handwriting.
 const double handTopBarHeight = 64;
 
@@ -400,7 +416,9 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           ? chainBarHeight
           : null,
       // The bar has no colour to read light or dark from.
-      systemOverlayStyle: !t.bouncy
+      systemOverlayStyle: t.cabinet || t.handwritten
+          ? _systemBars(t.brightness)
+          : !t.bouncy
           ? null
           : t.brightness == Brightness.dark
           ? SystemUiOverlayStyle.light

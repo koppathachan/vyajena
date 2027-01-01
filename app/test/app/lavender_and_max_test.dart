@@ -262,6 +262,23 @@ void main() {
     });
   });
 
+  // spec: app-ui/theme-choice
+  test('the phone\'s bars follow the two themes, without a strip', () {
+    for (final theme in [AppTheme.lavender, AppTheme.arcadeMax]) {
+      for (final b in Brightness.values) {
+        final data = themeFor(theme, b);
+        final bars = data.appBarTheme.systemOverlayStyle!;
+        final icons = data.brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
+        expect(bars.statusBarIconBrightness, icons);
+        expect(bars.statusBarBrightness, data.brightness);
+        expect(bars.systemNavigationBarIconBrightness, icons);
+        expect(bars.systemNavigationBarContrastEnforced, isFalse);
+      }
+    }
+  });
+
   group('Arcade Max', () {
     // spec: app-ui/arcade-look
     test('the bars have still scan lines, and only the bottom one a rule', () {

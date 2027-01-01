@@ -14,7 +14,9 @@ between them. Arcade Max SHALL always be dark; while it is chosen the Appearance
 place of that list, and the kept choice SHALL hold again in the next theme.
 The theme SHALL be kept on this device between runs, SHALL NOT be sent to anyone, and the app's first
 screen SHALL already be in it, and so SHALL the choice whether Arcade Max's fire and chain move. A kept theme this version does not know, the former `arcade` included,
-SHALL read as A Lavender dream. Under Calm and under Bouncy Balls the requirements `Arcade look`,
+SHALL read as A Lavender dream. Under A Lavender dream and Arcade Max the icons of the phone's own
+bars SHALL be readable on the theme, and Android's navigation buttons SHALL lie on the app without a strip in the
+phone's colour. Under Calm and under Bouncy Balls the requirements `Arcade look`,
 `A Lavender dream look`, `Hand-drawn lines`, `Irregular boxes` and `Arcade motion` do not apply, except
 the cap on the text scale.
 
