@@ -189,24 +189,22 @@ class NameAvatar extends StatelessWidget {
     );
   }
 
-  /// Arcade look: lit lines on a dark screen, a filled tile on a light one.
+  /// Arcade look: lit lines on a dark screen.
   Widget _cabinetTile(BuildContext context, Color person) {
     final t = context.arcade;
-    final lit = t.brightness == Brightness.dark;
-    final ink = lit ? person : t.card;
     return Container(
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
       decoration: sketchBox(
         rough: t.rough,
-        fill: lit ? t.card : person,
+        fill: t.card,
         border: person,
         width: t.lineWidth,
       ),
       child: icon != null
-          ? Icon(icon, size: radius, color: ink)
-          : _letter(context, ink),
+          ? Icon(icon, size: radius, color: person)
+          : _letter(context, person),
     );
   }
 

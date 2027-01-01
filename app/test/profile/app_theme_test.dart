@@ -53,7 +53,7 @@ void main() {
     await settle(tester);
     expect(
       app(tester).theme!.extension<ArcadeTokens>(),
-      ArcadeTokens.arcadeMaxLight,
+      ArcadeTokens.arcadeMax,
     );
     expect(store.theme, AppTheme.arcadeMax);
   });

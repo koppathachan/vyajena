@@ -159,6 +159,10 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   /// counters.
   bool get cabinet => people != null;
 
+  /// How thick the line under a top bar and over a bottom one is: a pen's line
+  /// needs room for its pressure to show.
+  double get ruleWidth => handwritten ? 2 : lineWidth;
+
   /// Whether text is in the platform's monospace.
   bool get monospace => !lineless && !handwritten;
 
@@ -178,20 +182,20 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
       ? calmRadius
       : null;
 
-  /// A Lavender dream, light: deep violet on lavender.
+  /// A Lavender dream, light: lavender and deep violet on cream.
   static const lavenderLight = ArcadeTokens(
     brightness: Brightness.light,
-    bg: Color(0xFFEFE8FB),
+    bg: Color(0xFFFBF4E4),
     text: Color(0xFF2C2147),
     border: Color(0xFF6A55A6),
-    card: Color(0xFFFBF8FF),
+    card: Color(0xFFFFFCF4),
     heading: Color(0xFF6344AE),
     button: Color(0xFF6344AE),
     onButton: Color(0xFFFFFFFF),
     focus: Color(0xFF6344AE),
     bubbleMine: Color(0xFFD5C6F5),
     onBubbleMine: Color(0xFF2C2147),
-    bubbleTheirs: Color(0xFFFBF8FF),
+    bubbleTheirs: Color(0xFFFFFCF4),
     onBubbleTheirs: Color(0xFF2C2147),
     shadow: Color(0xFFCDBDEE),
     muted: Color(0xFF574A78),
@@ -234,41 +238,9 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     shadowScale: 1,
   );
 
-  /// Arcade Max, light: blue lines and red titles on a cool near-white.
-  static const arcadeMaxLight = ArcadeTokens(
-    brightness: Brightness.light,
-    bg: Color(0xFFEEF1F8),
-    text: Color(0xFF0B0B14),
-    border: Color(0xFF1C3FE0),
-    card: Color(0xFFFFFFFF),
-    heading: Color(0xFFC40018),
-    button: Color(0xFFC40018),
-    onButton: Color(0xFFFFFFFF),
-    focus: Color(0xFFC40018),
-    bubbleMine: Color(0xFF1C3FE0),
-    onBubbleMine: Color(0xFFFFFFFF),
-    bubbleTheirs: Color(0xFFFFFFFF),
-    onBubbleTheirs: Color(0xFF0B0B14),
-    shadow: Colors.transparent,
-    muted: Color(0xFF4A4F66),
-    error: Color(0xFFA30014),
-    onError: Color(0xFFFFFFFF),
-    mention: Color(0xFFC40018),
-    disabled: Color(0xFF5A6078),
-    lineWidth: 2,
-    bobs: true,
-    people: [
-      Color(0xFFC40018),
-      Color(0xFF0A6B2C),
-      Color(0xFFA3147F),
-      Color(0xFF1C3FE0),
-      Color(0xFF8A4B00),
-    ],
-  );
-
-  /// Arcade Max, dark: a cabinet's screen, blue lines and yellow titles on
+  /// Arcade Max, always dark: a cabinet's screen, blue lines and yellow titles on
   /// near-black.
-  static const arcadeMaxDark = ArcadeTokens(
+  static const arcadeMax = ArcadeTokens(
     brightness: Brightness.dark,
     bg: Color(0xFF050507),
     text: Color(0xFFF4F4F4),

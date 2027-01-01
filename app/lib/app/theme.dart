@@ -97,22 +97,20 @@ TextStyle _hand(double size, Color color) => TextStyle(
 TextStyle _row(TextStyle style) =>
     style.copyWith(inherit: false, textBaseline: TextBaseline.alphabetic);
 
-TextStyle _pixel(double size, Color color, {List<Shadow>? shadows}) =>
-    TextStyle(
-      letterSpacing: 1,
-      fontFamily: pixelFont,
-      fontFamilyFallback: bodyFontFallback,
-      fontSize: size,
-      height: 1.5,
-      color: color,
-      shadows: shadows,
-    );
+TextStyle _pixel(double size, Color color) => TextStyle(
+  letterSpacing: 1,
+  fontFamily: pixelFont,
+  fontFamilyFallback: bodyFontFallback,
+  fontSize: size,
+  height: 1.5,
+  color: color,
+);
 
 /// A heading or label of [size] in the pixel font, or what stands for it in
 /// [t]: a title in handwriting, a label in the phone's own font, or the
 /// monospace in bold, a little larger since the pixel font is one em per glyph.
 TextStyle _head(ArcadeTokens t, double size, Color color) => t.cabinet
-    ? _pixel(size, color, shadows: _thicker(t))
+    ? _pixel(size, color)
     : !t.handwritten
     ? _mono(size < 12 ? size + 4 : size + 2, color, weight: FontWeight.w700)
     : size >= 16
@@ -127,13 +125,6 @@ TextStyle _mono(double size, Color color, {FontWeight? weight}) => TextStyle(
   color: color,
   fontWeight: weight,
 );
-
-/// Dark text on a light background reads thinner than light on dark, so in light
-/// mode a pixel title is drawn a second time 0.6px to the right (a faux bold
-/// that keeps the gaps inside letters such as "m" open).
-List<Shadow>? _thicker(ArcadeTokens t) => t.brightness == Brightness.light
-    ? [Shadow(offset: const Offset(0.6, 0), color: t.heading)]
-    : null;
 
 /// The text theme: titles and labels in the theme's heading font, and a body
 /// that is never in it.
@@ -379,10 +370,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
         : null,
     chipTheme: t.lineless
         ? null
-        : ChipThemeData(
-            backgroundColor: t.card,
-            shape: _box(t, seed: 41),
-          ),
+        : ChipThemeData(backgroundColor: t.card, shape: _box(t, seed: 41)),
     checkboxTheme: t.lineless
         ? null
         : CheckboxThemeData(shape: _box(t, seed: 43)),
@@ -427,6 +415,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           ? cabinetBar(t)
           : SketchEdgeBorder(
               color: line,
+              width: t.ruleWidth,
               bottom: true,
               seed: 3,
               rough: t.rough,
@@ -650,7 +639,9 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           (s) => s.contains(WidgetState.selected) ? t.onButton : t.text,
         ),
         textStyle: WidgetStatePropertyAll(
-          t.monospace ? _head(t, 8, t.text) : _round(t, 14, t.text, strong: true),
+          t.monospace
+              ? _head(t, 8, t.text)
+              : _round(t, 14, t.text, strong: true),
         ),
         splashFactory: NoSplash.splashFactory,
       ),

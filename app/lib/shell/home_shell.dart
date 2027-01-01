@@ -235,6 +235,7 @@ class _HomeShellState extends State<HomeShell> {
               ? cabinetBar(context.arcade, top: true)
               : SketchEdgeBorder(
                   color: Theme.of(context).colorScheme.outline,
+                  width: context.arcade.ruleWidth,
                   top: true,
                   seed: 9,
                   rough: context.arcade.rough,

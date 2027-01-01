@@ -1,5 +1,5 @@
-// app-ui: A Lavender dream look, Arcade look, Hand-drawn lines, Themed Vyrds
-// board and Theme choice (change lavender-and-arcade-max).
+// app-ui: A Lavender dream look, Arcade look, Hand-drawn lines and
+// Theme choice (change lavender-and-arcade-max).
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,8 +16,6 @@ import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/game_card.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/shell/avatars.dart';
-import 'package:vyajena/vyrds/vyrds_look.dart';
-import 'package:vyrds_ui/vyrds_ui.dart' show VyrdsTheme;
 
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
@@ -118,27 +116,27 @@ Future<(_Strokes, _Strokes)> _drawBoard(
 void main() {
   group('the kept theme', () {
     // spec: app-ui/theme-choice
-    test('the former Arcade, nothing and an unknown word are A Lavender dream', () async {
-      for (final kept in <String?>['arcade', null, 'no-such-theme', '']) {
-        SharedPreferences.setMockInitialValues({
-          'app-theme': ?kept,
-          'theme-mode': 'dark',
-        });
-        final look = await const DeviceThemeModeStore().kept();
-        expect(look.theme, AppTheme.lavender, reason: '$kept');
-        expect(look.mode, ThemeMode.dark, reason: 'the mode stays');
-        // arcade-sounds: the wake without the app reads the same.
-        expect(await notificationSounds(), ThemeSounds.arcade);
-      }
-    });
+    test(
+      'the former Arcade, nothing and an unknown word are A Lavender dream',
+      () async {
+        for (final kept in <String?>['arcade', null, 'no-such-theme', '']) {
+          SharedPreferences.setMockInitialValues({
+            'app-theme': ?kept,
+            'theme-mode': 'dark',
+          });
+          final look = await const DeviceThemeModeStore().kept();
+          expect(look.theme, AppTheme.lavender, reason: '$kept');
+          expect(look.mode, ThemeMode.dark, reason: 'the mode stays');
+          // arcade-sounds: the wake without the app reads the same.
+          expect(await notificationSounds(), ThemeSounds.arcade);
+        }
+      },
+    );
 
     // spec: app-ui/theme-choice
     test('Calm, Bouncy Balls and the new themes come back as picked', () async {
       SharedPreferences.setMockInitialValues({'app-theme': 'calm'});
-      expect(
-        await const DeviceThemeModeStore().loadTheme(),
-        AppTheme.calm,
-      );
+      expect(await const DeviceThemeModeStore().loadTheme(), AppTheme.calm);
       for (final theme in AppTheme.values) {
         await const DeviceThemeModeStore().saveTheme(theme);
         expect(await const DeviceThemeModeStore().loadTheme(), theme);
@@ -147,10 +145,7 @@ void main() {
 
     // spec: app-ui/theme-choice
     test('no theme takes the former name back', () {
-      expect(
-        AppTheme.values.map((t) => t.name),
-        isNot(contains('arcade')),
-      );
+      expect(AppTheme.values.map((t) => t.name), isNot(contains('arcade')));
     });
   });
 
@@ -188,6 +183,42 @@ void main() {
     });
 
     // spec: app-ui/hand-drawn-lines
+    test('the header line is tilted a little, thicker in places, and the same '
+        'on every repaint', () {
+      const bar = Rect.fromLTWH(0, 0, 390, 64);
+      final shape = lightTheme.appBarTheme.shape! as SketchEdgeBorder;
+      final strokes = _Strokes();
+      shape.paint(strokes, bar);
+      final again = _Strokes();
+      shape.paint(again, bar);
+      expect(strokes.paths, hasLength(2));
+      expect(again.paths, strokes.paths);
+
+      final (from, to) = sketchSlope(shape.seed + 7, shape.rough);
+      expect((from - to).abs(), inInclusiveRange(sketchTilt / 2, sketchTilt));
+
+      // Down the line, the ink is between half and one and a half times as wide.
+      final ink = Path();
+      addSketchLine(
+        ink,
+        const Offset(0, 32),
+        const Offset(390, 32),
+        SketchRandom(3),
+        width: 2,
+      );
+      final widths = [
+        for (var x = 10.0; x < 380; x += 5)
+          [
+                for (var y = 20.0; y < 44; y += 0.05)
+                  if (ink.contains(Offset(x, y))) 1,
+              ].length *
+              0.05,
+      ]..sort();
+      expect(widths.first, inInclusiveRange(0.8, 1.6));
+      expect(widths.last, inInclusiveRange(2.4, 3.3));
+    });
+
+    // spec: app-ui/hand-drawn-lines
     test('chips and tick boxes are drawn by hand too', () {
       for (final theme in [lightTheme, darkTheme]) {
         for (final shape in [
@@ -207,7 +238,13 @@ void main() {
       expect(board.lines, isEmpty);
       expect(move.lines, isEmpty);
       expect(move.paths, isNotEmpty);
-      expect(board.paths, containsAll(move.paths));
+      // The blinking copy is wider, so the two share their middle.
+      for (final stroke in move.paths) {
+        expect(
+          board.paths.any((p) => (p.center - stroke.center).distance < 1),
+          isTrue,
+        );
+      }
     });
 
     // spec: app-ui/hand-drawn-lines
@@ -248,7 +285,7 @@ void main() {
 
     // spec: app-ui/arcade-look
     test('the scan lines leave titles readable', () {
-      for (final t in [ArcadeTokens.arcadeMaxLight, ArcadeTokens.arcadeMaxDark]) {
+      for (final t in [ArcadeTokens.arcadeMax]) {
         final line = Color.alphaBlend(cabinetBar(t).scan, t.card);
         for (final ink in [t.heading, t.text, t.muted]) {
           expect(contrast(ink, line), greaterThanOrEqualTo(4.5));
@@ -257,24 +294,26 @@ void main() {
     });
 
     // spec: app-ui/arcade-look
-    test('a person has one strong colour, readable as a name and an avatar', () {
-      for (final t in [ArcadeTokens.arcadeMaxLight, ArcadeTokens.arcadeMaxDark]) {
-        expect(t.people!.toSet(), hasLength(5));
-        for (final color in t.people!) {
-          expect(contrast(color, t.card), greaterThanOrEqualTo(4.5));
-          expect(contrast(color, t.bg), greaterThanOrEqualTo(4.5));
+    test(
+      'a person has one strong colour, readable as a name and an avatar',
+      () {
+        for (final t in [ArcadeTokens.arcadeMax]) {
+          expect(t.people!.toSet(), hasLength(5));
+          for (final color in t.people!) {
+            expect(contrast(color, t.card), greaterThanOrEqualTo(4.5));
+            expect(contrast(color, t.bg), greaterThanOrEqualTo(4.5));
+          }
+          expect(personColor(t, 'bob'), personColor(t, 'bob'));
+          expect({
+            for (var i = 0; i < 40; i++) personColor(t, 'user$i'),
+          }, hasLength(5));
         }
-        expect(personColor(t, 'bob'), personColor(t, 'bob'));
-        expect(
-          {for (var i = 0; i < 40; i++) personColor(t, 'user$i')},
-          hasLength(5),
-        );
-      }
-      for (final theme in AppTheme.values) {
-        if (theme == AppTheme.arcadeMax) continue;
-        expect(personColor(theme.light, 'bob'), isNull);
-      }
-    });
+        for (final theme in AppTheme.values) {
+          if (theme == AppTheme.arcadeMax) continue;
+          expect(personColor(theme.light, 'bob'), isNull);
+        }
+      },
+    );
 
     // spec: app-ui/arcade-look
     testWidgets('an unread count has two digits, a screen reader hears 2', (
@@ -289,6 +328,23 @@ void main() {
       expect(find.text('2'), findsOneWidget);
       semantics.dispose();
     });
+
+    // spec: app-ui/theme-choice
+    testWidgets(
+      'is always dark, and Appearance says so in place of the choice',
+      (tester) async {
+        await _open(tester, AppTheme.arcadeMax);
+        await tap(tester, find.byKey(const Key('tab-profile')));
+        await openAppearance(tester);
+        final context = tester.element(find.byKey(const Key('always-dark')));
+        expect(Theme.of(context).brightness, Brightness.dark);
+        expect(find.byKey(const Key('theme-mode')), findsNothing);
+        await tester.tap(find.byKey(const Key('app-theme-lavender')));
+        await settle(tester);
+        expect(find.byKey(const Key('theme-mode')), findsOneWidget);
+        expect(find.byKey(const Key('always-dark')), findsNothing);
+      },
+    );
 
     // spec: app-ui/irregular-boxes
     testWidgets('nothing is set askew', (tester) async {
@@ -365,59 +421,5 @@ void main() {
         reason: '${theme.name} appearance',
       );
     }
-  });
-
-  group('the Vyrds board', () {
-    // spec: app-ui/themed-vyrds-board
-    test('has the theme\'s colours, each bonus its own, all readable', () {
-      for (final theme in _newThemes) {
-        for (final b in Brightness.values) {
-          final v = vyrdsTheme(theme.tokens(b));
-          expect(v, isNot(VyrdsTheme.standard));
-          expect(
-            {
-              v.cell,
-              v.letterMultiplier2,
-              v.letterMultiplier3,
-              v.wordMultiplier2,
-              v.wordMultiplier3,
-            },
-            hasLength(5),
-          );
-          for (final (ink, fill) in [
-            (v.bonusMarkDark, v.letterMultiplier2),
-            (v.bonusMarkDark, v.letterMultiplier3),
-            (v.bonusMarkDark, v.wordMultiplier2),
-            (v.bonusMarkPale, v.wordMultiplier3),
-            (v.tileLetter, v.tileFace),
-            (v.tilePoints, v.tileFace),
-            (v.text, v.ground),
-            (v.text, v.panel),
-            (v.textMuted, v.ground),
-            (v.textMuted, v.panel),
-            (v.accent, v.ground),
-            (v.warning, v.ground),
-            (v.buttonText, v.buttonFace),
-            (v.buttonPrimaryText, v.buttonPrimaryFace),
-            (v.buttonDisabledText, v.buttonDisabledFace),
-          ]) {
-            expect(
-              contrast(ink, fill),
-              greaterThanOrEqualTo(4.5),
-              reason: '${theme.name} ${b.name} $ink on $fill',
-            );
-          }
-        }
-      }
-    });
-
-    // spec: app-ui/themed-vyrds-board
-    test('keeps its standard colours under Calm and Bouncy Balls', () {
-      for (final theme in [AppTheme.calm, AppTheme.bouncy]) {
-        for (final b in Brightness.values) {
-          expect(vyrdsTheme(theme.tokens(b)), VyrdsTheme.standard);
-        }
-      }
-    });
   });
 }

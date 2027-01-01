@@ -425,7 +425,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: const Text('Appearance'),
           subtitle: Text(
             '${controller.theme.value.label} · '
-            '${themeModeLabel(controller.value)}',
+            '${controller.theme.value.alwaysDark ? themeModeLabel(ThemeMode.dark) : themeModeLabel(controller.value)}',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(

@@ -79,9 +79,7 @@ class CabinetBarBorder extends ShapeBorder {
 CabinetBarBorder cabinetBar(ArcadeTokens t, {bool top = false}) =>
     CabinetBarBorder(
       color: t.border,
-      scan: t.brightness == Brightness.dark
-          ? Colors.white.withValues(alpha: 0.08)
-          : t.border.withValues(alpha: 0.07),
+      scan: Colors.white.withValues(alpha: 0.08),
       width: t.lineWidth,
       top: top,
     );

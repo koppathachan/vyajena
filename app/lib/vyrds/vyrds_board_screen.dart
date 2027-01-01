@@ -12,14 +12,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:vyrds_ui/vyrds_ui.dart';
 
-import '../app/arcade/tokens.dart';
 import '../app/names.dart';
 import '../chat/game_card.dart' show refereeMark, sameGame;
 import '../chat/game_exit.dart';
 import '../core/core_service.dart';
 import 'vyrds_channel.dart';
 import 'vyrds_games.dart';
-import 'vyrds_look.dart';
 import 'vyrds_seat_backend.dart';
 import 'vyrds_seats.dart';
 
@@ -299,10 +297,7 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
               // A move that waits for the referee takes no second one.
               child: AbsorbPointer(
                 absorbing: _moveWaiting,
-                child: VyrdsGameScreen(
-                  backend: backend,
-                  theme: vyrdsTheme(context.arcade),
-                ),
+                child: VyrdsGameScreen(backend: backend),
               ),
             ),
         ],

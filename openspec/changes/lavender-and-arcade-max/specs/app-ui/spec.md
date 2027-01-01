@@ -8,8 +8,10 @@ look and the colours together; they are never chosen separately. A Lavender drea
 `A Lavender dream look`, `Hand-drawn lines` and `Irregular boxes`, and Arcade Max in `Arcade look`;
 `Arcade motion` holds for both. The app SHALL show Calm to the user as `If you have ADHD`. Calm is
 described in `Calm look`, `Calm stillness` and `Calm states without lines`. Bouncy Balls is described in
-`Bouncy Balls look` and `Bouncy Balls motion`. Every theme SHALL have a light and a dark palette that meet
-WCAG AA, and the Appearance choice (Auto, Light, Dark) SHALL pick between them.
+`Bouncy Balls look` and `Bouncy Balls motion`. Every theme's colours SHALL meet WCAG AA. Every theme but Arcade
+Max SHALL have a light and a dark palette, and the Appearance choice (Auto, Light, Dark) SHALL pick
+between them. Arcade Max SHALL always be dark; while it is chosen the Appearance screen SHALL say so in
+place of that list, and the kept choice SHALL hold again in the next theme.
 The theme SHALL be kept on this device between runs, SHALL NOT be sent to anyone, and the app's first
 screen SHALL already be in it. A kept theme this version does not know, the former `arcade` included,
 SHALL read as A Lavender dream. Under Calm and under Bouncy Balls the requirements `Arcade look`,
@@ -32,9 +34,14 @@ the cap on the text scale.
   screen, and it is still Bouncy Balls the next time the app opens
 
 #### Scenario: Choose Arcade Max
-- **WHEN** Alice picks Arcade Max on the Appearance screen with Dark on
+- **WHEN** Alice picks Arcade Max on the Appearance screen, whatever her phone's appearance is
 - **THEN** its row is ticked, and at once the page is near-black with blue lines and yellow pixel titles,
   and it is still Arcade Max the next time the app opens
+
+#### Scenario: Arcade Max and the appearance choice
+- **WHEN** Alice has Light on, picks Arcade Max, and later A Lavender dream
+- **THEN** under Arcade Max the app is dark and the screen says `Arcade Max is always dark.`, and then it
+  is light again
 
 #### Scenario: Calm from before
 - **WHEN** Alice had picked Calm and updates the app
@@ -50,9 +57,8 @@ the cap on the text scale.
 
 ### Requirement: Arcade look
 Under Arcade Max the app SHALL look like an early 1980s arcade cabinet, in Material 3 widgets themed from
-one token set, light and dark. In dark the page SHALL be near-black `#050507`, the lines blue `#3F74FF`,
-the titles and the accent yellow `#FFE100`; in light the page SHALL be a cool near-white `#EEF1F8`, the
-lines blue `#1C3FE0`, the titles and the accent red `#C40018`. Every shape SHALL have square corners and
+one token set, always dark. The page SHALL be near-black `#050507`, the lines blue `#3F74FF`, the titles
+and the accent yellow `#FFE100`. Every shape SHALL have square corners and
 straight, ruled 2px lines, with no shadow and nothing set askew. Titles and labels SHALL use the bundled
 Press Start 2P font and body text SHALL use a monospace font, never the pixel font. The top bar SHALL end
 in a double line, and the top and bottom bars SHALL carry faint scan lines that never move. Avatars and sender names SHALL take
@@ -60,14 +66,10 @@ one of five strong colours from the person, the same one each time. An unread co
 two digits, while a screen reader gets the plain number. Text and background colours SHALL meet WCAG AA
 contrast. Nothing SHALL flash.
 
-#### Scenario: Dark mode
-- **WHEN** Alice uses Arcade Max in dark mode
+#### Scenario: The screen
+- **WHEN** Alice uses Arcade Max
 - **THEN** the page is `#050507`, others' messages lie in blue-lined boxes, her own are filled blue with
   white text, and buttons are yellow with near-black icons and text on them, the send icon included
-
-#### Scenario: Light mode
-- **WHEN** Alice uses Arcade Max in light mode
-- **THEN** the page is `#EEF1F8` with blue lines, red titles and red buttons with white text
 
 #### Scenario: Dialogs, sheets and menus
 - **WHEN** Alice opens a dialog, a bottom sheet, a pop-up menu or a snack bar
@@ -125,14 +127,20 @@ Under A Lavender dream every line the app draws SHALL look drawn by hand: box ou
 buttons, fields, dialogs, sheets, menus, bubbles, avatars, tiles, pills, chips, tick boxes, reactions),
 the app bar's and navigation bar's edges, dividers, quote bars and the lines of the Pipopipette board. A
 box's corners SHALL sit up to 2px off true and its edges SHALL bow slightly, drawn as two
-strokes; its fill and hard shadow SHALL follow the same outline. A box's shape
-SHALL come from a seed and its size, so it is the same on every repaint. Polaroid cards, photos,
-stickers and pets are pictures of their own, and the Vyrds board is drawn by its package; they are not redrawn.
+strokes that are thicker in some places than in others; its fill and hard shadow SHALL follow the same outline. A box's shape
+SHALL come from a seed and its size, so it is the same on every repaint. The edge of a top or bottom bar and
+a divider SHALL also tilt slightly, by at most 3px. Polaroid cards, photos,
+stickers and pets are pictures of their own, and the Vyrds board is drawn by its package and looks the same in every theme; they are not redrawn.
 
 #### Scenario: A button is not ruled
 - **WHEN** Alice looks at any button or card under A Lavender dream
 - **THEN** its outline is a slightly crooked, hand-drawn box, and it looks the
   same each time the screen redraws
+
+#### Scenario: The line under the header
+- **WHEN** Alice looks at the top bar of any screen under A Lavender dream
+- **THEN** the line under it is thicker in some places and a little tilted, and stays exactly so while she
+  uses the screen
 
 #### Scenario: The Pipopipette board
 - **WHEN** Alice opens a Pipopipette game under A Lavender dream
@@ -156,8 +164,8 @@ line.
 ## ADDED Requirements
 
 ### Requirement: A Lavender dream look
-Under A Lavender dream the app SHALL use lavender colours: in light a page of `#EFE8FB` with deep violet
-text, lines and buttons, in dark a page of `#1E1733` with pale lavender ones. Titles SHALL be in the
+Under A Lavender dream the app SHALL use lavender colours: in light a cream page of `#FBF4E4` with deep violet
+text, lines and buttons and lavender fills, in dark a page of `#1E1733` with pale lavender ones. Titles SHALL be in the
 bundled handwriting font Caveat, and everything else in the phone's own font; the pixel font SHALL NOT
 appear. Depth SHALL be a hard offset shadow in a tone of lavender, with no blur: 6px on cards, 3px on
 buttons, 2px on chat bubbles. Avatars SHALL keep to hues near lavender, from blue to rose. Text and
@@ -165,7 +173,7 @@ background colours SHALL meet WCAG AA contrast.
 
 #### Scenario: Light and dark
 - **WHEN** Alice uses A Lavender dream and her phone turns dark
-- **THEN** the page goes from `#EFE8FB` to `#1E1733`, and her own messages from pale to deep lavender
+- **THEN** the page goes from cream `#FBF4E4` to `#1E1733`, and her own messages from pale to deep lavender
 
 #### Scenario: Titles
 - **WHEN** Alice opens the chat list, a chat, a dialog or the Appearance screen
@@ -174,16 +182,3 @@ background colours SHALL meet WCAG AA contrast.
 #### Scenario: Large text
 - **WHEN** Alice sets the phone's largest text size and opens the chat list, a chat and the Appearance screen
 - **THEN** nothing overflows
-
-### Requirement: Themed Vyrds board
-The Vyrds board SHALL take its colours from the theme under A Lavender dream and Arcade Max, and SHALL
-keep the package's standard colours under Calm and Bouncy Balls. Its text and the marks on its bonus
-cells SHALL have a contrast of at least 4.5:1. Each kind of bonus cell SHALL have a colour of its own.
-
-#### Scenario: A Lavender dream
-- **WHEN** Alice opens a Vyrds game under A Lavender dream
-- **THEN** the board is lavender, light or dark like the rest of the app
-
-#### Scenario: Calm keeps its board
-- **WHEN** Alice opens a Vyrds game under Calm
-- **THEN** the board looks as it did before

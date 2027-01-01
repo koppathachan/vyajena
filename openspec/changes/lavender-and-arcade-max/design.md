@@ -32,16 +32,19 @@ flowchart LR
 
 ## D3. The colours
 
-| Role | Lavender light | Lavender dark | Max light | Max dark |
-|---|---|---|---|---|
-| page | `#EFE8FB` | `#1E1733` | `#EEF1F8` | `#050507` |
-| card, bars | `#FBF8FF` | `#2B2247` | `#FFFFFF` | `#0C0D16` |
-| text | `#2C2147` | `#F1EBFF` | `#0B0B14` | `#F4F4F4` |
-| muted | `#574A78` | `#BDB0DD` | `#4A4F66` | `#A9AFC6` |
-| line | `#6A55A6` | `#A995E0` | `#1C3FE0` | `#3F74FF` |
-| title | `#6344AE` | `#C9B5FA` | `#C40018` | `#FFE100` |
-| accent | `#6344AE` | `#C9B5FA` | `#C40018` | `#FFE100` |
-| own message | `#D5C6F5` | `#4D3C85` | `#1C3FE0` | `#1C3FE0` |
+| Role | Lavender light | Lavender dark | Arcade Max |
+|---|---|---|---|
+| page | `#FBF4E4` | `#1E1733` | `#050507` |
+| card, bars | `#FFFCF4` | `#2B2247` | `#0C0D16` |
+| text | `#2C2147` | `#F1EBFF` | `#F4F4F4` |
+| muted | `#574A78` | `#BDB0DD` | `#A9AFC6` |
+| line | `#6A55A6` | `#A995E0` | `#3F74FF` |
+| title | `#6344AE` | `#C9B5FA` | `#FFE100` |
+| accent | `#6344AE` | `#C9B5FA` | `#FFE100` |
+| own message | `#D5C6F5` | `#4D3C85` | `#1C3FE0` |
+
+The light page was pale lavender first. The owner asked for cream with lavender on it, and for no red in
+Arcade Max (2027-01-01).
 
 Every text has a contrast of at least 4.5:1, tested. The colours of Max's avatars and sender names are
 five per palette, tested the same way.
@@ -67,12 +70,16 @@ the picker's cards, the pet's ring, the desktop dividers and the lines of the Pi
 go through the same sketch code. A Pipopipette line has its seed from its place on the board, so a line
 and the blinking copy of the last move lie on each other. A switch has no outline: its track is filled.
 
-Not redrawn: polaroid cards, photos, stickers and pets, which are pictures of their own, and the Vyrds board, whose
-lines are drawn by the `vyrds_ui` package. That package takes colours only.
+Not redrawn: polaroid cards, photos, stickers and pets, which are pictures of their own, and the Vyrds board (D6).
 
-## D6. The Vyrds board
-`VyrdsGameScreen` takes a `VyrdsTheme`. Lavender and Max pass their own; the other themes keep the
-package's standard. Max's board is dark in its light palette too, like a cabinet's screen.
+A stroke is a filled shape, not a line of one width: the pen presses up to 55% harder or softer along the
+way, in two slow waves. The rules (the edge of a top or bottom bar, a divider) also tilt by 1.5 to 3px
+from end to end, and the bar's fill follows. Width, tilt and wobble all come from the seed, so a repaint
+never changes them (owner, 2027-01-01).
+
+## D6. The Vyrds board is left alone
+A first version coloured the board to match. The owner parked that (2027-01-01): the board is its own
+package and looks the same in every theme today, so it stays that way in all of them.
 
 ## D7. Nothing flashes
 The scan lines are painted once and stand still, on the top and bottom bars only, never over a message.
@@ -92,3 +99,8 @@ replaced that: bubbles stand in one column, unturned, each with its own outline.
 ## D11. The time in a bubble is no longer faded
 The time and the tick were drawn at 60% of the bubble's text colour. On lavender's own-message fill that is
 about 3.5:1. They now take the bubble's muted colour, as Calm and Bouncy Balls already did.
+
+## D12. Arcade Max is always dark (owner, 2027-01-01)
+Its light palette needed a red accent, which the owner does not want, and the look is a lit screen in a dim
+room. So Max has one palette. While it is chosen, Appearance says so in place of the Auto, Light and Dark
+list; the kept choice is not touched and counts again in the next theme.

@@ -28,24 +28,22 @@ void main() {
   test('light and dark come from the one token set', () {
     expect(darkTheme.colorScheme.brightness, Brightness.dark);
     expect(lightTheme.colorScheme.brightness, Brightness.light);
-    expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFEFE8FB));
+    expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFFBF4E4));
     expect(darkTheme.scaffoldBackgroundColor, const Color(0xFF1E1733));
     expect(lightTheme.colorScheme.primary, const Color(0xFF6344AE));
     expect(darkTheme.colorScheme.primary, const Color(0xFFC9B5FA));
   });
 
   // spec: app-ui/arcade-look
-  test('Arcade Max: near-black and yellow, near-white and red, blue lines', () {
-    final dark = _max(Brightness.dark);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF050507));
-    expect(dark.colorScheme.outline, const Color(0xFF3F74FF));
-    expect(dark.colorScheme.primary, const Color(0xFFFFE100));
-    expect(dark.textTheme.titleLarge!.color, const Color(0xFFFFE100));
-    final light = _max(Brightness.light);
-    expect(light.scaffoldBackgroundColor, const Color(0xFFEEF1F8));
-    expect(light.colorScheme.outline, const Color(0xFF1C3FE0));
-    expect(light.colorScheme.primary, const Color(0xFFC40018));
-    expect(light.textTheme.titleLarge!.color, const Color(0xFFC40018));
+  test('Arcade Max: near-black, blue lines, yellow titles, always dark', () {
+    for (final b in Brightness.values) {
+      final theme = _max(b);
+      expect(theme.brightness, Brightness.dark);
+      expect(theme.scaffoldBackgroundColor, const Color(0xFF050507));
+      expect(theme.colorScheme.outline, const Color(0xFF3F74FF));
+      expect(theme.colorScheme.primary, const Color(0xFFFFE100));
+      expect(theme.textTheme.titleLarge!.color, const Color(0xFFFFE100));
+    }
   });
 
   // spec: app-ui/a-lavender-dream-look
@@ -98,11 +96,7 @@ void main() {
       final text = _max(b).textTheme;
       for (final title in [text.titleLarge!, text.headlineSmall!]) {
         expect(title.fontFamily, pixelFont);
-        // Light draws it twice, 0.6px apart, to read as thick as in dark.
-        expect(
-          [for (final s in title.shadows ?? const <Shadow>[]) s.offset],
-          b == Brightness.light ? [const Offset(0.6, 0)] : isEmpty,
-        );
+        expect(title.shadows ?? const <Shadow>[], isEmpty);
       }
       for (final body in [text.bodyLarge!, text.bodyMedium!, text.bodySmall!]) {
         expect(body.fontFamily, bodyFont);
@@ -142,8 +136,7 @@ void main() {
     for (final t in [
       ArcadeTokens.lavenderLight,
       ArcadeTokens.lavenderDark,
-      ArcadeTokens.arcadeMaxLight,
-      ArcadeTokens.arcadeMaxDark,
+      ArcadeTokens.arcadeMax,
       ArcadeTokens.calmLight,
       ArcadeTokens.calmDark,
     ]) {
@@ -268,8 +261,7 @@ void main() {
     expect(
       RegExp(r'family:').allMatches(active).length,
       4,
-      reason:
-          'the pixel titles, the handwriting and the two of Bouncy Balls',
+      reason: 'the pixel titles, the handwriting and the two of Bouncy Balls',
     );
     expect(active, isNot(contains('assets/images')));
     expect(active, contains('family: Caveat'));

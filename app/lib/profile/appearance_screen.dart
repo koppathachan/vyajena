@@ -53,20 +53,29 @@ class AppearanceScreen extends StatelessWidget {
                 const SizedBox(height: 24),
                 Text('Light or dark', style: heading),
                 const SizedBox(height: 8),
-                ValueListenableBuilder<ThemeMode>(
-                  valueListenable: controller,
-                  builder: (context, mode, _) => _Choices<ThemeMode>(
-                    key: const Key('theme-mode'),
-                    values: ThemeMode.values,
-                    chosen: mode,
-                    label: themeModeLabel,
-                    picture: (m) => Icon(switch (m) {
-                      ThemeMode.system => Icons.brightness_auto_outlined,
-                      ThemeMode.light => Icons.light_mode_outlined,
-                      ThemeMode.dark => Icons.dark_mode_outlined,
-                    }),
-                    onChosen: (m) => unawaited(controller.choose(m)),
-                  ),
+                ValueListenableBuilder<AppTheme>(
+                  valueListenable: controller.theme,
+                  builder: (context, theme, _) => theme.alwaysDark
+                      ? Text(
+                          '${theme.label} is always dark.',
+                          key: const Key('always-dark'),
+                        )
+                      : ValueListenableBuilder<ThemeMode>(
+                          valueListenable: controller,
+                          builder: (context, mode, _) => _Choices<ThemeMode>(
+                            key: const Key('theme-mode'),
+                            values: ThemeMode.values,
+                            chosen: mode,
+                            label: themeModeLabel,
+                            picture: (m) => Icon(switch (m) {
+                              ThemeMode.system =>
+                                Icons.brightness_auto_outlined,
+                              ThemeMode.light => Icons.light_mode_outlined,
+                              ThemeMode.dark => Icons.dark_mode_outlined,
+                            }),
+                            onChosen: (m) => unawaited(controller.choose(m)),
+                          ),
+                        ),
                 ),
               ],
             ),

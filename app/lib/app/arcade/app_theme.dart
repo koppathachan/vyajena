@@ -35,11 +35,11 @@ enum AppTheme {
   ),
 
   /// An early 1980s cabinet: pixel titles, ruled lines, bobbing icons; blue and
-  /// yellow on near-black.
+  /// yellow on near-black, always dark.
   arcadeMax(
     'Arcade Max',
-    ArcadeTokens.arcadeMaxLight,
-    ArcadeTokens.arcadeMaxDark,
+    ArcadeTokens.arcadeMax,
+    ArcadeTokens.arcadeMax,
     ThemeSounds.arcade,
   ),
 
@@ -71,6 +71,9 @@ enum AppTheme {
   final ArcadeTokens light;
   final ArcadeTokens dark;
   final ThemeSounds sounds;
+
+  /// Whether this theme is dark whatever the Auto, Light or Dark choice is.
+  bool get alwaysDark => identical(light, dark);
 
   ArcadeTokens tokens(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;

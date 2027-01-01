@@ -11,13 +11,16 @@
 - [x] 2.2 Every line by hand: chips, tick boxes, reactions, tray, pickers, pet ring, dividers
 - [x] 2.3 The Pipopipette board by hand, the last move on its line
 - [x] 2.4 Avatar hues
+- [x] 2.5 Strokes thicker in places, rules a little tilted, the same on every repaint
+- [x] 2.6 Cream page in light
 
 ## 3. Arcade Max
 - [x] 3.1 2px ruled lines, double line and still scan lines on the bars, chosen tab in the accent
 - [x] 3.2 Colours of avatars and sender names; two-digit counters, plain for a screen reader
+- [x] 3.3 Always dark, said on the Appearance screen
 
 ## 4. Shared
-- [x] 4.1 The Vyrds board's colours
+- [x] 4.1 The Vyrds board is the same in every theme
 - [x] 4.2 Appearance rows
 - [x] 4.3 Large text on a small phone in both themes; Calm and Bouncy Balls unchanged
 
