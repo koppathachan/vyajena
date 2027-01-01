@@ -400,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       title: const Text('Launch at login'),
       subtitle: Text(
         _launchSupported
-            ? 'Start Vyajena when you log in so messages arrive without opening '
+            ? 'Start Vya when you log in so messages arrive without opening '
                   'it.'
             : 'Needs macOS 13 or later.',
       ),

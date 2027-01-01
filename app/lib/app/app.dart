@@ -287,7 +287,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
                   child: ListenableBuilder(
                     listenable: Listenable.merge([_theme, _theme.theme]),
                     builder: (context, _) => MaterialApp(
-                      title: 'Vyajena',
+                      title: 'Vya',
                       navigatorKey: _navigatorKey,
                       scaffoldMessengerKey: _messengerKey,
                       // Never the debug banner, also in profile builds and screenshots

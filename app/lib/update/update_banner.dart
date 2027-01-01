@@ -38,7 +38,7 @@ class UpdateBanner extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'A new version of Vyajena is available.',
+                  'A new version of Vya is available.',
                   style: TextStyle(color: scheme.onSecondaryContainer),
                 ),
               ),

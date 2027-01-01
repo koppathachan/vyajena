@@ -7,8 +7,9 @@ listing later.
 
 ## Both stores
 
-- **Name:** Vyajena
-- **Package / bundle id:** `com.purplechaamba.vyajena`
+- **Name (≤ 30 characters):** Vya: Private Encrypted Chat
+- **Name under the icon:** Vya
+- **Package / bundle id:** `com.purplechaamba.vyajena` (never changes)
 - **Privacy policy URL:** https://www.purplechaamba.com/vyajena/privacy/
 - **Support / website URL:** https://www.purplechaamba.com/vyajena/
 - **Category:** Communication (Play) · Social Networking (App Store)
@@ -16,34 +17,38 @@ listing later.
 
 ## Short description (Play, ≤ 80 characters)
 
-Private, end-to-end encrypted text chat for one invite-only group.
+Invite-only group chat, end-to-end encrypted: text, pictures, voice and games.
 
 ## Subtitle (App Store, ≤ 30 characters)
 
-Private group chat, encrypted
+Invite-only group messenger
 
 ## Keywords (App Store, ≤ 100 characters)
 
-encrypted,private,group,chat,family,messenger,secure,MLS,invite
+secure,family,friends,MLS,stickers,voice,video,games,no ads,self-hosted
 
 ## Full description
 
-Vyajena is a quiet, private chat for one group: a family, a few friends, a
-small team. Its admin runs the server, invites each member by name, and
-nobody else gets in.
+Vya is a quiet, private chat for people who know each other: a family, a few
+friends, a small team. Its admin runs the server and invites each person by
+name. Nobody else gets in.
 
-- End-to-end encrypted with MLS (RFC 9420): only the group's members can read
-  messages; the server only passes them on.
-- Keys stay in your phone's key store and never leave the phone.
-- Text only. No ads, no analytics, no tracking, no contacts upload.
-- Link a second phone to your account.
+- End-to-end encrypted with MLS (RFC 9420): only the people in a chat can read
+  it. The server only passes it on.
+- Text, pictures, videos, voice messages and stickers.
+- One lobby for everybody, plus groups, channels and direct messages.
+- Small turn-based games to play in a chat.
+- Your keys are made on your phone and stay there.
+- No ads, no analytics, no tracking, no contacts upload.
+- Link another phone or a Mac to your account.
 - Light and dark mode, following your phone.
 
-You need an invite from your group's admin to use Vyajena.
+You need an invite from your group's admin to use Vya.
 
-## What's new (first release)
+## What's new
 
-First release of the new Vyajena.
+Vyajena is now called Vya. It is the same app: your account and your chats stay
+as they are.
 
 ## Age rating answers (IARC, saved in Play 2026-11-15)
 

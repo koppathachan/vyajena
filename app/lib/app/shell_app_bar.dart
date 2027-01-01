@@ -11,7 +11,7 @@ import 'theme.dart';
 /// indicator and [actions].
 AppBar shellAppBar(
   CoreService core, {
-  String title = 'Vyajena',
+  String title = 'Vya',
   List<Widget> actions = const [],
 }) => AppBar(
   centerTitle: false,

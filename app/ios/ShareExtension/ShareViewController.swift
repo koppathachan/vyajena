@@ -46,15 +46,15 @@ final class ShareViewController: UIViewController {
 
   private func handOver() async {
     do {
-      guard try await save() else { return say("Vyajena can't take this") }
+      guard try await save() else { return say("Vya can't take this") }
     } catch {
       SharedFolder.remove()
-      return say("Couldn't share to Vyajena")
+      return say("Couldn't share to Vya")
     }
     if await openApp() {
       finish()
     } else {
-      say("Open Vyajena to finish")
+      say("Open Vya to finish")
     }
   }
 

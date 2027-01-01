@@ -259,8 +259,8 @@ PY
     else
       fail "android version" "versionName '$name' versionCode '$code', pubspec says $version"
     fi
-    if [ "$(attr application label)" = "Vyajena" ]; then
-      pass "android name" "Vyajena"
+    if [ "$(attr application label)" = "Vya" ]; then
+      pass "android name" "Vya"
     else
       fail "android name" "the application label is '$(attr application label)'"
     fi
@@ -357,8 +357,8 @@ if [ "$check_ios" = 1 ]; then
     else
       pass "ios background" "no background modes"
     fi
-    if [ "$(value CFBundleDisplayName)" = "Vyajena" ]; then
-      pass "ios name" "Vyajena"
+    if [ "$(value CFBundleDisplayName)" = "Vya" ]; then
+      pass "ios name" "Vya"
     else
       fail "ios name" "CFBundleDisplayName is '$(value CFBundleDisplayName)'"
     fi
