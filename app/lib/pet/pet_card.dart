@@ -56,6 +56,7 @@ class _PetCardState extends State<PetCard> {
       Center(
         child: ArcadeFloat(
           distance: 4,
+          round: true,
           child: PetPicture(
             core: widget.core,
             spriteKey: const Key('pet-sprite'),

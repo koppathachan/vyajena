@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/shell_app_bar.dart';
 import '../app/text_box.dart';
 import '../app/theme.dart';
@@ -164,7 +165,7 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
   Widget build(BuildContext context) {
     final users = _users;
     return Scaffold(
-      appBar: AppBar(title: const Text('Remove a user')),
+      appBar: pageBar(title: const Text('Remove a user')),
       body: Column(
         children: [
           if (_error case final error?)

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
@@ -199,7 +200,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final members = _members;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageBar(
         title: Text(widget.channel ? 'Channel info' : 'Group info'),
       ),
       body: members == null

@@ -9,7 +9,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/balls.dart';
+import '../app/arcade/chain.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
@@ -219,16 +221,18 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: shellAppBar(widget.core, title: 'Channels'),
     floatingActionButton: widget.admin
-        ? FloatingActionButton(
+        ? PageAction(
             key: const Key('new-channel-fab'),
             // The Chats tab beside this one has a button of its own.
             heroTag: 'new-channel-fab',
+            icon: Icons.add,
+            picture: PixelPicture.plus,
             tooltip: 'New channel',
             onPressed: _create,
-            child: const Icon(Icons.add),
           )
         : null,
     body: ListView(
+      padding: underChain(context),
       children: [
         BallRow(
           child: ListTile(

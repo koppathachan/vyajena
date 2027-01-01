@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
@@ -135,7 +136,7 @@ class _ReactionPetState extends State<ReactionPet> {
 /// The outline of a pose: in the mention colour when it is the user's own, else
 /// not visible, so nothing moves when it is picked. Never a background, but under
 /// Calm, which has no outlines.
-BoxDecoration _outline(BuildContext context, {required bool marked}) {
+Decoration _outline(BuildContext context, {required bool marked}) {
   final arcade = context.arcade;
   // Calm: a fill in place of the outline.
   if (arcade.calm != null) {
@@ -144,13 +145,18 @@ BoxDecoration _outline(BuildContext context, {required bool marked}) {
       color: marked ? arcade.button : arcade.glass,
     );
   }
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(arcade.bouncy ? 12 : 0),
-    border: Border.all(
-      color: marked ? arcade.mention : Colors.transparent,
-      width: 1.5,
-    ),
-  );
+  final color = marked ? arcade.mention : Colors.transparent;
+  return arcade.bouncy
+      ? BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color, width: 1.5),
+        )
+      : sketchBox(
+          border: color,
+          width: 1.5,
+          rough: arcade.rough,
+          seed: 47,
+        );
 }
 
 /// The seven poses in the user's own pet, the [current] one marked.

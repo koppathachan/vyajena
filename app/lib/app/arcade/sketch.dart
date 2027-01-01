@@ -1,6 +1,7 @@
 // app-ui: Hand-drawn lines (change arcade-restyle, owner review 2). Every box
 // and line is drawn as if by hand: corners a couple of pixels off true, edges
-// slightly bowed, each stroke drawn twice like a pen going over it. The wobble
+// slightly bowed, each stroke drawn twice like a pen going over it and pressed
+// harder in some places than in others. The wobble
 // comes from a seed, so a box keeps its shape on every repaint; boxes of
 // different sizes (or seeds) get different shapes, so nothing lines up.
 import 'dart:math' as math;
@@ -11,6 +12,9 @@ import 'tokens.dart';
 
 /// How far a corner may sit off true.
 const double sketchCorner = 2;
+
+/// How much lower one end of a rule may sit than the other.
+const double sketchTilt = 3;
 
 /// How far an edge may bow sideways.
 const double sketchBow = 1.2;
@@ -93,14 +97,19 @@ Path sketchOutline(Rect rect, int seed, {double corner = sketchCorner}) {
   return path..close();
 }
 
-/// Adds a hand-drawn stroke from [a] to [b] to [path]: a cubic whose two
-/// control points are pushed sideways, with ends that overshoot or fall short
-/// by up to [overshoot] px.
+/// How much thinner or thicker than its width a stroke gets along the way.
+const double sketchPressure = 0.55;
+
+/// Adds a hand-drawn stroke from [a] to [b] to [path], as the area it inks: a
+/// cubic whose two control points are pushed sideways, with ends that overshoot
+/// or fall short by up to [overshoot] px, [width] wide on average and up to
+/// [sketchPressure] thinner or thicker.
 void addSketchLine(
   Path path,
   Offset a,
   Offset b,
   SketchRandom r, {
+  required double width,
   double bow = sketchBow,
   double overshoot = 1.5,
 }) {
@@ -115,14 +124,38 @@ void addSketchLine(
   final end = b + along * r.range(overshoot) + n * r.range(0.6);
   final c1 = Offset.lerp(start, end, 0.3 + r.range(0.08))! + n * r.range(b2);
   final c2 = Offset.lerp(start, end, 0.7 + r.range(0.08))! + n * r.range(b2);
-  path
-    ..moveTo(start.dx, start.dy)
-    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+  // Two slow waves, so no stretch of the line repeats.
+  final waves = [
+    for (final length in [170.0, 61.0])
+      (
+        turns: 2 * math.pi * (0.5 + len / length),
+        phase: r.next() * 2 * math.pi,
+      ),
+  ];
+  final steps = (len / 8).ceil().clamp(4, 64);
+  final left = <Offset>[];
+  final right = <Offset>[];
+  for (var i = 0; i <= steps; i++) {
+    final t = i / steps;
+    final u = 1 - t;
+    final at =
+        start * (u * u * u) +
+        c1 * (3 * u * u * t) +
+        c2 * (3 * u * t * t) +
+        end * (t * t * t);
+    final press =
+        0.65 * math.sin(waves[0].turns * t + waves[0].phase) +
+        0.35 * math.sin(waves[1].turns * t + waves[1].phase);
+    final half = n * (width / 2 * (1 + sketchPressure * press));
+    left.add(at + half);
+    right.add(at - half);
+  }
+  path.addPolygon([...left, ...right.reversed], true);
 }
 
 /// Strokes a hand-drawn polyline through [points] (closed when [closed]) with
-/// [color] at about [width]: two passes with different wobble, the first a
-/// little thinner than [width], the second thinner still.
+/// [color] at about [width]: two passes with different wobble and pressure, the
+/// first a little thinner than [width], the second thinner still.
 void paintSketchStroke(
   Canvas canvas,
   List<Offset> points,
@@ -151,17 +184,15 @@ void paintSketchStroke(
     final r = SketchRandom(seed * 7 + pass * 104729 + 1);
     final path = Path();
     for (var i = 0; i < segments; i++) {
-      addSketchLine(path, points[i], points[(i + 1) % points.length], r);
+      addSketchLine(
+        path,
+        points[i],
+        points[(i + 1) % points.length],
+        r,
+        width: w,
+      );
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = w
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    canvas.drawPath(path, Paint()..color = color);
   }
 }
 
@@ -189,14 +220,14 @@ class SketchDivider extends StatelessWidget {
     super.key,
     this.seed = 0,
     this.color,
-    this.thickness = arcadeBorderWidth,
+    this.thickness,
     this.height = 12,
     this.indent = 0,
   });
 
   final int seed;
   final Color? color;
-  final double thickness;
+  final double? thickness;
   final double height;
   final double indent;
 
@@ -205,16 +236,54 @@ class SketchDivider extends StatelessWidget {
     height: height,
     width: double.infinity,
     // A theme without lines keeps the space only.
-    child: context.arcade.lineless ? null : CustomPaint(
-      painter: _LinePainter(
-        rough: context.arcade.rough,
-        seed: seed,
-        color: color ?? Theme.of(context).colorScheme.outline,
-        width: thickness,
-        indent: indent,
-      ),
-    ),
+    child: context.arcade.lineless
+        ? null
+        : CustomPaint(
+            painter: _LinePainter(
+              rough: context.arcade.rough,
+              seed: seed,
+              color: color ?? Theme.of(context).colorScheme.outline,
+              width: thickness ?? context.arcade.lineWidth,
+              indent: indent,
+            ),
+          ),
   );
+}
+
+/// A hand-drawn vertical rule, for where a [VerticalDivider] would go: [width]
+/// of space with the line in its middle.
+class SketchVerticalDivider extends StatelessWidget {
+  const SketchVerticalDivider({super.key, this.seed = 0, this.width = 1});
+
+  final int seed;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: double.infinity,
+    child: context.arcade.lineless
+        ? null
+        : CustomPaint(
+            painter: _LinePainter(
+              rough: context.arcade.rough,
+              seed: seed,
+              color: Theme.of(context).colorScheme.outline,
+              width: context.arcade.lineWidth,
+              indent: 0,
+              vertical: true,
+            ),
+          ),
+  );
+}
+
+/// How far the two ends of a hand-drawn rule are moved off its place: one up to [sketchTilt] px off
+/// the other, and never quite level. Stable for a [seed]; level when [rough] is 0.
+(double, double) sketchSlope(int seed, double rough) {
+  if (rough == 0) return (0, 0);
+  final r = SketchRandom(seed * 7919 + 3);
+  final drop = (0.5 + r.next() / 2) * sketchTilt;
+  return r.next() < 0.5 ? (0, drop) : (drop, 0);
 }
 
 class _LinePainter extends CustomPainter {
@@ -224,6 +293,7 @@ class _LinePainter extends CustomPainter {
     required this.color,
     required this.width,
     required this.indent,
+    this.vertical = false,
   });
 
   final double rough;
@@ -231,14 +301,20 @@ class _LinePainter extends CustomPainter {
   final Color color;
   final double width;
   final double indent;
+  final bool vertical;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
+    // Tilted about its middle, which keeps its place.
+    final (from, to) = sketchSlope(seed, rough);
+    final x = size.width / 2 - (from + to) / 2;
+    final y = size.height / 2 - (from + to) / 2;
     paintSketchStroke(
       canvas,
-      [Offset(indent, y), Offset(size.width - indent, y)],
-      seed * 31 + size.width.round(),
+      vertical
+          ? [Offset(x + from, indent), Offset(x + to, size.height - indent)]
+          : [Offset(indent, y + from), Offset(size.width - indent, y + to)],
+      seed * 31 + (vertical ? size.height : size.width).round(),
       color: color,
       width: width,
       rough: rough,
@@ -251,12 +327,13 @@ class _LinePainter extends CustomPainter {
       old.seed != seed ||
       old.color != color ||
       old.width != width ||
-      old.indent != indent;
+      old.indent != indent ||
+      old.vertical != vertical;
 }
 
 /// [child] set a little askew: turned by up to [degrees] and shifted by up to
 /// [shift] px, both from [seed], so a row of tiles never lines up exactly.
-/// Straight under a theme that is not lively (app-ui: Theme choice).
+/// Straight under a theme that sets nothing askew (app-ui: Irregular boxes).
 class Askew extends StatelessWidget {
   const Askew({
     super.key,
@@ -273,7 +350,7 @@ class Askew extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.arcade.lively) return child;
+    if (!context.arcade.askew) return child;
     final r = SketchRandom(seed * 2654435761);
     final angle = r.range(degrees) * math.pi / 180;
     final offset = Offset(r.range(shift), r.range(shift));

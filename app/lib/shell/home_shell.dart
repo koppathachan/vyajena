@@ -1,7 +1,8 @@
 // app-shell: Bottom navigation. Four destinations over one IndexedStack, so
 // each tab keeps its state and scroll while another is shown: Chats, Channels
 // (only while the core shows channels), Contacts and Profile, whose icon is the
-// user's pet (their round avatar until they have one; never a gear). A
+// user's pet (their round avatar until they have one, a picture of a person
+// under Arcade Max; never a gear). A
 // conversation opens on top of the shell (the bar hides, like Telegram's), so
 // switching tabs never discards a half-typed message.
 import 'dart:async';
@@ -9,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
 
@@ -21,6 +23,7 @@ import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
+import 'arcade_tab_bar.dart';
 import 'ball_tab_bar.dart';
 import 'calm_tab_bar.dart';
 import 'channels_tab.dart';
@@ -96,63 +99,48 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  /// This user's own MANUAL online/offline presence (manual-presence:
+  /// Toggle your status on the Profile screen): green when the user set
+  /// Online, the error colour when Offline. Driven by the user's chosen
+  /// flag, never by the connection. Only the Profile tab shows it; other
+  /// NameAvatars are unchanged.
+  Widget _ownPresence() => ValueListenableBuilder<PresenceStatus>(
+    valueListenable: widget.core.myPresence,
+    builder: (context, status, _) => Container(
+      key: const Key('profile-presence-dot'),
+      width: 11,
+      height: 11,
+      decoration: presenceDotDecoration(
+        context,
+        online: status == PresenceStatus.online,
+        seed: 23,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final me = widget.core.user.value;
     final avatarName = _ownName.isEmpty ? (me?.username ?? '?') : _ownName;
-    Widget picture({required bool selected}) => Stack(
+    final picture = Stack(
       clipBehavior: Clip.none,
       children: [
-        DecoratedBox(
-          decoration: sketchBox(
-            rough: context.arcade.rough,
-            radius: context.arcade.radius,
-            border: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.transparent,
-            seed: 21,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(1),
-            // The pet is the tab's icon once there is one (activity-pet:
-            // The pet is the Profile tab's icon); the avatar until then.
-            child: PetPicture(
-              core: widget.core,
-              spriteKey: const Key('tab-pet'),
-              fallback: NameAvatar(
-                key: const Key('profile-avatar'),
-                name: avatarName,
-                seed: me?.username,
-                radius: 13,
-              ),
+        Padding(
+          padding: const EdgeInsets.all(1),
+          // The pet is the tab's icon once there is one (activity-pet:
+          // The pet is the Profile tab's icon); the avatar until then.
+          child: PetPicture(
+            core: widget.core,
+            spriteKey: const Key('tab-pet'),
+            fallback: NameAvatar(
+              key: const Key('profile-avatar'),
+              name: avatarName,
+              seed: me?.username,
+              radius: 13,
             ),
           ),
         ),
-        // This user's own MANUAL online/offline presence (manual-presence:
-        // Toggle your status on the Profile screen): green when the user set
-        // Online, the error colour when Offline. Driven by the user's chosen
-        // flag, never by the connection. Only the Profile tab shows it; other
-        // NameAvatars are unchanged.
-        Positioned(
-          right: -1,
-          bottom: -1,
-          child: ValueListenableBuilder<PresenceStatus>(
-            valueListenable: widget.core.myPresence,
-            builder: (context, status, _) {
-              final online = status == PresenceStatus.online;
-              return Container(
-                key: const Key('profile-presence-dot'),
-                width: 11,
-                height: 11,
-                decoration: presenceDotDecoration(
-                  context,
-                  online: online,
-                  seed: 23,
-                ),
-              );
-            },
-          ),
-        ),
+        Positioned(right: -1, bottom: -1, child: _ownPresence()),
       ],
     );
     // Calm: the chosen tab's fill is the accent, on which neither the pet nor
@@ -164,12 +152,9 @@ class _HomeShellState extends State<HomeShell> {
               shape: const CircleBorder(),
               color: context.arcade.bg,
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: picture(selected: false),
-            ),
+            child: Padding(padding: const EdgeInsets.all(6), child: picture),
           )
-        : picture(selected: selected);
+        : picture;
     return RemovePromptHost(
       core: widget.core,
       child: ListenableBuilder(
@@ -189,32 +174,41 @@ class _HomeShellState extends State<HomeShell> {
     ];
     final tab = tabs.contains(_tab) ? _tab : ShellTab.chats;
     final pages = [
-          ChatListScreen(
-            core: widget.core,
-            chat: widget.chat,
-            admin: widget.admin,
-          ),
-          if (_channels.shown)
-            ChannelsScreen(
-              core: widget.core,
-              chat: widget.chat,
-              admin: widget.admin,
-              inView: tab == ShellTab.channels,
-              onSeen: _channels.refresh,
-            )
-          else
-            const SizedBox.shrink(),
-          ContactsTab(
-            core: widget.core,
-            admin: widget.admin,
-            onOpenProfile: () => _choose(ShellTab.profile),
-          ),
-          ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
+      ChatListScreen(core: widget.core, chat: widget.chat, admin: widget.admin),
+      if (_channels.shown)
+        ChannelsScreen(
+          core: widget.core,
+          chat: widget.chat,
+          admin: widget.admin,
+          inView: tab == ShellTab.channels,
+          onSeen: _channels.refresh,
+        )
+      else
+        const SizedBox.shrink(),
+      ContactsTab(
+        core: widget.core,
+        admin: widget.admin,
+        onOpenProfile: () => _choose(ShellTab.profile),
+      ),
+      ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
     ];
     if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
+    final body = IndexedStack(
+      index: tab.index,
+      children: [
+        // Arcade Max: what moves on a page that is not shown stands still. The
+        // pages keep their place in the tree, and so their state, when the
+        // theme changes.
+        for (final (i, page) in pages.indexed)
+          TickerMode(
+            enabled: !context.arcade.cabinet || i == tab.index,
+            child: page,
+          ),
+      ],
+    );
     if (context.arcade.calm != null) {
       return Scaffold(
-        body: IndexedStack(index: tab.index, children: pages),
+        body: body,
         bottomNavigationBar: CalmTabBar(
           key: const Key('bottom-nav'),
           chosen: tabs.indexOf(tab),
@@ -223,8 +217,19 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
+    if (context.arcade.cabinet) {
+      return Scaffold(
+        body: body,
+        bottomNavigationBar: ArcadeTabBar(
+          key: const Key('bottom-nav'),
+          chosen: tabs.indexOf(tab),
+          onChosen: (i) => _choose(tabs[i]),
+          tabs: [for (final t in tabs) _arcadeTab(t)],
+        ),
+      );
+    }
     return Scaffold(
-      body: IndexedStack(index: tab.index, children: pages),
+      body: body,
       bottomNavigationBar: DecoratedBox(
         // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
         // or the bar's own fill would hide it).
@@ -232,6 +237,7 @@ class _HomeShellState extends State<HomeShell> {
         decoration: ShapeDecoration(
           shape: SketchEdgeBorder(
             color: Theme.of(context).colorScheme.outline,
+            width: context.arcade.ruleWidth,
             top: true,
             seed: 9,
             rough: context.arcade.rough,
@@ -304,37 +310,71 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  /// A tab of Arcade Max's bar. Its Profile button has a picture of a person: the
+  /// pet walks in the top bar.
+  ArcadeTab _arcadeTab(ShellTab tab) => switch (tab) {
+    ShellTab.chats => const ArcadeTab(
+      key: Key('tab-chats'),
+      label: 'Chats',
+      picture: PixelPicture.chat,
+      color: yellowButton,
+    ),
+    ShellTab.channels => ArcadeTab(
+      key: const Key('tab-channels'),
+      label: 'Channels',
+      picture: PixelPicture.hash,
+      color: cyanButton,
+      mark: _channels.dot
+          ? const Badge(key: Key('channels-dot'), smallSize: 11)
+          : null,
+      note: _channels.dot ? 'New channel' : null,
+    ),
+    ShellTab.contacts => const ArcadeTab(
+      key: Key('tab-contacts'),
+      label: 'Contacts',
+      picture: PixelPicture.people,
+      color: pinkButton,
+    ),
+    ShellTab.profile => ArcadeTab(
+      key: const Key('tab-profile'),
+      label: 'Profile',
+      picture: PixelPicture.person,
+      color: greenButton,
+      mark: _ownPresence(),
+    ),
+  };
+
   /// The tabs of a bar that names only the chosen one.
   List<BallTab> _roundTabs(
     List<ShellTab> tabs,
     Widget Function({required bool selected}) avatar,
   ) => [
-        for (final t in tabs)
-          switch (t) {
-            ShellTab.chats => const BallTab(
-              key: Key('tab-chats'),
-              label: 'Chats',
-              icon: Icon(Icons.chat_bubble_outline),
-              chosenIcon: Icon(Icons.chat_bubble),
-            ),
-            ShellTab.channels => BallTab(
-              key: const Key('tab-channels'),
-              label: 'Channels',
-              icon: ChannelsTabIcon(dot: _channels.dot),
-              note: _channels.dot ? 'New channel' : null,
-            ),
-            ShellTab.contacts => const BallTab(
-              key: Key('tab-contacts'),
-              label: 'Contacts',
-              icon: Icon(Icons.people_outline),
-              chosenIcon: Icon(Icons.people),
-            ),
-            ShellTab.profile => BallTab(
-              key: const Key('tab-profile'),
-              label: 'Profile',
-              icon: avatar(selected: false),
-              chosenIcon: avatar(selected: true),
-            ),
-          },
-      ];
+    for (final t in tabs)
+      switch (t) {
+        ShellTab.chats => const BallTab(
+          key: Key('tab-chats'),
+          label: 'Chats',
+          icon: Icon(Icons.chat_bubble_outline),
+          chosenIcon: Icon(Icons.chat_bubble),
+        ),
+        ShellTab.channels => BallTab(
+          key: const Key('tab-channels'),
+          label: 'Channels',
+          icon: ChannelsTabIcon(dot: _channels.dot),
+          note: _channels.dot ? 'New channel' : null,
+        ),
+        ShellTab.contacts => const BallTab(
+          key: Key('tab-contacts'),
+          label: 'Contacts',
+          icon: Icon(Icons.people_outline),
+          chosenIcon: Icon(Icons.people),
+        ),
+        ShellTab.profile => BallTab(
+          key: const Key('tab-profile'),
+          label: 'Profile',
+          icon: avatar(selected: false),
+          chosenIcon: avatar(selected: true),
+        ),
+      },
+  ];
 }

@@ -102,6 +102,7 @@ void main() {
   testWidgets('a too-short agreed answer is refused before any core call', (
     tester,
   ) async {
+    tall(tester);
     final core = await openHome(tester, adminCore());
     await contactsAction(tester, 'contacts-invite');
     await tester.enterText(find.byKey(const Key('username')), 'bob');

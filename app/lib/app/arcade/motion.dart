@@ -1,5 +1,8 @@
 // app-ui: Arcade motion. Stepped entrance and float, both static under the
-// system's reduce-motion setting. Never used in the message list.
+// system's reduce-motion setting. In the message list only Arcade Max slides,
+// and only a message that has just come.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'balls.dart';
@@ -113,8 +116,36 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
   }
 }
 
-/// Bobs [child] up and down like a sprite: whole-pixel jumps at a few frames a
-/// second (never a smooth glide), one 3s loop. [phase] (0..1) shifts where in
+/// Slides [child], a message, up into place like an [ArcadeEntrance] if it is
+/// [fresh] when first shown, under Arcade Max only.
+class MessageSlide extends StatefulWidget {
+  const MessageSlide({super.key, required this.fresh, required this.child});
+
+  final bool fresh;
+  final Widget child;
+
+  @override
+  State<MessageSlide> createState() => _MessageSlideState();
+}
+
+class _MessageSlideState extends State<MessageSlide> {
+  bool? _slides;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _slides ??=
+        widget.fresh && context.arcade.cabinet && !reducedMotion(context);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _slides! ? ArcadeEntrance(child: widget.child) : widget.child;
+}
+
+/// Bobs [child] up and down like a sprite, and a [round] one in a small circle
+/// under Arcade Max, where the others keep their place: whole-pixel jumps at a few frames a second (never a smooth
+/// glide), one 3s loop. [phase] (0..1) shifts where in
 /// the loop it starts, so a column of bobbing icons never moves in step.
 /// Static under reduce-motion, so a test that pumps until settled is not held
 /// up.
@@ -124,6 +155,7 @@ class ArcadeFloat extends StatefulWidget {
     this.distance = 4,
     this.phase = 0,
     this.hopping = false,
+    this.round = false,
     required this.child,
   });
 
@@ -135,6 +167,9 @@ class ArcadeFloat extends StatefulWidget {
 
   /// Under Bouncy Balls, whether it keeps hopping (an unread chat).
   final bool hopping;
+
+  /// Whether it goes round under Arcade Max.
+  final bool round;
   final Widget child;
 
   @override
@@ -151,6 +186,19 @@ const List<double> floatFrames = [0, 0, 0.5, 1, 1, 1, 0.5, 0];
 int floatFrameAt(double t, double phase) =>
     (((t + phase) % 1) * floatFrames.length).floor() % floatFrames.length;
 
+/// How many places an icon stands at on its way round under Arcade Max.
+const int circleFrames = 12;
+
+/// Where an icon stands in [frame] of its circle, [radius] from its own place,
+/// in whole pixels.
+Offset circleOffset(int frame, double radius) {
+  final angle = 2 * math.pi * frame / circleFrames;
+  return Offset(
+    (radius * math.sin(angle)).roundToDouble(),
+    (-radius * math.cos(angle)).roundToDouble(),
+  );
+}
+
 class _ArcadeFloatState extends State<ArcadeFloat>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
@@ -158,20 +206,30 @@ class _ArcadeFloatState extends State<ArcadeFloat>
     duration: floatDuration,
   )..addListener(_tick);
 
-  late int _frame = floatFrameAt(0, widget.phase);
+  int _frame = 0;
+
+  int _frameNow() => context.arcade.cabinet
+      ? ((_controller.value + widget.phase) % 1 * circleFrames).floor()
+      : floatFrameAt(_controller.value, widget.phase);
+
+  bool get _still =>
+      reducedMotion(context) ||
+      !context.arcade.bobs ||
+      (context.arcade.cabinet && !widget.round);
 
   /// Rebuilds only when the frame changes (a few times a second), not on
   /// every tick.
   void _tick() {
-    final frame = floatFrameAt(_controller.value, widget.phase);
+    final frame = _frameNow();
     if (frame != _frame) setState(() => _frame = frame);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Still under reduce-motion, and under a theme that is not lively.
-    if (reducedMotion(context) || !context.arcade.lively) {
+    _frame = _frameNow();
+    // Still under reduce-motion, and under a theme whose icons do not bob.
+    if (_still) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -193,11 +251,17 @@ class _ArcadeFloatState extends State<ArcadeFloat>
         child: widget.child,
       );
     }
-    final still = reducedMotion(context) || !context.arcade.lively;
     // Whole logical pixels only: a sprite jumps, it does not glide.
-    final dy = still ? 0.0 : -(widget.distance * floatFrames[_frame]).round();
+    final offset = _still
+        ? Offset.zero
+        : context.arcade.cabinet
+        ? circleOffset(_frame, widget.distance)
+        : Offset(
+            0,
+            -(widget.distance * floatFrames[_frame]).roundToDouble(),
+          );
     return Transform.translate(
-      offset: Offset(0, dy.toDouble()),
+      offset: offset,
       child: widget.child,
     );
   }

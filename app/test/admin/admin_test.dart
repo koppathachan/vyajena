@@ -16,6 +16,7 @@ void main() {
   // spec: app-ui/admin-screens
   testWidgets('Admin invites Bob: the core calls Admin.CreateInvite and the '
       'app shows the invite text with a share button', (tester) async {
+    tall(tester);
     final shared = recordShares(tester);
     final core = await openHome(tester, adminCore());
     await contactsAction(tester, 'contacts-invite');

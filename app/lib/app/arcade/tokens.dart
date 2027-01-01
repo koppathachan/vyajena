@@ -1,6 +1,7 @@
-// app-ui: Arcade look and Theme choice. A theme is a pair of token sets,
-// light and dark, holding its colours AND its look (how rough the lines are,
-// whether things tilt and bob, pixel headings, hard shadows); widgets read it
+// app-ui: Arcade look, A Lavender dream look and Theme choice. A theme is a
+// pair of token sets, light and dark, holding its colours AND its look (how
+// rough the lines are, whether things tilt and bob, the heading font, hard
+// shadows); widgets read it
 // through the ColorScheme and through [ArcadeTokens] for what a ColorScheme
 // has no slot for.
 import 'package:flutter/material.dart';
@@ -24,29 +25,8 @@ const double ballRadius = 19;
 /// The corner radius of the Calm theme's boxes.
 const double calmRadius = 16;
 
-/// The heading's red offset shadow.
-const double headingShadow = 4;
-
 /// The text scale cap.
 const double maxTextScale = 1.3;
-
-const Color _navy = Color(0xFF0F0F23);
-const Color _cardDark = Color(0xFF1B1B3A);
-
-/// The dark mode's yellow: a warm amber, duller than pure #FFFF00 and than the
-/// lemon #E6D84D (owner review 3: still too bright at night).
-const Color _yellow = Color(0xFFD9B84A);
-/// The dark heading's offset shadow: a softer red than pure #FF0000, so it
-/// does not outshine the dimmer yellow (owner review 3).
-const Color _red = Color(0xFFE5484D);
-const Color _purple = Color(0xFF764BA2);
-/// The light page is butter, and its cards a warm off-white, so no large area
-/// reads as pure white (owner review 3).
-const Color _butter = Color(0xFFF6EBCB);
-const Color _butterCard = Color(0xFFFFFBEF);
-
-/// The light heading's offset shadow: a dull gold, echoing the dark yellow.
-const Color _gold = Color(0xFFD9A520);
 
 /// The fills only Calm has (app-ui: Calm look): it draws no line, so what the
 /// other themes outline has a fill here.
@@ -80,7 +60,7 @@ class CalmFills {
   final Color online;
 }
 
-/// The arcade palette for one brightness.
+/// One theme's palette and look for one brightness.
 @immutable
 class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   const ArcadeTokens({
@@ -90,7 +70,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     required this.border,
     required this.card,
     required this.heading,
-    required this.headingShadowColor,
     required this.button,
     required this.onButton,
     required this.focus,
@@ -104,10 +83,13 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     required this.onError,
     required this.mention,
     required this.disabled,
-    this.rough = 2,
-    this.lively = true,
-    this.pixelHeadings = true,
-    this.shadowScale = 1,
+    this.rough = 0,
+    this.lineWidth = arcadeBorderWidth,
+    this.askew = false,
+    this.bobs = false,
+    this.handwritten = false,
+    this.people,
+    this.shadowScale = 0,
     this.bouncy = false,
     this.calm,
     this._glass,
@@ -120,7 +102,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   final Color border;
   final Color card;
   final Color heading;
-  final Color headingShadowColor;
   final Color button;
   final Color onButton;
   final Color focus;
@@ -129,7 +110,7 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   final Color bubbleTheirs;
   final Color onBubbleTheirs;
 
-  /// The hard shadow colour (black in both modes).
+  /// The hard shadow colour.
   final Color shadow;
 
   // Derived (outside the owner's validated palette; contrast-tested).
@@ -144,11 +125,22 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   /// How far a box's corners sit off true, in px; 0 draws straight lines.
   final double rough;
 
-  /// Whether boxes are set askew, bubbles offset and icons bob.
-  final bool lively;
+  /// How thick a box's line is.
+  final double lineWidth;
 
-  /// Pixel-font headings with a red hard shadow; else plain monospace bold.
-  final bool pixelHeadings;
+  /// Whether icons and buttons are set a little askew.
+  final bool askew;
+
+  /// Whether icons bob like sprites.
+  final bool bobs;
+
+  /// A Lavender dream (app-ui: A Lavender dream look): titles in handwriting
+  /// over text in the phone's own font.
+  final bool handwritten;
+
+  /// Arcade Max (app-ui: Arcade look): the strong colours a person's avatar
+  /// and name take; null in the other themes.
+  final List<Color>? people;
 
   /// 1 for the hard offset shadows, 0 for none.
   final double shadowScale;
@@ -162,6 +154,21 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
 
   final Color? _glass;
   final Color? _bar;
+
+  /// Arcade Max: pixel titles and labels, scan lines on the bars, two-digit
+  /// counters.
+  bool get cabinet => people != null;
+
+  /// Whether texts one person sends in a row share one box (app-ui: One box for
+  /// texts in a row).
+  bool get joinsTexts => handwritten;
+
+  /// How thick the line under a top bar and over a bottom one is: a pen's line
+  /// needs room for its pressure to show.
+  double get ruleWidth => handwritten ? 2 : lineWidth;
+
+  /// Whether text is in the platform's monospace.
+  bool get monospace => !lineless && !handwritten;
 
   /// Whether this theme draws no borders, rules or shadows.
   bool get lineless => bouncy || calm != null;
@@ -179,50 +186,92 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
       ? calmRadius
       : null;
 
-  static const dark = ArcadeTokens(
-    brightness: Brightness.dark,
-    bg: _navy,
-    text: Colors.white,
-    border: Colors.white,
-    card: _cardDark,
-    heading: _yellow,
-    headingShadowColor: _red,
-    button: _yellow,
-    onButton: _navy,
-    focus: _yellow,
-    bubbleMine: _yellow,
-    onBubbleMine: _navy,
-    bubbleTheirs: _cardDark,
-    onBubbleTheirs: Colors.white,
-    shadow: Colors.black,
-    muted: Color(0xFFB4B4D6),
-    error: Color(0xFFFF7B7B),
-    onError: _navy,
-    mention: Color(0xFF00FFFF),
-    disabled: Color(0xFF8A8AAD),
+  /// A Lavender dream, light: lavender and deep violet on cream.
+  static const lavenderLight = ArcadeTokens(
+    brightness: Brightness.light,
+    bg: Color(0xFFFBF4E4),
+    text: Color(0xFF2C2147),
+    border: Color(0xFF6A55A6),
+    card: Color(0xFFFFFCF4),
+    heading: Color(0xFF6344AE),
+    button: Color(0xFF6344AE),
+    onButton: Color(0xFFFFFFFF),
+    focus: Color(0xFF6344AE),
+    bubbleMine: Color(0xFFD5C6F5),
+    onBubbleMine: Color(0xFF2C2147),
+    bubbleTheirs: Color(0xFFFFFCF4),
+    onBubbleTheirs: Color(0xFF2C2147),
+    shadow: Color(0xFFCDBDEE),
+    muted: Color(0xFF574A78),
+    error: Color(0xFFA3173F),
+    onError: Color(0xFFFFFFFF),
+    mention: Color(0xFF8A2C86),
+    disabled: Color(0xFF6B6088),
+    rough: 2,
+    askew: true,
+    bobs: true,
+    handwritten: true,
+    shadowScale: 1,
   );
 
-  static const light = ArcadeTokens(
-    brightness: Brightness.light,
-    bg: _butter,
-    text: _navy,
-    border: _navy,
-    card: _butterCard,
-    heading: _navy,
-    headingShadowColor: _gold,
-    button: _purple,
-    onButton: Colors.white,
-    focus: _navy,
-    bubbleMine: _purple,
-    onBubbleMine: Colors.white,
-    bubbleTheirs: _butterCard,
-    onBubbleTheirs: _navy,
-    shadow: Colors.black,
-    muted: Color(0xFF4A4A6A),
-    error: Color(0xFFB00020),
-    onError: Colors.white,
-    mention: Color(0xFF0057B8),
-    disabled: Color(0xFF5E5E78),
+  /// A Lavender dream, dark: pale lavender on deep violet.
+  static const lavenderDark = ArcadeTokens(
+    brightness: Brightness.dark,
+    bg: Color(0xFF1E1733),
+    text: Color(0xFFF1EBFF),
+    border: Color(0xFFA995E0),
+    card: Color(0xFF2B2247),
+    heading: Color(0xFFC9B5FA),
+    button: Color(0xFFC9B5FA),
+    onButton: Color(0xFF241A3F),
+    focus: Color(0xFFC9B5FA),
+    bubbleMine: Color(0xFF4D3C85),
+    onBubbleMine: Color(0xFFF7F2FF),
+    bubbleTheirs: Color(0xFF2B2247),
+    onBubbleTheirs: Color(0xFFF1EBFF),
+    shadow: Color(0xFF120D20),
+    muted: Color(0xFFBDB0DD),
+    error: Color(0xFFFF9DB0),
+    onError: Color(0xFF2A0614),
+    mention: Color(0xFFF3A6EA),
+    disabled: Color(0xFF9A8DBB),
+    rough: 2,
+    askew: true,
+    bobs: true,
+    handwritten: true,
+    shadowScale: 1,
+  );
+
+  /// Arcade Max, always dark: a fighting game's royal blue, orange lines and gold.
+  static const arcadeMax = ArcadeTokens(
+    brightness: Brightness.dark,
+    bg: Color(0xFF0A0E33),
+    text: Color(0xFFFFF6E0),
+    border: Color(0xFFFF8A1F),
+    card: Color(0xFF121850),
+    heading: Color(0xFFFFD23F),
+    button: Color(0xFFFFB81A),
+    onButton: Color(0xFF1A0E00),
+    focus: Color(0xFFFFD23F),
+    bubbleMine: Color(0xFF1D4ED8),
+    onBubbleMine: Color(0xFFFFFFFF),
+    bubbleTheirs: Color(0xFF121850),
+    onBubbleTheirs: Color(0xFFFFF6E0),
+    shadow: Colors.transparent,
+    muted: Color(0xFFD6DAF6),
+    error: Color(0xFFFF8E8E),
+    onError: Color(0xFF0A0E33),
+    mention: Color(0xFF6CEBFF),
+    disabled: Color(0xFF9AA2CF),
+    lineWidth: 2,
+    bobs: true,
+    people: [
+      Color(0xFFFF9F45),
+      Color(0xFF3DFF6E),
+      Color(0xFFFF8FE5),
+      Color(0xFF35E0FF),
+      Color(0xFFFFD23F),
+    ],
   );
 
   /// Calm, light: no lines, pale green fills, a green accent.
@@ -233,7 +282,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     border: Color(0xFF445348),
     card: Color(0xFFCDE1D0),
     heading: Color(0xFF212924),
-    headingShadowColor: Colors.transparent,
     button: Color(0xFF18643B),
     onButton: Color(0xFFFFFFFF),
     focus: Color(0xFF18643B),
@@ -247,10 +295,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     onError: Color(0xFFFFFFFF),
     mention: Color(0xFF18643B),
     disabled: Color(0xFF526055),
-    rough: 0,
-    lively: false,
-    pixelHeadings: false,
-    shadowScale: 0,
     calm: CalmFills(
       row: Color(0xFFD7E8D9),
       fieldFocus: Color(0xFFA6CBAF),
@@ -269,7 +313,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     border: Color(0xFFAEC0B1),
     card: Color(0xFF2A362E),
     heading: Color(0xFFDEE9DF),
-    headingShadowColor: Colors.transparent,
     button: Color(0xFF7ECA98),
     onButton: Color(0xFF082012),
     focus: Color(0xFF7ECA98),
@@ -283,10 +326,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     onError: Color(0xFF3A0806),
     mention: Color(0xFF7ECA98),
     disabled: Color(0xFF91A394),
-    rough: 0,
-    lively: false,
-    pixelHeadings: false,
-    shadowScale: 0,
     calm: CalmFills(
       row: Color(0xFF212A24),
       fieldFocus: Color(0xFF374B3D),
@@ -305,7 +344,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     border: Color(0xFF40384B),
     card: Color(0xFFFFF4F8),
     heading: Color(0xFF221A2B),
-    headingShadowColor: Colors.transparent,
     button: Color(0xFF9C0F44),
     onButton: Colors.white,
     focus: Color(0xFF9C0F44),
@@ -319,10 +357,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     onError: Colors.white,
     mention: Color(0xFF123F85),
     disabled: Color(0xFF4F475A),
-    rough: 0,
-    lively: false,
-    pixelHeadings: false,
-    shadowScale: 0,
     bouncy: true,
     glass: Color(0x99FFFFFF),
     bar: Color(0xE0FFFFFF),
@@ -336,7 +370,6 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     border: Color(0xFFDDD5E6),
     card: Color(0xFF2B2238),
     heading: Color(0xFFF6F0FB),
-    headingShadowColor: Colors.transparent,
     button: Color(0xFFFFB3CB),
     onButton: Color(0xFF2A0614),
     focus: Color(0xFFFFB3CB),
@@ -350,17 +383,14 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     onError: Color(0xFF2A0614),
     mention: Color(0xFFA9D2FF),
     disabled: Color(0xFFBDB3C9),
-    rough: 0,
-    lively: false,
-    pixelHeadings: false,
-    shadowScale: 0,
     bouncy: true,
     glass: Color(0x14FFFFFF),
     bar: Color(0xE62B2238),
   );
 
+  /// The default theme's tokens.
   static ArcadeTokens of(Brightness brightness) =>
-      brightness == Brightness.dark ? dark : light;
+      brightness == Brightness.dark ? lavenderDark : lavenderLight;
 
   /// The Material colour scheme these tokens map onto, so stock widgets and
   /// every `colorScheme.x` read in the app follow the palette.

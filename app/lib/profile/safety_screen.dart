@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/moderation.dart';
+import '../app/page_bar.dart';
 
 /// The published moderation policy, reachable from the Profile tab.
 class SafetyModerationScreen extends StatelessWidget {
@@ -14,7 +15,7 @@ class SafetyModerationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageBar(
         key: const Key('safety-screen'),
         title: const Text('Safety & moderation'),
       ),

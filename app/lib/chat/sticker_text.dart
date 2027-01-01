@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
+import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -279,7 +281,7 @@ class _StickerTextScreenState extends State<_StickerTextScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('sticker-text'),
-    appBar: AppBar(
+    appBar: pageBar(
       leading: const CloseButton(key: Key('sticker-text-close')),
       title: const Text('Text'),
       actions: [
@@ -386,15 +388,25 @@ class _StickerTextScreenState extends State<_StickerTextScreen> {
                       child: Container(
                         width: 24,
                         height: 24,
-                        decoration: BoxDecoration(
-                          color: color.color,
-                          shape: BoxShape.circle,
-                          border: context.arcade.calm != null
-                              ? null
-                              : Border.all(
-                                  color: Theme.of(context).colorScheme.outline,
-                                ),
-                        ),
+                        decoration: context.arcade.lineless
+                            ? BoxDecoration(
+                                color: color.color,
+                                shape: BoxShape.circle,
+                                border: context.arcade.calm != null
+                                    ? null
+                                    : Border.all(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.outline,
+                                      ),
+                              )
+                            : sketchBox(
+                                fill: color.color,
+                                border: Theme.of(context).colorScheme.outline,
+                                width: context.arcade.lineWidth,
+                                rough: context.arcade.rough,
+                                seed: color.index,
+                              ),
                       ),
                     ),
                   ),
@@ -445,13 +457,13 @@ class _Choice extends StatelessWidget {
                       : context.arcade.glass,
                   borderRadius: BorderRadius.circular(calmRadius),
                 )
-              : BoxDecoration(
-                  border: Border.all(
-                    width: 2,
-                    color: chosen
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.transparent,
-                  ),
+              : sketchBox(
+                  border: chosen
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.transparent,
+                  width: 2,
+                  rough: context.arcade.rough,
+                  seed: 51,
                 ),
           child: context.arcade.calm != null && chosen
               ? DefaultTextStyle.merge(

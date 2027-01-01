@@ -358,9 +358,12 @@ void main() {
     tester,
   ) async {
     final core = groupAs(bob);
+    // The original shares a box with the texts around it, the others do not.
+    core.receive(alice, 'hungry?', emitEvent: false);
     final original = core.receive(alice, 'dinner at 8?', emitEvent: false);
+    core.receive(alice, 'or at 9?', emitEvent: false);
     for (var i = 0; i < 40; i++) {
-      core.receive(akira, 'filler $i', emitEvent: false);
+      core.receive(i.isEven ? akira : carol, 'filler $i', emitEvent: false);
     }
     core.receive(
       carol,

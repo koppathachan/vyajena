@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../chat/time_text.dart';
 import '../core/core_service.dart';
@@ -263,7 +264,7 @@ class _QuietDevicesScreenState extends State<QuietDevicesScreen> {
   Widget build(BuildContext context) {
     final users = _users;
     return Scaffold(
-      appBar: AppBar(title: const Text('Quiet devices')),
+      appBar: pageBar(title: const Text('Quiet devices')),
       body: users == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(

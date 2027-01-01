@@ -163,6 +163,7 @@ class Composer extends StatefulWidget {
     this.gameDisabledReason,
     this.onOtherSound,
     this.playSend,
+    this.sendKey,
     this.enterSends,
   });
 
@@ -257,6 +258,9 @@ class Composer extends StatefulWidget {
   /// arcade-sounds: plays the outgoing send sound (already gated on the toggle
   /// and the Arcade theme). Fired once per successful send; unset = silent.
   final VoidCallback? playSend;
+
+  /// Finds the send button's place (app-ui: Arcade power ball).
+  final GlobalKey? sendKey;
 
   /// Whether Enter sends and Shift+Enter starts a new line (desktop-macos-shell:
   /// Enter sends on desktop). Unset: on macOS only; on a phone the keyboard's
@@ -1212,7 +1216,14 @@ class _ComposerState extends State<Composer> {
                   color: context.arcade.glass,
                   borderRadius: BorderRadius.circular(calmRadius),
                 )
-              : BoxDecoration(border: Border.all(color: scheme.outline)),
+              : context.arcade.bouncy
+              ? BoxDecoration(border: Border.all(color: scheme.outline))
+              : sketchBox(
+                  border: scheme.outline,
+                  width: context.arcade.lineWidth,
+                  rough: context.arcade.rough,
+                  seed: 49,
+                ),
           child: const Center(child: Icon(Icons.add)),
         ),
       ),
@@ -1435,11 +1446,12 @@ class _ComposerState extends State<Composer> {
           // Hand-drawn look: the button is smaller than the field, sits a
           // little high and a little turned, so the row never looks ruled.
           BallPop(
+            key: widget.sendKey,
             of: (_micShown && !removed) || _recording,
             child: (_micShown && !removed) || _recording
             ? _micButton(context, removed)
             : Padding(
-              padding: EdgeInsets.only(bottom: context.arcade.lively ? 5 : 0),
+              padding: EdgeInsets.only(bottom: context.arcade.askew ? 5 : 0),
               child: Askew(
                 seed: 3,
                 degrees: 3,
@@ -1478,11 +1490,11 @@ class _ComposerState extends State<Composer> {
         label: 'Hold to record a voice message',
         button: true,
         child: Container(
-          // Arcade: smaller than the field and off its line; a calm theme
-          // lines it up with the field (app-ui: Theme choice).
+          // Irregular boxes: smaller than the field and off its line; a theme
+          // that sets nothing askew lines it up with the field.
           width: _composerButtonSize(context.arcade),
           height: _composerButtonSize(context.arcade),
-          margin: context.arcade.lively
+          margin: context.arcade.askew
               ? const EdgeInsets.only(bottom: 7, right: 3)
               : EdgeInsets.zero,
           decoration: sketchBox(
@@ -1492,6 +1504,7 @@ class _ComposerState extends State<Composer> {
             fill: active
                 ? (_willCancel ? scheme.error : scheme.primary)
                 : scheme.primary,
+            width: context.arcade.lineWidth,
             shadow: buttonShadow * context.arcade.shadowScale,
             shadowColor: scheme.shadow,
             seed: 6,
@@ -1631,10 +1644,10 @@ class _ComposerState extends State<Composer> {
 const double composerButtonBallSize = 46;
 
 double _composerButtonSize(ArcadeTokens t) =>
-    t.lively ? 36 : composerButtonBallSize;
+    t.askew ? 36 : composerButtonBallSize;
 
 /// The send button's look: the accent fill with the accent's own text colour
-/// (navy on yellow in dark mode, never the white of plain icons), a
+/// (never the white of plain icons), a
 /// hand-drawn box with the button shadow, and a size a little under the
 /// field's.
 ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
@@ -1651,6 +1664,7 @@ ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
     tapTargetSize: MaterialTapTargetSize.padded,
     shape: ArcadeBorder(
       color: scheme.outline,
+      width: context.arcade.lineWidth,
       shadow: buttonShadow * context.arcade.shadowScale,
       shadowColor: scheme.shadow,
       seed: seed,

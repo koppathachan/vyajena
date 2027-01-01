@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Uint8List;
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import 'sticker_library.dart';
 import 'sticker_preview.dart';
@@ -214,7 +215,7 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
       canPop: !_busy,
       child: Scaffold(
         key: const Key('video-sticker'),
-        appBar: AppBar(
+        appBar: pageBar(
           leading: CloseButton(
             key: const Key('video-sticker-close'),
             onPressed: _busy ? null : () => Navigator.of(context).pop(),

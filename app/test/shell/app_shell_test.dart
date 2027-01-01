@@ -54,6 +54,19 @@ void main() {
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
   });
 
+  // spec: app-ui/no-line-around-a-pet
+  testWidgets('the chosen Profile tab draws no box around the pet', (
+    tester,
+  ) async {
+    await openHome(tester, aliceWithEverything());
+    await tap(tester, profileTab);
+    final around = find.ancestor(
+      of: find.byKey(const Key('tab-pet')),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(find.descendant(of: profileTab, matching: around), findsNothing);
+  });
+
   // spec: app-ui/the-pet-is-the-profile-tab-s-icon
   testWidgets('the Profile tab is the pet in the state the core derives, '
       'under the presence dot, and not the avatar', (tester) async {

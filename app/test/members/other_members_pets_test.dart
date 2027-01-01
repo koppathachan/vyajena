@@ -124,6 +124,21 @@ void main() {
     expect(tester.getSize(find.byKey(const Key('member-pet'))).width, 72);
   });
 
+  // spec: app-ui/no-line-around-a-pet
+  testWidgets("a shared pet's state is a tint without a line", (tester) async {
+    await openHome(tester, group());
+    await tap(tester, find.byKey(const Key('tab-contacts')));
+    final box = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('contact-pet-bob')),
+        matching: find.byType(Container),
+      ),
+    );
+    final look = box.decoration! as BoxDecoration;
+    expect(look.border, isNull);
+    expect(look.color, petBandColor(PetBand.hungry).withValues(alpha: 0.18));
+  });
+
   // spec: app-ui/pet-sharing-is-opt-in
   testWidgets(
     'a member who does not share shows the species at rest, no ring, no mood',

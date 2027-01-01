@@ -1,6 +1,6 @@
-// app-ui: Arcade look and Theme choice. The Auto/Light/Dark choice and the
-// theme (Arcade, Calm): where they are kept and how the screens reach them.
-// Auto and Arcade are the defaults.
+// app-ui: Appearance choice and Theme choice. The Auto/Light/Dark choice and the
+// theme: where they are kept and how the screens reach them. Auto and A Lavender
+// dream are the defaults.
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,8 +20,8 @@ Future<ThemeSounds> notificationSounds([
   }
 }
 
-/// The Auto/Light/Dark and theme choices.
-typedef KeptLook = ({ThemeMode mode, AppTheme theme});
+/// The Auto/Light/Dark and theme choices, and whether the background moves.
+typedef KeptLook = ({ThemeMode mode, AppTheme theme, bool movingBackground});
 
 /// Keeps the appearance and theme choices between runs.
 abstract class ThemeModeStore {
@@ -35,10 +35,17 @@ abstract class ThemeModeStore {
 
   Future<void> saveTheme(AppTheme theme);
 
-  /// Both choices, read before the first frame so the app never starts in a
+  Future<bool> loadMovingBackground();
+
+  Future<void> saveMovingBackground(bool on);
+
+  /// The choices, read before the first frame so the app never starts in a
   /// theme the user did not pick.
-  Future<KeptLook> kept() async =>
-      (mode: await load(), theme: await loadTheme());
+  Future<KeptLook> kept() async => (
+    mode: await load(),
+    theme: await loadTheme(),
+    movingBackground: await loadMovingBackground(),
+  );
 }
 
 /// The phone's own small key-value store (the choice only, never content).
@@ -47,6 +54,26 @@ class DeviceThemeModeStore extends ThemeModeStore {
 
   static const _key = 'theme-mode';
   static const _themeKey = 'app-theme';
+  static const _movingKey = 'moving-background';
+
+  @override
+  Future<bool> loadMovingBackground() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(_movingKey) ??
+          true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> saveMovingBackground(bool on) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_movingKey, on);
+    } catch (_) {
+      // Not kept this time; the choice still applies until the app closes.
+    }
+  }
 
   @override
   Future<AppTheme> loadTheme() async {
@@ -54,9 +81,9 @@ class DeviceThemeModeStore extends ThemeModeStore {
       final saved = (await SharedPreferences.getInstance()).getString(
         _themeKey,
       );
-      return AppTheme.values.asNameMap()[saved] ?? AppTheme.arcade;
+      return AppTheme.kept(saved);
     } catch (_) {
-      return AppTheme.arcade;
+      return AppTheme.standard;
     }
   }
 
@@ -96,11 +123,18 @@ class DeviceThemeModeStore extends ThemeModeStore {
 class MemoryThemeModeStore extends ThemeModeStore {
   MemoryThemeModeStore([
     this.mode = ThemeMode.system,
-    this.theme = AppTheme.arcade,
+    this.theme = AppTheme.standard,
   ]);
 
   ThemeMode mode;
   AppTheme theme;
+  bool movingBackground = true;
+
+  @override
+  Future<bool> loadMovingBackground() async => movingBackground;
+
+  @override
+  Future<void> saveMovingBackground(bool on) async => movingBackground = on;
 
   @override
   Future<AppTheme> loadTheme() async => theme;
@@ -118,7 +152,8 @@ class MemoryThemeModeStore extends ThemeModeStore {
 /// The live theme choice, shared with the screens through [ThemeModeScope].
 class ThemeModeController extends ValueNotifier<ThemeMode> {
   ThemeModeController(this._store, [KeptLook? kept])
-    : theme = ValueNotifier(kept?.theme ?? AppTheme.arcade),
+    : theme = ValueNotifier(kept?.theme ?? AppTheme.standard),
+      movingBackground = ValueNotifier(kept?.movingBackground ?? true),
       super(kept?.mode ?? ThemeMode.system);
 
   final ThemeModeStore _store;
@@ -126,12 +161,21 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
   /// The chosen theme (app-ui: Theme choice).
   final ValueNotifier<AppTheme> theme;
 
+  /// Whether Arcade Max's background moves (app-ui: Arcade fire).
+  final ValueNotifier<bool> movingBackground;
+
   /// arcade-sounds: the sounds that play right now (the theme's).
   ThemeSounds get sounds => theme.value.sounds;
 
   Future<void> restore() async {
     value = await _store.load();
     theme.value = await _store.loadTheme();
+    movingBackground.value = await _store.loadMovingBackground();
+  }
+
+  Future<void> moveBackground(bool on) async {
+    movingBackground.value = on;
+    await _store.saveMovingBackground(on);
   }
 
   Future<void> choose(ThemeMode mode) async {
@@ -147,6 +191,7 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
   @override
   void dispose() {
     theme.dispose();
+    movingBackground.dispose();
     super.dispose();
   }
 }

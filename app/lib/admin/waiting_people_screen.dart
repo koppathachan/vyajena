@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
@@ -123,7 +124,7 @@ class _WaitingPeopleScreenState extends State<WaitingPeopleScreen> {
   Widget build(BuildContext context) {
     final people = _people;
     return Scaffold(
-      appBar: AppBar(title: const Text('Waiting for you')),
+      appBar: pageBar(title: const Text('Waiting for you')),
       body: ListView(
         children: [
           const Padding(

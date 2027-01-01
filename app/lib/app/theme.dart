@@ -1,21 +1,25 @@
-// app-ui: Arcade look (change arcade-restyle). One token set (arcade/tokens.dart),
-// light and dark from the system: square corners, 2px borders, hard offset
-// shadows, Press Start 2P for headings and labels, the platform monospace for
-// body text. Stock Material widgets, themed here, so screens rarely style
-// themselves.
+// app-ui: Theme choice. One Material theme built from a theme's token set
+// (arcade/tokens.dart): its fonts, shapes, lines and shadows. Stock Material
+// widgets, themed here, so screens rarely style themselves.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'arcade/app_theme.dart';
 import 'arcade/arcade_border.dart';
 import 'arcade/balls.dart';
+import 'arcade/cabinet.dart';
+import 'arcade/chain.dart';
+import 'arcade/page_backdrop.dart';
 import 'arcade/steps.dart';
 import 'arcade/tokens.dart';
 
-/// The bundled pixel font (SIL OFL), for headings and labels only.
+/// The bundled pixel font (SIL OFL), for Arcade Max's titles and labels only.
 const String pixelFont = 'PressStart2P';
 
-/// The body font: the platform's monospace.
+/// The handwriting (SIL OFL) of a polaroid card and of A Lavender dream's titles.
+const String handFont = 'Caveat';
+
+/// Arcade Max's body font: the platform's monospace.
 const String bodyFont = 'monospace';
 const List<String> bodyFontFallback = ['Menlo', 'Courier', 'Roboto Mono'];
 
@@ -43,15 +47,15 @@ SnackBar typedSnackBar(String text) => SnackBar(
 );
 
 /// The font of small text a widget styles by hand (a letter on an avatar).
-/// Null under Calm: the phone's own.
+/// Null where it is the phone's own.
 String? plainFont(ArcadeTokens t) => t.bouncy
     ? ballFont
-    : t.calm != null
-    ? null
-    : bodyFont;
+    : t.monospace
+    ? bodyFont
+    : null;
 
 /// The font of a small label a widget styles by hand (an avatar's tag).
-String? labelFont(ArcadeTokens t) => t.pixelHeadings ? pixelFont : plainFont(t);
+String? labelFont(ArcadeTokens t) => t.cabinet ? pixelFont : plainFont(t);
 
 TextStyle _ball(double size, Color color, {bool strong = false}) => TextStyle(
   fontFamily: ballFont,
@@ -62,7 +66,7 @@ TextStyle _ball(double size, Color color, {bool strong = false}) => TextStyle(
   fontWeight: strong ? FontWeight.w500 : FontWeight.w400,
 );
 
-/// The phone's own font (app-ui: Calm look).
+/// The phone's own font (app-ui: Calm look, A Lavender dream look).
 TextStyle _sans(double size, Color color, {bool strong = false}) => TextStyle(
   fontSize: size,
   height: 1.4,
@@ -70,43 +74,50 @@ TextStyle _sans(double size, Color color, {bool strong = false}) => TextStyle(
   fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
 );
 
-/// Text of a theme without lines, in its own font.
+/// Text in the font of a theme that is not in monospace.
 TextStyle _round(
   ArcadeTokens t,
   double size,
   Color color, {
   bool strong = false,
-}) => t.calm != null
-    ? _sans(size, color, strong: strong)
-    : _ball(size, color, strong: strong);
+}) => t.bouncy
+    ? _ball(size, color, strong: strong)
+    : _sans(size, color, strong: strong);
+
+/// A title in handwriting, whose letters are small for their size.
+TextStyle _hand(double size, Color color) => TextStyle(
+  fontFamily: handFont,
+  fontSize: size,
+  height: 1.1,
+  color: color,
+  fontWeight: FontWeight.w700,
+  fontVariations: const [FontVariation('wght', 700)],
+);
 
 /// [style] for a list row, which animates from the default row's when the theme
 /// changes: the two must both inherit nothing.
 TextStyle _row(TextStyle style) =>
     style.copyWith(inherit: false, textBaseline: TextBaseline.alphabetic);
 
-TextStyle _pixel(double size, Color color, {List<Shadow>? shadows}) =>
-    TextStyle(
-      letterSpacing: 1,
-      fontFamily: pixelFont,
-      fontFamilyFallback: bodyFontFallback,
-      fontSize: size,
-      height: 1.5,
-      color: color,
-      shadows: shadows,
-    );
+TextStyle _pixel(double size, Color color) => TextStyle(
+  letterSpacing: 1,
+  fontFamily: pixelFont,
+  fontFamilyFallback: bodyFontFallback,
+  fontSize: size,
+  height: 1.5,
+  color: color,
+);
 
-/// A heading or label in [t]'s heading font: the pixel font, or (a theme
-/// without pixel headings) the monospace body in bold, a little larger since
-/// the pixel font is one em per glyph.
-TextStyle _head(
-  ArcadeTokens t,
-  double size,
-  Color color, {
-  List<Shadow>? shadows,
-}) => t.pixelHeadings
-    ? _pixel(size, color, shadows: shadows)
-    : _mono(size < 12 ? size + 4 : size + 2, color, weight: FontWeight.w700);
+/// A heading or label of [size] in the pixel font, or what stands for it in
+/// [t]: a title in handwriting, a label in the phone's own font, or the
+/// monospace in bold, a little larger since the pixel font is one em per glyph.
+TextStyle _head(ArcadeTokens t, double size, Color color) => t.cabinet
+    ? _pixel(size, color)
+    : !t.handwritten
+    ? _mono(size < 12 ? size + 4 : size + 2, color, weight: FontWeight.w700)
+    : size >= 16
+    ? _hand(size * 1.75, color)
+    : _sans(size < 10 ? 12 : 14, color, strong: true);
 
 TextStyle _mono(double size, Color color, {FontWeight? weight}) => TextStyle(
   fontFamily: bodyFont,
@@ -117,38 +128,26 @@ TextStyle _mono(double size, Color color, {FontWeight? weight}) => TextStyle(
   fontWeight: weight,
 );
 
-/// A heading's red hard shadow. Dark text on a light background reads
-/// thinner than light on dark, so in light mode the heading is also drawn a
-/// second time 0.6px to the right (a faux bold that keeps the gaps inside
-/// letters such as "m" open) to match the dark mode's weight.
-List<Shadow> headingShadows(ArcadeTokens t, [double offset = headingShadow]) =>
-    !t.pixelHeadings
-    ? const <Shadow>[]
-    : [
-      Shadow(offset: Offset(offset, offset), color: t.headingShadowColor),
-      if (t.brightness == Brightness.light)
-        Shadow(offset: const Offset(0.6, 0), color: t.heading),
-    ];
-
-/// The text theme: pixel headings and labels, monospace body, never a pixel
-/// body.
+/// The text theme: titles and labels in the theme's heading font, and a body
+/// that is never in it.
 TextTheme textThemeFor(ArcadeTokens t) {
   if (t.bouncy) return _ballTextTheme(t);
-  if (t.calm != null) return _calmTextTheme(t);
-  final heading = headingShadows(t);
-  return TextTheme(
-    displayLarge: _head(t, 32, t.heading, shadows: heading),
-    displayMedium: _head(t, 28, t.heading, shadows: heading),
-    displaySmall: _head(t, 24, t.heading, shadows: heading),
-    headlineLarge: _head(t, 22, t.heading, shadows: heading),
-    headlineMedium: _head(t, 20, t.heading, shadows: heading),
-    headlineSmall: _head(t, 16, t.heading, shadows: heading),
-    // App-bar and small titles: a 2px shadow, so 16px pixel text stays legible.
-    titleLarge: _head(t, 16, t.heading, shadows: headingShadows(t, 2)),
+  if (t.calm != null) return _sansTextTheme(t);
+  final titles = TextTheme(
+    displayLarge: _head(t, 32, t.heading),
+    displayMedium: _head(t, 28, t.heading),
+    displaySmall: _head(t, 24, t.heading),
+    headlineLarge: _head(t, 22, t.heading),
+    headlineMedium: _head(t, 20, t.heading),
+    headlineSmall: _head(t, 16, t.heading),
+    titleLarge: _head(t, 16, t.heading),
+  );
+  if (t.handwritten) return _sansTextTheme(t).merge(titles);
+  return titles.copyWith(
     titleMedium: _mono(15, t.text, weight: FontWeight.bold),
     titleSmall: _mono(13, t.text, weight: FontWeight.bold),
-    labelLarge: _head(t, 10, t.text),
-    labelMedium: _head(t, 8, t.text),
+    labelLarge: _pixel(10, t.text),
+    labelMedium: _pixel(8, t.text),
     labelSmall: _mono(11, t.muted),
     bodyLarge: _mono(15, t.text),
     bodyMedium: _mono(13, t.text),
@@ -175,7 +174,7 @@ TextTheme _ballTextTheme(ArcadeTokens t) => TextTheme(
   bodySmall: _ball(14, t.muted),
 );
 
-TextTheme _calmTextTheme(ArcadeTokens t) => TextTheme(
+TextTheme _sansTextTheme(ArcadeTokens t) => TextTheme(
   displayLarge: _sans(34, t.heading, strong: true),
   displayMedium: _sans(30, t.heading, strong: true),
   displaySmall: _sans(26, t.heading, strong: true),
@@ -201,6 +200,7 @@ ArcadeBorder _box(
   double? radius,
 }) => ArcadeBorder(
   color: color ?? t.border,
+  width: t.lineWidth,
   shadow: shadow * t.shadowScale,
   shadowColor: t.shadow,
   seed: seed,
@@ -209,11 +209,30 @@ ArcadeBorder _box(
 );
 
 SketchInputBorder _field(ArcadeTokens t, Color color) => SketchInputBorder(
-  borderSide: BorderSide(color: color, width: arcadeBorderWidth),
+  borderSide: BorderSide(color: color, width: t.lineWidth),
   seed: 11,
   rough: t.rough,
   radius: t.radius,
 );
+
+/// The phone's own bars in a theme of [brightness]: their icons readable on it,
+/// and no strip in the phone's colour behind Android's navigation buttons.
+SystemUiOverlayStyle _systemBars(Brightness brightness) {
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: brightness,
+    statusBarIconBrightness: icons,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
+/// The height of a top bar whose title is in handwriting.
+const double handTopBarHeight = 64;
 
 /// A radius that makes any button fully round at its ends.
 const double _pill = 100;
@@ -303,7 +322,7 @@ ButtonStyle _buttonStyle(
         : _plainShape(t),
   ),
   textStyle: WidgetStatePropertyAll(
-    t.lineless ? _round(t, 15, t.text, strong: true) : _head(t, 10, t.text),
+    t.monospace ? _head(t, 10, t.text) : _round(t, 15, t.text, strong: true),
   ),
   minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
   padding: const WidgetStatePropertyAll(
@@ -325,17 +344,24 @@ ThemeData arcadeTheme(ArcadeTokens t) {
   final scheme = t.scheme;
   // Under a theme without lines nothing is ruled.
   final line = t.lineless ? Colors.transparent : t.border;
+  final seeThrough = t.bouncy || t.cabinet;
   return ThemeData(
     useMaterial3: true,
     brightness: t.brightness,
     colorScheme: scheme,
     extensions: [t],
-    // See-through pages show the balls behind them (BallPageTransitions).
-    scaffoldBackgroundColor: t.bouncy ? Colors.transparent : t.bg,
+    // See-through pages show what moves behind them (BackdropPageTransitions).
+    scaffoldBackgroundColor: seeThrough ? Colors.transparent : t.bg,
     canvasColor: t.bouncy ? t.card : t.bg,
     fontFamily: t.bouncy ? ballFont : null,
-    pageTransitionsTheme: t.bouncy ? BallPageTransitions.theme : null,
-    badgeTheme: t.lineless
+    pageTransitionsTheme: seeThrough ? BackdropPageTransitions.theme : null,
+    badgeTheme: t.cabinet
+        ? BadgeThemeData(
+            backgroundColor: t.button,
+            textColor: t.onButton,
+            textStyle: _pixel(8, t.onButton),
+          )
+        : t.lineless
         ? BadgeThemeData(
             backgroundColor: t.button,
             textColor: t.onButton,
@@ -361,6 +387,12 @@ ThemeData arcadeTheme(ArcadeTokens t) {
             contentTextStyle: text.bodyMedium,
           )
         : null,
+    chipTheme: t.lineless
+        ? null
+        : ChipThemeData(backgroundColor: t.card, shape: _box(t, seed: 41)),
+    checkboxTheme: t.lineless
+        ? null
+        : CheckboxThemeData(shape: _box(t, seed: 43)),
     textTheme: text,
     primaryTextTheme: text,
     splashFactory: NoSplash.splashFactory,
@@ -370,14 +402,23 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     dividerColor: line,
     dividerTheme: DividerThemeData(
       color: line,
-      thickness: arcadeBorderWidth,
+      thickness: t.lineWidth,
       space: 2,
     ),
     iconTheme: IconThemeData(color: t.text),
     appBarTheme: AppBarTheme(
-      toolbarHeight: t.bouncy ? ballTopBarHeight : null,
+      toolbarHeight: t.bouncy
+          ? ballTopBarHeight
+          // A title in handwriting and the user under it, at the largest text.
+          : t.handwritten
+          ? handTopBarHeight
+          : t.cabinet
+          ? chainBarHeight
+          : null,
       // The bar has no colour to read light or dark from.
-      systemOverlayStyle: !t.bouncy
+      systemOverlayStyle: t.cabinet || t.handwritten
+          ? _systemBars(t.brightness)
+          : !t.bouncy
           ? null
           : t.brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
@@ -393,12 +434,15 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: text.titleLarge,
-      shape: SketchEdgeBorder(
-        color: line,
-        bottom: true,
-        seed: 3,
-        rough: t.rough,
-      ),
+      shape: t.cabinet
+          ? cabinetBar(t)
+          : SketchEdgeBorder(
+              color: line,
+              width: t.ruleWidth,
+              bottom: true,
+              seed: 3,
+              rough: t.rough,
+            ),
     ),
     cardTheme: CardThemeData(
       color: t.glass,
@@ -428,7 +472,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     ),
     textButtonTheme: TextButtonThemeData(
       // Borderless text buttons read as sentences ("I already have an
-      // account: link this device"), so they use the monospace body, bold.
+      // account: link this device"), so they use the body font, bold.
       style:
           _buttonStyle(
             t,
@@ -437,9 +481,9 @@ ThemeData arcadeTheme(ArcadeTokens t) {
             border: false,
           ).copyWith(
             textStyle: WidgetStatePropertyAll(
-              t.lineless
-                  ? _round(t, 15, t.text, strong: true)
-                  : _mono(13, t.text, weight: FontWeight.bold),
+              t.monospace
+                  ? _mono(13, t.text, weight: FontWeight.bold)
+                  : _round(t, 15, t.text, strong: true),
             ),
           ),
     ),
@@ -486,7 +530,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       errorBorder: _field(t, t.error),
       focusedErrorBorder: _field(t, t.error),
       disabledBorder: _field(t, t.disabled),
-      labelStyle: t.lineless ? _round(t, 15, t.muted) : _mono(14, t.muted),
+      labelStyle: t.monospace ? _mono(14, t.muted) : _round(t, 15, t.muted),
       floatingLabelStyle: t.calm == null
           ? null
           : WidgetStateTextStyle.resolveWith(
@@ -496,16 +540,16 @@ ThemeData arcadeTheme(ArcadeTokens t) {
                 strong: s.contains(WidgetState.focused),
               ),
             ),
-      hintStyle: t.lineless
-          ? _round(t, t.calm != null ? 16 : 15, t.muted)
-          : _mono(14, t.muted),
-      helperStyle: t.lineless ? _round(t, 14, t.muted) : null,
+      hintStyle: t.monospace
+          ? _mono(14, t.muted)
+          : _round(t, t.bouncy ? 15 : 16, t.muted),
+      helperStyle: t.monospace ? null : _round(t, 14, t.muted),
       // The core's errors may name a person.
       errorStyle: t.bouncy
           ? _ball(14, t.error).copyWith(fontFamily: ballTextFont)
-          : t.calm != null
-          ? _sans(14, t.error, strong: true)
-          : _mono(12, t.error),
+          : t.monospace
+          ? _mono(12, t.error)
+          : _sans(14, t.error, strong: true),
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: t.focus,
@@ -536,7 +580,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       elevation: t.bouncy ? 6 : 0,
       shape: _box(t, shadow: buttonShadow),
       textStyle: text.bodyMedium,
-      // Menu entries are sentences: the monospace body, not the pixel label.
+      // Menu entries are sentences: the body font, not the pixel label.
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.disabled)
             ? text.bodyMedium?.copyWith(color: t.disabled)
@@ -553,10 +597,10 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     listTileTheme: ListTileThemeData(
       textColor: t.text,
       iconColor: t.text,
-      titleTextStyle: t.lineless
-          ? _row(_round(t, t.calm != null ? 16 : 15, t.text))
-          : null,
-      subtitleTextStyle: t.lineless ? _row(_round(t, 14, t.muted)) : null,
+      titleTextStyle: t.monospace
+          ? null
+          : _row(_round(t, t.bouncy ? 15 : 16, t.text)),
+      subtitleTextStyle: t.monospace ? null : _row(_round(t, 14, t.muted)),
       minVerticalPadding: t.calm != null ? 8 : null,
       shape: t.lineless
           ? RoundedRectangleBorder(
@@ -568,12 +612,23 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       backgroundColor: t.card,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      indicatorColor: t.button,
-      indicatorShape: _box(t, seed: 17),
-      labelTextStyle: WidgetStatePropertyAll(_head(t, 8, t.text)),
+      // Arcade Max lights up the chosen tab itself; the others fill a box.
+      indicatorColor: t.cabinet ? Colors.transparent : t.button,
+      indicatorShape: t.cabinet
+          ? const RoundedRectangleBorder()
+          : _box(t, seed: 17),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => t.cabinet
+            ? _pixel(8, s.contains(WidgetState.selected) ? t.button : t.text)
+            : _head(t, 8, t.text),
+      ),
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
-          color: s.contains(WidgetState.selected) ? t.onButton : t.text,
+          color: !s.contains(WidgetState.selected)
+              ? t.text
+              : t.cabinet
+              ? t.button
+              : t.onButton,
         ),
       ),
     ),
@@ -585,6 +640,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       decoration: sketchBox(
         border: t.border,
         fill: t.card,
+        width: t.lineWidth,
         seed: 13,
         rough: t.rough,
         radius: t.radius,
@@ -597,7 +653,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           _box(t, radius: t.lineless ? _pill : null),
         ),
         side: WidgetStatePropertyAll(
-          BorderSide(color: line, width: arcadeBorderWidth),
+          BorderSide(color: line, width: t.lineWidth),
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected) ? t.button : t.glass,
@@ -606,15 +662,20 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           (s) => s.contains(WidgetState.selected) ? t.onButton : t.text,
         ),
         textStyle: WidgetStatePropertyAll(
-          t.lineless ? _round(t, 14, t.text, strong: true) : _head(t, 8, t.text),
+          t.monospace
+              ? _head(t, 8, t.text)
+              : _round(t, 14, t.text, strong: true),
         ),
         splashFactory: NoSplash.splashFactory,
       ),
     ),
     switchTheme: SwitchThemeData(
-      trackOutlineColor: WidgetStatePropertyAll(line),
+      // A switch has no line of its own in handwriting: its track is filled.
+      trackOutlineColor: WidgetStatePropertyAll(
+        t.handwritten ? Colors.transparent : line,
+      ),
       // Never by colour alone: a tick, and the thumb's place.
-      thumbIcon: t.calm == null
+      thumbIcon: t.calm == null && !t.handwritten
           ? null
           : WidgetStateProperty.resolveWith(
               (s) => s.contains(WidgetState.selected)
@@ -622,17 +683,19 @@ ThemeData arcadeTheme(ArcadeTokens t) {
                   : null,
             ),
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => t.calm != null && !s.contains(WidgetState.selected)
-            ? t.bg
-            : t.lineless && s.contains(WidgetState.selected)
+        (s) => s.contains(WidgetState.selected)
             ? t.onButton
+            : t.calm != null || t.handwritten
+            ? t.bg
             : t.heading,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) 
+        (s) => s.contains(WidgetState.selected)
             ? t.button
             : t.calm != null
             ? t.calm!.off
+            : t.handwritten
+            ? t.disabled
             : t.bouncy
             // Glass alone would vanish on the plain page.
             ? t.muted.withValues(alpha: 0.28)
@@ -642,16 +705,13 @@ ThemeData arcadeTheme(ArcadeTokens t) {
   );
 }
 
-/// The Arcade theme, light.
-final ThemeData lightTheme = arcadeTheme(ArcadeTokens.light);
+/// The default theme, light.
+final ThemeData lightTheme = themeFor(AppTheme.standard, Brightness.light);
 
-/// The Arcade theme, dark.
-final ThemeData darkTheme = arcadeTheme(ArcadeTokens.dark);
+/// The default theme, dark.
+final ThemeData darkTheme = themeFor(AppTheme.standard, Brightness.dark);
 
-final Map<ArcadeTokens, ThemeData> _built = {
-  ArcadeTokens.light: lightTheme,
-  ArcadeTokens.dark: darkTheme,
-};
+final Map<ArcadeTokens, ThemeData> _built = {};
 
 /// The Material theme of [theme] in [brightness] (app-ui: Theme choice).
 ThemeData themeFor(AppTheme theme, Brightness brightness) {

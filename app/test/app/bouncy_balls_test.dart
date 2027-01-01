@@ -160,7 +160,7 @@ void main() {
       expect(theme.cardTheme.color!.a, lessThan(1));
       expect(theme.scaffoldBackgroundColor.a, 0);
     }
-    for (final other in [AppTheme.arcade, AppTheme.calm]) {
+    for (final other in [AppTheme.lavender, AppTheme.arcadeMax, AppTheme.calm]) {
       final t = other.light;
       expect(t.radius, other == AppTheme.calm ? calmRadius : isNull);
       expect(t.glass, t.card);

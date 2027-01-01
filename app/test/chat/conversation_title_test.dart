@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -90,8 +91,9 @@ void main() {
     // floor, while the body font — which resets letter-spacing to 0 — still
     // fits this width, so the fallback is exercised.
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Center(
+      MaterialApp(
+        theme: themeFor(AppTheme.arcadeMax, Brightness.light),
+        home: const Center(
           child: SizedBox(
             width: 300,
             child: DefaultTextStyle(
