@@ -35,6 +35,12 @@ const List<Color> fireColors = [
 const List<int> _fireFrom = [7, 13, 24, 33];
 const int _fireHeat = 36;
 
+/// Which of [fireColors] a square with [heat] has; null for none.
+int? fireColorOf(int heat) {
+  final index = _fireFrom.lastIndexWhere((from) => heat >= from);
+  return index < 0 ? null : index;
+}
+
 /// The one fire every page draws.
 class Fire extends MovingBackground {
   Fire({math.Random? random})
@@ -72,11 +78,8 @@ class Fire extends MovingBackground {
   }
 
   /// Which of [fireColors] the square in [column] and [row] has; null for none.
-  int? colorAt(int column, int row) {
-    final heat = _heat[row * _columns + column];
-    final index = _fireFrom.lastIndexWhere((from) => heat >= from);
-    return index < 0 ? null : index;
-  }
+  int? colorAt(int column, int row) =>
+      fireColorOf(_heat[row * _columns + column]);
 }
 
 final Fire fire = Fire();

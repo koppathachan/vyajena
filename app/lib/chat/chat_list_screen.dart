@@ -29,7 +29,9 @@ import '../members/readd_questions.dart';
 import '../pet/member_pet_indicator.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/cabinet.dart';
+import '../app/arcade/chain.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import '../app/theme.dart';
@@ -435,6 +437,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       key: ValueKey('chat-pet-${chat.chatId}'),
       core: widget.core,
       pet: pet,
+      walks: true,
     );
     if (trailing == null) return indicator;
     return Row(
@@ -611,6 +614,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: 'group-${chat.chatId}',
           radius: rowRadius,
           muted: closed,
+          burns: true,
         ),
       ),
       ChatKindInfo_Channel(:final name, :final archived) => (
@@ -623,6 +627,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: 'channel-${chat.chatId}',
           radius: rowRadius,
           muted: archived,
+          burns: true,
         ),
       ),
       ChatKindInfo_Dm(:final peer, :final closed) => (
@@ -639,6 +644,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: peer.username,
           radius: rowRadius,
           muted: closed,
+          burns: true,
         ),
       ),
     };
@@ -868,11 +874,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
       floatingActionButton: (_dms || (widget.admin && _groups))
           ? ArcadeFloat(
               distance: 4,
-              child: FloatingActionButton(
+              child: PageAction(
                 key: const Key('new-chat-fab'),
+                icon: Icons.add,
+                picture: PixelPicture.plus,
                 tooltip: 'New chat',
                 onPressed: _showNewMenu,
-                child: const Icon(Icons.add),
               ),
             )
           : null,
@@ -898,6 +905,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               );
             }
             return ListView.builder(
+              padding: underChain(context),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: leading + _chats.length,
               itemBuilder: (context, index) {

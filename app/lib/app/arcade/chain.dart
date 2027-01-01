@@ -26,6 +26,11 @@ const double chainAbove = 20;
 /// chain.
 const double chainBarHeight = 88;
 
+/// Under Arcade Max, the room a list leaves above its first row, clear of the
+/// chain; null (a list's own padding) elsewhere.
+EdgeInsets? underChain(BuildContext context) =>
+    context.arcade.cabinet ? const EdgeInsets.only(top: 8) : null;
+
 /// A link seen from the front: `h` is lit, `#` is not.
 const List<String> _link = [
   '.hhhhhhhh.',

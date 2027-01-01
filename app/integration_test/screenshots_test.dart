@@ -11,7 +11,10 @@ import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/src/rust/api/core.dart' as rust;
+import 'package:vyajena/src/rust/frb_generated.dart' show RustLib;
 
+import '../test/chat/chat_list_redesign_test.dart' as rows;
 import '../test/chat/groups_test.dart' as groups;
 import '../test/support/app.dart' show openAppearance, openProfileTab;
 import '../test/support/fake_core_service.dart';
@@ -44,8 +47,38 @@ ChatMessage text(
   status: mine ? const SendState.accepted() : null,
 );
 
+/// The fake core with the real pictures of the pets.
+class _SampleCore extends FakeCoreService {
+  _SampleCore() : super(storedUser: me);
+
+  @override
+  PetSprite petSprite(PetSpecies species, PetAnimation animation) =>
+      rust.petSprite(species: species, animation: animation);
+}
+
 /// The sample group: three people, a short family chat.
-FakeCoreService sampleCore() => FakeCoreService(storedUser: me)
+FakeCoreService sampleCore() => _SampleCore()
+  ..pet = const PetView(
+    status: PetStatus.alive,
+    species: PetSpecies.raccoon,
+    name: 'Noodle',
+    animation: PetAnimation.idle,
+    fullness: 0.7,
+  )
+  ..profiles = {
+    'ammu@home': const ProfileInfo(
+      displayName: 'Amma',
+      pet: MemberPetView(species: PetSpecies.canary, name: 'Tweety'),
+    ),
+    'appu@home': const ProfileInfo(
+      displayName: 'Appu',
+      pet: MemberPetView(species: PetSpecies.axolotl, name: 'Pip'),
+    ),
+  }
+  ..dmChats = [
+    rows.dm(102, ammu, at: ago(40), unread: 1),
+    rows.dm(103, appu, at: ago(95)),
+  ]
   ..admin = true
   ..displayNames = {
     'ammu@home': 'Amma',
@@ -83,6 +116,7 @@ FakeCoreService sampleCore() => FakeCoreService(storedUser: me)
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   var converted = false;
+  setUpAll(RustLib.init);
 
   Future<void> shot(WidgetTester tester, String name) async {
     for (var i = 0; i < 10; i++) {
@@ -141,5 +175,8 @@ void main() {
     await start(AppTheme.lavender, ThemeMode.dark);
     await openChat();
     await shot(tester, '5-lavender-dark');
+
+    await start(AppTheme.arcadeMax, ThemeMode.dark);
+    await shot(tester, '6-arcade-max-chats');
   });
 }

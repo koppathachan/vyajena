@@ -24,7 +24,10 @@
 - [x] 3.5 Fire behind the pages, readable text, no flash, the switch on the Appearance screen
 - [x] 3.6 Power ball for a sent message, slide in for a received one
 - [x] 3.7 The glowing chain under every top bar: sag, wind, running light
-- [x] 3.8 Icons that go round
+- [x] 3.8 The large pet goes round
+- [x] 3.9 Push buttons: the round action, the admin actions, the bottom bar
+- [x] 3.10 Icons on fire
+- [x] 3.11 Pets walk in the lists and in the top bar
 
 ## 4. Shared
 - [x] 4.1 The Vyrds board is the same in every theme

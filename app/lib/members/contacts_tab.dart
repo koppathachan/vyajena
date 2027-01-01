@@ -22,6 +22,7 @@ import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/sketch.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
@@ -176,14 +177,30 @@ class _ContactsTabState extends State<ContactsTab> {
   }
 
   /// One admin action: a square tile, its icon over its label; under Bouncy
-  /// Balls a ball over [short].
+  /// Balls a ball, and under Arcade Max a push button, over [short].
   Widget _action(
     String key,
     IconData icon,
     String label,
     VoidCallback onTap, {
     required String short,
+    required PixelPicture picture,
+    required Color color,
   }) {
+    if (context.arcade.cabinet) {
+      return PushButton(
+        key: Key(key),
+        picture: picture,
+        color: color,
+        semanticLabel: label,
+        onPressed: onTap,
+        size: 56,
+        label: short,
+        labelStyle: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: context.arcade.text),
+      );
+    }
     if (context.arcade.bouncy) {
       return Semantics(
         container: true,
@@ -274,6 +291,8 @@ class _ContactsTabState extends State<ContactsTab> {
         'Invite a user',
         () => Navigator.of(context).pushNamed(Routes.invite),
         short: 'Invite',
+        picture: PixelPicture.invite,
+        color: yellowButton,
       ),
       _action(
         'contacts-invites',
@@ -281,6 +300,8 @@ class _ContactsTabState extends State<ContactsTab> {
         'Invites',
         () => Navigator.of(context).pushNamed(Routes.invites),
         short: 'Invites',
+        picture: PixelPicture.mail,
+        color: cyanButton,
       ),
       if (_groups)
         _action(
@@ -289,6 +310,8 @@ class _ContactsTabState extends State<ContactsTab> {
           'New group',
           _newGroup,
           short: 'New group',
+          picture: PixelPicture.people,
+          color: greenButton,
         ),
       _action(
         'contacts-remove-user',
@@ -296,6 +319,8 @@ class _ContactsTabState extends State<ContactsTab> {
         'Remove a user',
         () => Navigator.of(context).pushNamed(Routes.removeUser),
         short: 'Remove',
+        picture: PixelPicture.remove,
+        color: pinkButton,
       ),
       // admin-roles: Server-admins. Only the owner promotes and demotes.
       if (widget.admin)
@@ -309,15 +334,23 @@ class _ContactsTabState extends State<ContactsTab> {
             ),
           ),
           short: 'Admins',
+          picture: PixelPicture.shield,
+          color: orangeButton,
         ),
     ];
-    if (context.arcade.bouncy) {
+    if (context.arcade.bouncy || context.arcade.cabinet) {
       return Center(
         key: const Key('contacts-admin-square'),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: adminSquareSize),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            // Arcade Max: clear of the chain that hangs under the top bar.
+            padding: EdgeInsets.fromLTRB(
+              8,
+              context.arcade.cabinet ? 16 : 4,
+              8,
+              4,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -435,6 +468,7 @@ class _ContactsTabState extends State<ContactsTab> {
                 ? calmRowAvatarRadius
                 : compactAvatarRadius,
             dotOnTop: true,
+            burns: true,
           ),
         ),
       ),
@@ -472,6 +506,7 @@ class _ContactsTabState extends State<ContactsTab> {
               key: ValueKey('contact-pet-${m.user.username}'),
               core: widget.core,
               pet: pet,
+              walks: true,
             ),
       onTap: () => _tapMember(m),
     );

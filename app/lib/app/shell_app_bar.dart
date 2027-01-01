@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
+import '../pet/walking_pet.dart';
 import 'arcade/tokens.dart';
 import 'connection_indicator.dart';
 import 'page_bar.dart';
@@ -39,9 +40,14 @@ AppBar shellAppBar(
                 ],
               ],
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Text(title), ?name],
+          : _besidePet(
+              context,
+              core,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(title), ?name],
+              ),
             );
     },
   ),
@@ -50,6 +56,27 @@ AppBar shellAppBar(
     ...actions,
   ],
 );
+
+/// Arcade Max: the user's pet walks in the room beside the [title].
+Widget _besidePet(BuildContext context, CoreService core, Widget title) =>
+    !context.arcade.cabinet
+    ? title
+    : LayoutBuilder(
+        builder: (context, room) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth),
+              child: title,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: BarPet(core: core),
+              ),
+            ),
+          ],
+        ),
+      );
 
 /// `user@server`.
 String userText(UserRef user) => '${user.username}@${user.serverId}';

@@ -65,6 +65,25 @@ abstract class MovingBackground extends ChangeNotifier {
   }
 }
 
+/// Counts the steps the small moving things of Arcade Max share: the flames on
+/// icons, walking pets and lit buttons.
+class SpriteClock extends MovingBackground {
+  SpriteClock() : super(spriteStep);
+
+  /// How many steps have passed.
+  int get steps => elapsed.inMilliseconds ~/ step.inMilliseconds;
+
+  double get seconds => elapsed.inMilliseconds / 1000;
+
+  @override
+  void advance() {}
+}
+
+/// How often a sprite moves.
+const Duration spriteStep = Duration(milliseconds: 80);
+
+final SpriteClock spriteClock = SpriteClock();
+
 /// Tells [builder] whether a moving background may move here: not under reduce
 /// motion, on a hidden page, or when the user turned it off.
 class MayMove extends StatelessWidget {

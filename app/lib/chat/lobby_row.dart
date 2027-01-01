@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
+import '../shell/avatars.dart';
 import '../app/theme.dart';
 
 /// The lobby's coral. A non-token accent on purpose (verified against the
@@ -31,6 +32,16 @@ class LobbyHashTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final calm = context.arcade.calm;
+    if (context.arcade.cabinet) {
+      return NameAvatar(
+        key: const Key('lobby-hash-tile'),
+        name: '#',
+        seed: 'lobby',
+        icon: Icons.tag,
+        radius: radius,
+        burns: true,
+      );
+    }
     return Container(
       key: const Key('lobby-hash-tile'),
       width: radius * 2,

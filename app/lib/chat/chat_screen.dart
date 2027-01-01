@@ -23,6 +23,7 @@ import '../app/arcade/cabinet.dart';
 import '../app/arcade/fire.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/power_ball.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
@@ -1536,11 +1537,13 @@ class _ChatScreenState extends State<ChatScreen> {
                     Positioned(
                       right: 16,
                       bottom: 16,
-                      child: FloatingActionButton.small(
+                      child: PageAction(
                         key: const Key('scroll-to-bottom'),
+                        icon: Icons.arrow_downward,
+                        picture: PixelPicture.down,
                         tooltip: 'Scroll to latest',
                         onPressed: _toBottom,
-                        child: const Icon(Icons.arrow_downward),
+                        small: true,
                       ),
                     ),
                 ],

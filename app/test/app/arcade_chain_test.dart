@@ -194,7 +194,10 @@ void main() {
             key: UniqueKey(),
             theme: themeFor(theme, Brightness.dark),
             home: const Center(
-              child: ArcadeFloat(child: SizedBox(key: Key('icon'), width: 9)),
+              child: ArcadeFloat(
+                round: true,
+                child: SizedBox(key: Key('icon'), width: 9),
+              ),
             ),
           ),
         );

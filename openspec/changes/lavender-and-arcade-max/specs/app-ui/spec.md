@@ -95,8 +95,9 @@ contrast. Nothing SHALL flash.
 Under A Lavender dream and Arcade Max motion SHALL use stepped curves only. Hover and press SHALL take
 200ms in 10 steps; an entrance slide 800ms in 10 steps with a 60ms stagger; a float one
 3s loop in whole pixels (a sprite's jump, never a glide): up and down in at most 8 frames under A
-Lavender dream, round in a small circle of 12 places under Arcade Max. The Profile avatar, the chat list's row icons and the
-Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no hover motion and no
+Lavender dream, round in a small circle of 12 places under Arcade Max. The pet or avatar at the top of the Profile
+screen floats, and under A Lavender dream so do the chat list's row icons and the Contacts tab's icons, each from its
+own point in the loop; under Arcade Max those keep their place and burn (`Icons on fire`). The message list SHALL have no hover motion and no
 entrance, but for two under Arcade Max: a message that comes while the chat is open slides in like a row, and one the user sends
 comes by `Arcade power ball`. Text scale SHALL
 be capped at 1.3. When the system asks to reduce motion, the app SHALL run no
@@ -113,9 +114,9 @@ animation or transition of its own.
   down to the last one, rather than the later rows starting together; a row first
   scrolled into view afterwards slides in without waiting
 
-#### Scenario: Icons go round
-- **WHEN** the chat list or the Contacts tab is shown under Arcade Max
-- **THEN** each row's icon goes round in a small circle by whole pixels, not in step with its neighbours
+#### Scenario: The pet goes round
+- **WHEN** Alice opens the Profile screen under Arcade Max
+- **THEN** her large pet goes round in a small circle by whole pixels
 
 #### Scenario: Icons bob like sprites
 - **WHEN** the chat list or the Contacts tab is shown under A Lavender dream
@@ -193,6 +194,27 @@ forward, delete, report and swipe-to-reply. Under A Lavender dream the texts of 
 #### Scenario: A long pause starts a new run
 - **WHEN** Bob's next message arrives more than 2 minutes after his last
 - **THEN** it starts a new run with the sender and the time shown
+
+### Requirement: The pet is the Profile tab's icon
+The bottom bar's Profile destination SHALL show the user's pet, animated in the
+state the core derives, in place of the round avatar, and SHALL keep the
+manual-presence dot on it. Under Arcade Max it SHALL show a picture of a person with the dot instead, and the pet
+SHALL be in the top bar (`Pets walk`). A dead pet SHALL show faded; a user with no
+pet (before the pick) SHALL see the avatar. The Pet card SHALL carry no "Activity
+pet" heading: the pet and its name speak for themselves. The app enforces this.
+
+#### Scenario: Alice's pet is her tab
+- **WHEN** Alice has a pet "Noodle" in the `Hungry` state, in a theme other than Arcade Max
+- **THEN** the Profile tab shows the hungry sprite with her presence dot, and no
+  avatar monogram
+
+#### Scenario: Arcade Max
+- **WHEN** Alice has a pet under Arcade Max
+- **THEN** the Profile button shows a person and her presence dot, and the pet is in the top bar
+
+#### Scenario: No pet yet
+- **WHEN** Bob has no pet
+- **THEN** the Profile tab shows his avatar as before
 
 ## ADDED Requirements
 
@@ -289,3 +311,43 @@ behind it.
 #### Scenario: Hungry pet in a list
 - **WHEN** Bob's shared pet is hungry
 - **THEN** Alice sees it on a hungry tint without a line around it
+
+### Requirement: Arcade buttons
+Under Arcade Max these SHALL be round push buttons of 2px squares in a black collar: the tabs of the bottom bar,
+the admin actions in Contacts, and the round action over a page (new chat, new channel, to the latest message). A button SHALL go down under a finger.
+Each tab and each admin action SHALL have a colour of its own, the same one every time, with its name under it; the chosen tab
+SHALL be down and glow slowly. A screen reader SHALL hear the full name and, for a tab, whether it is chosen. The
+other themes keep their own.
+
+#### Scenario: Another tab
+- **WHEN** Alice taps Contacts
+- **THEN** its button goes down and is lit, and the one of Chats comes up
+
+#### Scenario: Admin actions
+- **WHEN** a server admin opens Contacts
+- **THEN** every action is a push button in its own colour, in one row
+
+### Requirement: Icons on fire
+Under Arcade Max a small fire of 2px squares SHALL burn in the box of each icon in the chat list and in Contacts, in
+the colours of `Arcade fire`. Every few seconds, each at its own time, it SHALL shoot up over the box for about a second and a half. It SHALL NOT
+flash. The box SHALL keep the person's colour, and the letter or picture SHALL be white with a dark line round it. A closed chat's icon
+SHALL NOT burn. The flames stand still when the fire behind the page does.
+
+#### Scenario: The chat list
+- **WHEN** Alice looks at her chats under Arcade Max
+- **THEN** each icon burns, and now and then one of them flares up by itself
+
+### Requirement: Pets walk
+Under Arcade Max the user's pet SHALL walk to and fro in the top bar of the four tabs, in the room between the title and the
+connection sign, never over the title; without that room it is left out. Another member's pet SHALL walk at the end of their row in the chat list
+and Contacts. A pet SHALL walk in whole points, rest at each end and look where it goes. One that is not well SHALL stand and show its
+state. A pet whose owner does not share its state walks like a healthy one, without a tint, so that the walk says nothing of it. Pets
+stand still when the fire does.
+
+#### Scenario: A walk in the bar
+- **WHEN** Alice's healthy pet "Noodle" is shown under Arcade Max
+- **THEN** it walks to and fro beside the title on each tab
+
+#### Scenario: Hungry
+- **WHEN** Bob's shared pet is hungry
+- **THEN** Alice sees it stand at the end of his row on a hungry tint

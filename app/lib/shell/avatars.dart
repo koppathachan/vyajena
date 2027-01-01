@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/burning_icon.dart';
 import '../app/arcade/cabinet.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
@@ -117,6 +118,7 @@ class NameAvatar extends StatelessWidget {
     this.icon,
     this.muted = false,
     this.shadow = 0,
+    this.burns = false,
   });
 
   final String name;
@@ -134,6 +136,9 @@ class NameAvatar extends StatelessWidget {
 
   /// Greyed out (a closed chat).
   final bool muted;
+
+  /// Whether flames burn in it under Arcade Max (an icon in a list).
+  final bool burns;
 
   @override
   Widget build(BuildContext context) {
@@ -192,30 +197,53 @@ class NameAvatar extends StatelessWidget {
   /// Arcade look: lit lines on a dark screen.
   Widget _cabinetTile(BuildContext context, Color person) {
     final t = context.arcade;
+    final box = sketchBox(
+      rough: t.rough,
+      fill: t.card,
+      border: person,
+      width: t.lineWidth,
+    );
+    if (burns) {
+      return DecoratedBox(
+        decoration: box,
+        child: BurningIcon(
+          size: radius * 2,
+          seed: sketchSeed(seed ?? name),
+          inset: t.lineWidth,
+          child: icon != null
+              ? Icon(
+                  icon,
+                  size: radius,
+                  color: Colors.white,
+                  shadows: markOutline,
+                )
+              : _letter(context, Colors.white, shadows: markOutline),
+        ),
+      );
+    }
     return Container(
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
-      decoration: sketchBox(
-        rough: t.rough,
-        fill: t.card,
-        border: person,
-        width: t.lineWidth,
-      ),
+      decoration: box,
       child: icon != null
           ? Icon(icon, size: radius, color: person)
           : _letter(context, person),
     );
   }
 
-  Widget _letter(BuildContext context, Color color) => Text(
+  Widget _letter(
+    BuildContext context,
+    Color color, {
+    List<Shadow> shadows = const [],
+  }) => Text(
     monogram(name),
     // Explicit family and no shadow: an app-bar title's font and shadow must
     // not leak into the monogram.
     style: TextStyle(
       fontFamily: plainFont(context.arcade),
       fontFamilyFallback: bodyFontFallback,
-      shadows: const <Shadow>[],
+      shadows: shadows,
       letterSpacing: 0,
       fontSize: radius * 0.9,
       fontWeight: context.arcade.bouncy ? FontWeight.w500 : FontWeight.w700,
@@ -246,12 +274,16 @@ class GroupAvatar extends StatelessWidget {
     required this.seed,
     this.radius = 22,
     this.muted = false,
+    this.burns = false,
   });
 
   final String name;
   final String seed;
   final double radius;
   final bool muted;
+
+  /// Whether flames burn in it under Arcade Max.
+  final bool burns;
 
   @override
   Widget build(BuildContext context) {
@@ -312,6 +344,7 @@ class GroupAvatar extends StatelessWidget {
               icon: Icons.groups,
               shadow: 2,
               muted: muted,
+              burns: burns,
             ),
           ),
         ],
@@ -336,6 +369,7 @@ class PresenceAvatar extends StatefulWidget {
     this.icon,
     this.muted = false,
     this.dotOnTop = false,
+    this.burns = false,
   });
 
   final CoreService core;
@@ -351,6 +385,9 @@ class PresenceAvatar extends StatefulWidget {
   /// Put the dot at the top-right instead of the bottom-right (the Contacts
   /// row keeps the bottom-right corner for its ADMIN tag).
   final bool dotOnTop;
+
+  /// Whether flames burn in it under Arcade Max.
+  final bool burns;
 
   @override
   State<PresenceAvatar> createState() => _PresenceAvatarState();
@@ -419,6 +456,7 @@ class _PresenceAvatarState extends State<PresenceAvatar> {
       radius: widget.radius,
       icon: widget.icon,
       muted: widget.muted,
+      burns: widget.burns,
     );
     if (widget.user == null || _status == PresenceStatus.unknown) {
       return avatar;
