@@ -234,7 +234,7 @@ void main() {
   // spec: app-ui/bouncy-balls-look
   // spec: app-ui/theme-choice
   testWidgets('the other themes do not change', (tester) async {
-    for (final theme in [AppTheme.arcade, AppTheme.calm]) {
+    for (final theme in [AppTheme.lavender, AppTheme.arcadeMax, AppTheme.calm]) {
       for (final brightness in Brightness.values) {
         await tester.pumpWidget(
           MaterialApp(
@@ -253,7 +253,7 @@ void main() {
         final built = themeFor(theme, brightness);
         expect(
           built.textTheme.bodyLarge!.fontFamily,
-          theme == AppTheme.arcade ? bodyFont : isNot(startsWith('Ball')),
+          theme == AppTheme.arcadeMax ? bodyFont : isNot(startsWith('Ball')),
         );
       }
       await _open(tester, _chatWithBob(), theme);

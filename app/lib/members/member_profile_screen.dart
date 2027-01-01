@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../app/routes.dart';
 import '../chat/dm_screen.dart';
@@ -222,7 +223,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     // (message-content: User-owned profiles). Already loaded via UserNames.
     final about = _loaded ? _names.about(_user) : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: pageBar(title: const Text('Profile')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [

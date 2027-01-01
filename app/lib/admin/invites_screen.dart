@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../chat/time_text.dart';
@@ -79,7 +80,7 @@ class _InvitesScreenState extends State<InvitesScreen> {
   Widget build(BuildContext context) {
     final invites = _invites;
     return Scaffold(
-      appBar: AppBar(title: const Text('Invites')),
+      appBar: pageBar(title: const Text('Invites')),
       body: Column(
         children: [
           if (_error case final error?)

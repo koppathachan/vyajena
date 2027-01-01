@@ -35,17 +35,17 @@ class AppDelegate: FlutterAppDelegate {
     if let button = item.button {
       button.image = NSImage(
         systemSymbolName: "bubble.left.and.bubble.right",
-        accessibilityDescription: "Vyajena")
-      if button.image == nil { button.title = "Vyajena" }
+        accessibilityDescription: "Vya")
+      if button.image == nil { button.title = "Vya" }
     }
     let menu = NSMenu()
     menu.addItem(
       NSMenuItem(
-        title: "Open Vyajena", action: #selector(showMainWindow), keyEquivalent: ""))
+        title: "Open Vya", action: #selector(showMainWindow), keyEquivalent: ""))
     menu.addItem(NSMenuItem.separator())
     menu.addItem(
       NSMenuItem(
-        title: "Quit Vyajena", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        title: "Quit Vya", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     item.menu = menu
     statusItem = item
   }

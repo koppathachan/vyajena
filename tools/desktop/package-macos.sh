@@ -129,7 +129,9 @@ main() {
   echo "==> build .dmg: $dmg"
   mkdir -p "$out_dir"
   rm -f "$dmg"
-  /usr/bin/hdiutil create -volname "$app_name" -srcfolder "$app_bundle" \
+  # The volume shows the app's name; the file names keep theirs (change
+  # `shown-name-vya`, D2 and D3).
+  /usr/bin/hdiutil create -volname "Vya" -srcfolder "$app_bundle" \
     -ov -format UDZO "$dmg"
 
   if [[ "$mode" = dry-run ]]; then

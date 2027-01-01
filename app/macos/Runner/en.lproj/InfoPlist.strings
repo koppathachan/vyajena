@@ -1,0 +1,4 @@
+/* The name in Finder and the Dock. The file stays vyajena.app, so an update
+   replaces the installed app (change `shown-name-vya`, design D2). */
+CFBundleDisplayName = "Vya";
+CFBundleName = "Vya";

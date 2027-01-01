@@ -280,10 +280,14 @@ pub(crate) struct Engine {
     /// written again (client-runtime: Resume across restart).
     saved_resume: Option<crate::net::ResumeToken>,
     backoff: Backoff,
-    /// key-directory: A failed key lookup decides nothing. One failed since the
-    /// server last answered a heartbeat: a new link then does not reset
-    /// `backoff`.
-    lookup_failed: bool,
+    /// key-directory: A failed key lookup decides nothing; client-runtime: No
+    /// envelope is skipped. A lookup or an envelope failed since the server last
+    /// answered a heartbeat: a new link then does not reset `backoff`.
+    hold_backoff: bool,
+    /// Groups whose copy in memory was dropped after a failed write because the
+    /// store could not be read either. Nothing of them is processed or sent until
+    /// [`Engine::load_missing`] has them back.
+    unloaded: BTreeSet<Vec<u8>>,
     next_attempt: Instant,
     /// A pin mismatch or a revoked device stops connecting until the client
     /// starts again.
@@ -452,7 +456,8 @@ impl Engine {
             saved_resume: resume.clone(),
             resume,
             backoff: Backoff::new(),
-            lookup_failed: false,
+            hold_backoff: false,
+            unloaded: BTreeSet::new(),
             next_attempt: Instant::now(),
             halted: false,
             jobs: VecDeque::new(),
@@ -707,8 +712,54 @@ impl Engine {
         self.main.clone()
     }
 
-    /// Reloads `group_id` from the store after a failed transaction.
-    fn reload_group_in(&mut self, group_id: &[u8]) -> Result<(), EngineError> {
+    /// Reloads `group_id` from the store after a failed transaction. If the store
+    /// cannot be read either, the group leaves memory until it can.
+    fn reload_group_in(&mut self, group_id: &[u8]) {
+        if let Err(error) = self.load_group_in(group_id) {
+            tracing::warn!(%error, "cannot reload a group after a failed write");
+            self.groups.remove(group_id);
+            self.unloaded.insert(group_id.to_vec());
+        }
+    }
+
+    /// Loads the groups [`Engine::reload_group_in`] could not. One that the
+    /// store has but that cannot be read stalls.
+    fn load_missing(&mut self) -> Result<(), EngineError> {
+        while let Some(group_id) = self.unloaded.first().cloned() {
+            self.store().mls().clear_fault();
+            if let Err(error) = self.load_group_in(&group_id) {
+                if self.failure(&error).store_unavailable {
+                    return Err(error);
+                }
+                tracing::error!(%error, "a group cannot be read; stalling it");
+                self.store().set_stalled_in(
+                    &group_id,
+                    &format!("its stored state is unreadable: {error}"),
+                )?;
+            }
+            self.unloaded.remove(&group_id);
+        }
+        Ok(())
+    }
+
+    /// How `error` counts as a failure to apply something.
+    fn failure(&self, error: &EngineError) -> step::Failure {
+        let store_unavailable = match error {
+            EngineError::Store(error) => error.is_unavailable(),
+            EngineError::Mls(_) => self
+                .store()
+                .mls()
+                .fault()
+                .is_some_and(|fault| fault.is_unavailable()),
+            _ => false,
+        };
+        step::Failure {
+            reason: error.to_string(),
+            store_unavailable,
+        }
+    }
+
+    fn load_group_in(&mut self, group_id: &[u8]) -> Result<(), EngineError> {
         if self.store().is_main(group_id)? || self.is_main(group_id) {
             return self.reload_group();
         }
@@ -978,7 +1029,7 @@ impl Engine {
             EngineError::Net(NetError::Connect(why)) => self.drop_link(&why),
             EngineError::Lookup(ref net) => {
                 tracing::warn!(error = %net, "cannot look up identity keys; will retry");
-                self.lookup_failed = true;
+                self.hold_backoff = true;
                 self.drop_link("an identity key lookup failed");
             }
             // The database file is momentarily unreadable (the OS locked it — iOS
@@ -998,10 +1049,15 @@ impl Engine {
 
     async fn connect(&mut self) {
         self.emit(Event::Connection(ConnectionState::Connecting));
+        if let Err(error) = self.load_missing() {
+            tracing::warn!(%error, "a group cannot be read yet; connecting later");
+            self.next_attempt = Instant::now() + self.backoff.next_delay();
+            return;
+        }
         let attempt = tokio::time::timeout(CONNECT_TIMEOUT, self.open_link()).await;
         match attempt {
             Ok(Ok(link)) => {
-                if !self.lookup_failed {
+                if !self.hold_backoff {
                     self.backoff.reset();
                 }
                 *self.shared.session.lock() = Some(link.session.clone());
@@ -1610,17 +1666,18 @@ impl Engine {
     }
 
     fn can_run_job(&self) -> bool {
-        self.step.can_run_job(
-            !self.jobs.is_empty(),
-            |group_id| self.group_ref(group_id).map(|g| g.epoch().as_u64()),
-            |group_id| {
-                self.store()
-                    .group_for(group_id)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|row| row.stalled.is_none())
-            },
-        )
+        self.unloaded.is_empty()
+            && self.step.can_run_job(
+                !self.jobs.is_empty(),
+                |group_id| self.group_ref(group_id).map(|g| g.epoch().as_u64()),
+                |group_id| {
+                    self.store()
+                        .group_for(group_id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|row| row.stalled.is_none())
+                },
+            )
     }
 
     // --- Frames ---
@@ -1758,7 +1815,7 @@ impl Engine {
             }
             Some(In::Heartbeat(_)) => {
                 self.step.step(Input::BacklogRead);
-                self.lookup_failed = false;
+                self.hold_backoff = false;
                 self.settle_absence()
             }
             None => Ok(()),
@@ -1918,15 +1975,30 @@ impl Engine {
     /// One envelope from the stream, in order. If it cannot be processed (a
     /// store error, a failed merge), nothing after it is processed or acked: the
     /// link drops and the server delivers it again; the step decides when the
-    /// group stalls instead (client-runtime: No commit is skipped). A failed key
+    /// group stalls instead (client-runtime: No envelope is skipped). A failed key
     /// lookup never counts towards that.
     async fn on_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
         // admin-recovery: Admin re-key forces peer re-trust.
         let welcome = Sequenced::kind(&envelope) == EnvelopeKind::Welcome;
-        if self.held_back(&envelope, welcome).await? {
-            return Ok(());
+        match self.held_back(&envelope, welcome).await {
+            Ok(true) => Ok(()),
+            Ok(false) => self.apply_envelope(envelope).await,
+            Err(error) => Err(self.not_processed(error)),
         }
-        self.apply_envelope(envelope).await
+    }
+
+    /// client-runtime: No envelope is skipped. An envelope was neither stored nor
+    /// recorded as refused: whatever the error, the link drops, so that nothing
+    /// after it is acknowledged, and the next waits grow.
+    fn not_processed(&mut self, error: EngineError) -> EngineError {
+        match error {
+            EngineError::LinkLost | EngineError::Lookup(_) => error,
+            error => {
+                tracing::warn!(%error, "an envelope is not processed; reconnecting");
+                self.hold_backoff = true;
+                EngineError::LinkLost
+            }
+        }
     }
 
     async fn apply_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
@@ -1938,10 +2010,14 @@ impl Engine {
         if welcome || Sequenced::kind(&envelope) == EnvelopeKind::Commit {
             self.mark_game_push_dirty();
         }
+        self.store().mls().clear_fault();
         let outcome = match self.on_envelope_inner(envelope).await {
             Ok(()) => Ok(()),
             Err(error @ (EngineError::LinkLost | EngineError::Lookup(_))) => return Err(error),
-            Err(error) => Err(error.to_string()),
+            Err(error) => {
+                self.hold_backoff = true;
+                Err(self.failure(&error))
+            }
         };
         let effects = self.step.step(Input::Applied {
             group_id,
@@ -1949,7 +2025,10 @@ impl Engine {
             welcome,
             outcome,
         });
-        self.run_effects(effects).await
+        match self.run_effects(effects).await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.not_processed(error)),
+        }
     }
 
     async fn on_envelope_inner(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
@@ -1966,6 +2045,7 @@ impl Engine {
 
     /// A commit, proposal or application message the step routed here.
     async fn process(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
+        self.load_missing()?;
         match Sequenced::kind(&envelope) {
             EnvelopeKind::Commit => self.on_commit(envelope).await,
             EnvelopeKind::Proposal => self.on_proposal(envelope).await,
@@ -2072,6 +2152,9 @@ impl Engine {
         if self.group_ref(&envelope.group_id).is_none() {
             self.put_group(group);
         }
+        if let Err(EngineError::Store(_) | EngineError::Mls(_)) = &result {
+            self.reload_group_in(&envelope.group_id);
+        }
         result?;
         if self.is_main(&envelope.group_id) {
             self.requeue_waiting_adds();
@@ -2097,6 +2180,9 @@ impl Engine {
         let processed = match group.process_message(self.store().mls(), message) {
             Ok(processed) => processed,
             Err(error) => {
+                if let Some(fault) = self.store().mls().fault() {
+                    return Err(fault.into());
+                }
                 return self
                     .stall(
                         envelope,
@@ -2292,12 +2378,7 @@ impl Engine {
         });
         let (automatic, events, left_games) = match merged {
             Ok(merged) => merged,
-            Err(error) => {
-                if let Some(reloaded) = mls_group::load(self.store().mls(), &envelope.group_id)? {
-                    *group = reloaded;
-                }
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         };
         for (user, _) in repinned {
             self.identity_key_changed(user);
@@ -2377,7 +2458,12 @@ impl Engine {
                     }
                     // A proposal for an epoch this device has left (its own
                     // commit moved on) has nothing left to do.
-                    Err(error) => tracing::debug!(%error, "skipped a proposal"),
+                    Err(error) => {
+                        if let Some(fault) = store.mls().fault() {
+                            return Err(fault.into());
+                        }
+                        tracing::debug!(%error, "skipped a proposal");
+                    }
                 }
             }
             store.set_processed_seq_in(&envelope.group_id, seq)?;
@@ -2387,7 +2473,7 @@ impl Engine {
         let from_server = match outcome {
             Ok(from_server) => from_server,
             Err(error) => {
-                self.reload_group_in(&envelope.group_id)?;
+                self.reload_group_in(&envelope.group_id);
                 return Err(error);
             }
         };
@@ -2449,7 +2535,7 @@ impl Engine {
         let received = match result {
             Ok(received) => received,
             Err(error) => {
-                self.reload_group_in(&envelope.group_id)?;
+                self.reload_group_in(&envelope.group_id);
                 return Err(error);
             }
         };
@@ -2660,7 +2746,7 @@ impl Engine {
                 newcomers.into_iter().for_each(|event| self.emit(event));
             }
             Err(error) => {
-                self.reload_group()?;
+                self.reload_group_in(&envelope.group_id);
                 return Err(error);
             }
         }
@@ -2715,7 +2801,7 @@ impl Engine {
         let group = match joined {
             Ok(group) => group,
             Err(error) => {
-                self.reload_group_in(&envelope.group_id)?;
+                self.reload_group_in(&envelope.group_id);
                 return Err(error);
             }
         };
@@ -2768,7 +2854,7 @@ impl Engine {
         let group = match joined {
             Ok(group) => group,
             Err(error) => {
-                self.reload_group_in(&envelope.group_id)?;
+                self.reload_group_in(&envelope.group_id);
                 return Err(error);
             }
         };
@@ -3111,8 +3197,25 @@ impl Engine {
         self.run_effects(effects).await
     }
 
+    /// The own accepted commit could not be merged: it stays, and the step says
+    /// whether it is tried again.
+    async fn own_merge_failed(
+        &mut self,
+        own: step::OwnCommit<Job>,
+        error: &EngineError,
+    ) -> Result<(), EngineError> {
+        let failure = self.failure(error);
+        self.hold_backoff = true;
+        self.reload_group_in(&own.group_id);
+        self.step.own_commit = Some(own);
+        let effects = self.step.step(Input::OwnMergeFailed { failure });
+        self.run_effects(effects).await
+    }
+
     /// The server accepted the own commit: merge it and finish its job.
     async fn merge_own(&mut self) -> Result<(), EngineError> {
+        self.load_missing()?;
+        self.store().mls().clear_fault();
         let Some(own) = self.step.own_commit.take() else {
             return Ok(());
         };
@@ -3195,12 +3298,7 @@ impl Engine {
         let (review, automatic, events, left_games) = match merged {
             Ok(merged) => merged,
             Err(error) => {
-                self.reload_group_in(&group_id)?;
-                self.step.own_commit = Some(own);
-                let effects = self.step.step(Input::OwnMergeFailed {
-                    error: error.to_string(),
-                });
-                return self.run_effects(effects).await;
+                return self.own_merge_failed(own, &error).await;
             }
         };
         events.into_iter().for_each(|event| self.emit(event));

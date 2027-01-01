@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:vyrds_ui/vyrds_ui.dart';
 
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../chat/game_card.dart' show refereeMark, sameGame;
 import '../chat/game_exit.dart';
 import '../core/core_service.dart';
@@ -204,7 +205,7 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('vyrds-screen'),
-    appBar: AppBar(title: const Text('Vyrds'), actions: [?_menu(context)]),
+    appBar: pageBar(title: const Text('Vyrds'), actions: [?_menu(context)]),
     body: _body(context),
   );
 

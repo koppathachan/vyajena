@@ -13,6 +13,7 @@ import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../app/desktop_settings.dart';
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/platform.dart';
 import '../app/theme_mode.dart';
 import '../app/routes.dart';
@@ -303,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: widget.embedded
           ? shellAppBar(widget.core, title: 'Profile')
-          : AppBar(title: const Text('Profile')),
+          : pageBar(title: const Text('Profile')),
       // On the Profile tab the keyboard hides the shell's bottom navigation,
       // so tapping outside a field must dismiss it to get back to Chats
       // (app-shell: Profile tab).
@@ -400,7 +401,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       title: const Text('Launch at login'),
       subtitle: Text(
         _launchSupported
-            ? 'Start Vyajena when you log in so messages arrive without opening '
+            ? 'Start Vya when you log in so messages arrive without opening '
                   'it.'
             : 'Needs macOS 13 or later.',
       ),
@@ -425,7 +426,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: const Text('Appearance'),
           subtitle: Text(
             '${controller.theme.value.label} · '
-            '${themeModeLabel(controller.value)}',
+            '${controller.theme.value.alwaysDark ? themeModeLabel(ThemeMode.dark) : themeModeLabel(controller.value)}',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(

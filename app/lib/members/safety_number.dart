@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -104,7 +105,7 @@ class _SafetyNumberScreenState extends State<SafetyNumberScreen> {
     final theme = Theme.of(context);
     final groups = _groups;
     return Scaffold(
-      appBar: AppBar(title: const Text('Safety number')),
+      appBar: pageBar(title: const Text('Safety number')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -300,7 +301,7 @@ class _CompareScreenState extends State<CompareScreen> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Compare numbers')),
+      appBar: pageBar(title: const Text('Compare numbers')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [

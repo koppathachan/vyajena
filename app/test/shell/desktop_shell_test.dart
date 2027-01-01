@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:vyajena/app/arcade/sketch.dart';
 import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/tokens.dart';
@@ -282,7 +283,7 @@ void main() {
     expect(DividerTheme.of(rail).color!.a, 0);
     expect(
       tester
-          .widgetList<VerticalDivider>(find.byType(VerticalDivider))
+          .widgetList<SketchVerticalDivider>(find.byType(SketchVerticalDivider))
           .last
           .width,
       24,

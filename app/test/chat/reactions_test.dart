@@ -1,6 +1,7 @@
 // pet-reactions: Picking and showing reactions; The reactor's own pet.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme.dart';
@@ -206,12 +207,12 @@ void main() {
           ),
         )
         .map((c) => c.decoration)
-        .whereType<BoxDecoration>()
+        .whereType<ShapeDecoration>()
         .toList();
     expect(boxes, hasLength(2));
     expect(boxes.map((b) => b.color), everyElement(isNull));
     // Only the group she is in is marked.
-    expect(boxes.map((b) => b.border!.top.color == Colors.transparent), [
+    expect(boxes.map((b) => (b.shape as ArcadeBorder).color == Colors.transparent), [
       false,
       true,
     ]);

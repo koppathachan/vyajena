@@ -116,6 +116,8 @@ mod message_deletion;
 mod message_padding;
 #[path = "client/messaging.rs"]
 mod messaging;
+#[path = "client/missing_dm.rs"]
+mod missing_dm;
 #[path = "client/mls_storage.rs"]
 mod mls_storage;
 #[path = "client/moderation.rs"]

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/text_box.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
@@ -52,7 +53,7 @@ class _ApproveLinkScreenState extends State<ApproveLinkScreen> {
   Widget build(BuildContext context) {
     final approval = _approval;
     return Scaffold(
-      appBar: AppBar(title: const Text('Link a new device')),
+      appBar: pageBar(title: const Text('Link a new device')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

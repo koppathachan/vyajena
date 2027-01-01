@@ -124,7 +124,36 @@ pub enum StoreError {
     Inconsistent(String),
 }
 
+/// Whether SQLite could not use the database at that moment, which says nothing
+/// about what was being stored: the file is locked by the OS (iOS Data
+/// Protection) or by another connection, or the disk is full.
+pub(crate) fn is_unavailable(error: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode;
+    matches!(
+        error.sqlite_error_code(),
+        Some(
+            ErrorCode::SystemIoFailure
+                | ErrorCode::CannotOpen
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::DiskFull
+        )
+    )
+}
+
 impl StoreError {
+    /// Whether the database could not be used at that moment: trying again later
+    /// can work, however often it failed (client-runtime: No envelope is skipped).
+    pub fn is_unavailable(&self) -> bool {
+        match self {
+            StoreError::Sqlite(error) | StoreError::Mls(MlsStorageError::Database(error)) => {
+                is_unavailable(error)
+            }
+            StoreError::Mls(MlsStorageError::Failed { unavailable }) => *unavailable,
+            _ => false,
+        }
+    }
+
     /// Whether this is a transient, retryable file-I/O failure rather than a real
     /// corruption or logic error — in practice the database file being
     /// momentarily unreadable because the OS has locked it (iOS Data Protection
@@ -138,7 +167,9 @@ impl StoreError {
     /// the locked-device case — SQLite reports the same primary code for a
     /// genuinely failing disk, and the `EPERM`-while-locked read is not reliably
     /// distinguishable by extended code. The engine therefore treats a persistent
-    /// I/O failure the same way: a quiet retry on each tick, never a link drop.
+    /// I/O failure the same way: a quiet retry on each tick, and no link drop
+    /// unless an envelope could not be processed (client-runtime: No envelope is
+    /// skipped).
     /// This is deliberate and matches the pre-change behaviour (a read error was
     /// already non-fatal and retried); a truly broken database does not stay
     /// hidden, because opening it (`Store::open`) and every write still surface
@@ -308,6 +339,7 @@ impl Db {
             return f();
         }
         let guard = self.writer.lock();
+        let outermost = guard.borrow().is_autocommit();
         guard
             .borrow()
             .execute_batch("SAVEPOINT store_tx")
@@ -322,10 +354,16 @@ impl Db {
             Ok(_) => "RELEASE store_tx",
             Err(_) => "ROLLBACK TO store_tx; RELEASE store_tx",
         };
-        guard
-            .borrow()
-            .execute_batch(end)
-            .map_err(|error| E::from(StoreError::from(error)))?;
+        let ended = guard.borrow().execute_batch(end);
+        if let Err(error) = ended {
+            // A commit that failed leaves the transaction open: later writes would
+            // join it and never reach the disk.
+            if outermost && !guard.borrow().is_autocommit() {
+                let _ = guard.borrow().execute_batch("ROLLBACK");
+            }
+            result?;
+            return Err(StoreError::from(error).into());
+        }
         result
     }
 }

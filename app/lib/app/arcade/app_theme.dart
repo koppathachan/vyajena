@@ -22,10 +22,26 @@ enum ThemeSounds {
   final String? receive;
 }
 
+/// The phone keeps a theme by its name here. `arcade` was the name of a former
+/// theme and must not be used again: who has it kept sees the default.
 enum AppTheme {
-  /// Pixel headings, hand-drawn crooked boxes, bobbing icons; yellow and
-  /// purple on navy and cream.
-  arcade('Arcade', ArcadeTokens.light, ArcadeTokens.dark, ThemeSounds.arcade),
+  /// The default: handwritten titles, every line drawn by hand, bobbing icons;
+  /// lavender.
+  lavender(
+    'A Lavender dream',
+    ArcadeTokens.lavenderLight,
+    ArcadeTokens.lavenderDark,
+    ThemeSounds.arcade,
+  ),
+
+  /// An arcade fighting game: pixel titles, ruled lines, bobbing icons, fire
+  /// behind the pages; royal blue, orange and gold, always dark.
+  arcadeMax(
+    'Arcade Max',
+    ArcadeTokens.arcadeMax,
+    ArcadeTokens.arcadeMax,
+    ThemeSounds.arcade,
+  ),
 
   /// No lines, only fills; nothing moves by itself, silent; green.
   calm(
@@ -45,10 +61,19 @@ enum AppTheme {
 
   const AppTheme(this.label, this.light, this.dark, this.sounds);
 
+  /// The default, also in place of a kept theme this version does not know.
+  static const AppTheme standard = lavender;
+
+  /// The theme kept as [name].
+  static AppTheme kept(String? name) => values.asNameMap()[name] ?? standard;
+
   final String label;
   final ArcadeTokens light;
   final ArcadeTokens dark;
   final ThemeSounds sounds;
+
+  /// Whether this theme is dark whatever the Auto, Light or Dark choice is.
+  bool get alwaysDark => identical(light, dark);
 
   ArcadeTokens tokens(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;

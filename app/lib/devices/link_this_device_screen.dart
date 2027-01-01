@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/page_bar.dart';
 import '../app/text_box.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
@@ -70,7 +71,7 @@ class _LinkThisDeviceScreenState extends State<LinkThisDeviceScreen> {
     final request = _request;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Link this device')),
+      appBar: pageBar(title: const Text('Link this device')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

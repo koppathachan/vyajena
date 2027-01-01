@@ -335,12 +335,7 @@ impl Engine {
         let group = match returned {
             Ok(group) => group,
             Err(error) => {
-                self.reload_group_in(&group_id)?;
-                self.step.own_commit = Some(own);
-                let effects = self.step.step(Input::OwnMergeFailed {
-                    error: error.to_string(),
-                });
-                return self.run_effects(effects).await;
+                return self.own_merge_failed(own, &error).await;
             }
         };
         tracing::info!(

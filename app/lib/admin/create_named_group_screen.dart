@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
@@ -83,7 +84,7 @@ class _CreateNamedGroupScreenState extends State<CreateNamedGroupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Create group')),
+    appBar: pageBar(title: const Text('Create group')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [

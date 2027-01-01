@@ -1674,9 +1674,13 @@ pub(crate) fn receive_application(
     else {
         return unreadable("it does not parse");
     };
+    store.mls().clear_fault();
     let processed = match group.process_message(store.mls(), message) {
         Ok(processed) => processed,
         Err(error) => {
+            if let Some(fault) = store.mls().fault() {
+                return Err(fault.into());
+            }
             tracing::debug!(server_seq = seq, %error, "decryption failed");
             return unreadable("it does not decrypt");
         }

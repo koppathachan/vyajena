@@ -13,6 +13,7 @@ ChatMessage msg(
   bool own = false,
   int at = 1,
   UserRef? from,
+  bool mentionsMe = false,
 }) => ChatMessage(
   id: id,
   chatId: 0,
@@ -22,7 +23,7 @@ ChatMessage msg(
   ownUser: own,
   body: ChatBody.text(text: text),
   mentions: const [],
-  mentionsMe: false,
+  mentionsMe: mentionsMe,
   acceptedAtMs: at,
   status: own ? const SendState.accepted() : null,
 );

@@ -3,6 +3,7 @@
 
 pub mod away;
 pub mod device;
+pub mod locked_files;
 pub mod members;
 pub mod mls;
 pub mod outdated;

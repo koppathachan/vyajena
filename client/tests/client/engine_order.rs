@@ -6,7 +6,7 @@ use std::time::Instant;
 use crate::support::step::{DM, Env, LOBBY, Step, connected, env, own_commit};
 use client::Event;
 use client::engine::step::{
-    Effect, EnvelopeKind, GroupRow, Input, JobFailure, JobSpec, MAX_COMMIT_APPLY_FAILURES,
+    Effect, EnvelopeKind, Failure, GroupRow, Input, JobFailure, JobSpec, MAX_COMMIT_APPLY_FAILURES,
     OwnOutcome, Rejection,
 };
 
@@ -26,8 +26,22 @@ fn applied(state: &mut Step, seq: u64, welcome: bool, outcome: Result<(), String
         group_id: LOBBY.to_vec(),
         server_seq: seq,
         welcome,
-        outcome,
+        outcome: outcome.map_err(refused),
     })
+}
+
+fn refused(reason: String) -> Failure {
+    Failure {
+        reason,
+        store_unavailable: false,
+    }
+}
+
+fn unavailable() -> Failure {
+    Failure {
+        reason: "locked".into(),
+        store_unavailable: true,
+    }
 }
 
 // spec: message-delivery/ordered-delivery-and-catch-up
@@ -287,7 +301,7 @@ fn an_own_commit_that_will_not_merge_is_retried_after_a_reconnect_then_stalls() 
     for _ in 1..MAX_COMMIT_APPLY_FAILURES {
         assert_eq!(
             state.step(Input::OwnMergeFailed {
-                error: "locked".into()
+                failure: refused("locked".into())
             }),
             vec![Effect::Redeliver]
         );
@@ -296,7 +310,7 @@ fn an_own_commit_that_will_not_merge_is_retried_after_a_reconnect_then_stalls() 
     let reason = "could not apply an own update: locked".to_owned();
     assert_eq!(
         state.step(Input::OwnMergeFailed {
-            error: "locked".into()
+            failure: refused("locked".into())
         }),
         vec![
             Effect::ClearPending {
@@ -316,4 +330,34 @@ fn an_own_commit_that_will_not_merge_is_retried_after_a_reconnect_then_stalls() 
         ]
     );
     assert!(state.own_commit.is_none());
+}
+
+// spec: client-runtime/no-envelope-is-skipped
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn tries_while_the_database_is_unavailable_never_count() {
+    let mut state = connected(Instant::now());
+    for welcome in [false, true] {
+        for _ in 0..MAX_COMMIT_APPLY_FAILURES * 2 {
+            let effects = state.step(Input::Applied {
+                group_id: LOBBY.to_vec(),
+                server_seq: 4,
+                welcome,
+                outcome: Err(unavailable()),
+            });
+            assert_eq!(effects, vec![Effect::Redeliver]);
+        }
+    }
+    assert!(state.apply_failures.is_empty());
+
+    let mut own = own_commit("rotate", LOBBY);
+    own.accepted = Some(6);
+    state.own_commit = Some(own);
+    for _ in 0..MAX_COMMIT_APPLY_FAILURES * 2 {
+        let effects = state.step(Input::OwnMergeFailed {
+            failure: unavailable(),
+        });
+        assert_eq!(effects, vec![Effect::Redeliver]);
+    }
+    assert!(state.own_commit.is_some());
 }

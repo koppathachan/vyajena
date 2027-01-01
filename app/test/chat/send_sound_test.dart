@@ -28,7 +28,7 @@ class FakeSendSound implements SendSound {
 /// and lands in the group chat where the composer lives.
 Future<FakeSendSound> _openChat(
   WidgetTester tester, {
-  AppTheme theme = AppTheme.arcade,
+  AppTheme theme = AppTheme.standard,
 }) async {
   final fake = FakeCoreService(storedUser: alice);
   final sound = FakeSendSound();
@@ -54,8 +54,10 @@ Future<void> _sendText(WidgetTester tester, String text) async {
 
 void main() {
   group('sounds follow the theme', () {
-    test('Arcade and Bouncy Balls have their own sounds, Calm none', () {
-      expect(AppTheme.arcade.sounds, ThemeSounds.arcade);
+    test('Lavender and Arcade Max share a pair, Bouncy Balls has its own, '
+        'Calm none', () {
+      expect(AppTheme.lavender.sounds, ThemeSounds.arcade);
+      expect(AppTheme.arcadeMax.sounds, ThemeSounds.arcade);
       expect(AppTheme.bouncy.sounds, ThemeSounds.bouncy);
       expect(AppTheme.calm.sounds, ThemeSounds.none);
       expect(ThemeSounds.none.send, isNull);
@@ -68,7 +70,7 @@ void main() {
       );
       await controller.restore();
       expect(controller.sounds, ThemeSounds.none);
-      await controller.chooseTheme(AppTheme.arcade);
+      await controller.chooseTheme(AppTheme.arcadeMax);
       expect(controller.sounds, ThemeSounds.arcade);
       controller.dispose();
     });

@@ -28,7 +28,10 @@ import '../members/member.dart';
 import '../members/readd_questions.dart';
 import '../pet/member_pet_indicator.dart';
 import '../app/arcade/balls.dart';
+import '../app/arcade/cabinet.dart';
+import '../app/arcade/chain.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/push_button.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import '../app/theme.dart';
@@ -417,6 +420,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       key: ValueKey('chat-pet-${chat.chatId}'),
       core: widget.core,
       pet: pet,
+      walks: true,
     );
     if (trailing == null) return indicator;
     return Row(
@@ -433,7 +437,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (chat.unseenMentions > 0)
         Badge(
           key: ValueKey('chat-mentions-${chat.chatId}'),
-          label: Text('${chat.unseenMentions}'),
+          label: CountText(chat.unseenMentions),
           child: const Icon(Icons.alternate_email),
         ),
       if (chat.unread > 0)
@@ -441,7 +445,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           of: chat.unread,
           child: Badge(
             key: ValueKey('chat-unread-${chat.chatId}'),
-            label: Text('${chat.unread}'),
+            backgroundColor: context.arcade.cabinet ? Colors.transparent : null,
+            textColor: context.arcade.cabinet ? scheme.primary : null,
+            textStyle: context.arcade.cabinet
+                ? const TextStyle(fontFamily: pixelFont, fontSize: 12)
+                : null,
+            label: CountText(chat.unread),
           ),
         ),
     ];
@@ -588,6 +597,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: 'group-${chat.chatId}',
           radius: rowRadius,
           muted: closed,
+          burns: true,
         ),
       ),
       ChatKindInfo_Channel(:final name, :final archived) => (
@@ -600,6 +610,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: 'channel-${chat.chatId}',
           radius: rowRadius,
           muted: archived,
+          burns: true,
         ),
       ),
       ChatKindInfo_Dm(:final peer, :final closed) => (
@@ -616,6 +627,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           seed: peer.username,
           radius: rowRadius,
           muted: closed,
+          burns: true,
         ),
       ),
     };
@@ -844,11 +856,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
       appBar: shellAppBar(widget.core, title: 'Chats'),
       floatingActionButton: ArcadeFloat(
         distance: 4,
-        child: FloatingActionButton(
+        child: PageAction(
           key: const Key('new-chat-fab'),
+          icon: Icons.add,
+          picture: PixelPicture.plus,
           tooltip: 'New chat',
           onPressed: _showNewMenu,
-          child: const Icon(Icons.add),
         ),
       ),
       // Pull down to retry the connection at once (connect-feedback D2);
@@ -873,6 +886,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               );
             }
             return ListView.builder(
+              padding: underChain(context),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: leading + _chats.length,
               itemBuilder: (context, index) {

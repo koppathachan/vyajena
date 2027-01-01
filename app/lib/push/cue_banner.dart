@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import 'notification_service.dart';
@@ -95,10 +96,19 @@ class _Banner extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
     child: Material(
       elevation: context.arcade.calm != null ? 0 : 6,
-      borderRadius: BorderRadius.circular(12),
+      shape: context.arcade.lineless
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+          : ArcadeBorder(
+              color: context.arcade.border,
+              width: context.arcade.lineWidth,
+              rough: context.arcade.rough,
+              seed: 53,
+            ),
       color: Theme.of(context).colorScheme.inverseSurface,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        customBorder: context.arcade.lineless
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+            : null,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

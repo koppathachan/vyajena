@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/page_bar.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
@@ -104,7 +105,7 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
   Widget build(BuildContext context) {
     final admins = _admins;
     return Scaffold(
-      appBar: AppBar(title: const Text('Server admins')),
+      appBar: pageBar(title: const Text('Server admins')),
       floatingActionButton: admins == null
           ? null
           : FloatingActionButton.extended(

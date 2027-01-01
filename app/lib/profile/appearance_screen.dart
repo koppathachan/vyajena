@@ -8,6 +8,7 @@ import '../app/arcade/app_theme.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
+import '../app/page_bar.dart';
 import '../app/theme_mode.dart';
 
 /// What the app calls [mode].
@@ -26,7 +27,7 @@ class AppearanceScreen extends StatelessWidget {
     final controller = ThemeModeScope.maybeOf(context);
     final heading = Theme.of(context).textTheme.titleSmall;
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageBar(
         key: const Key('appearance-screen'),
         title: const Text('Appearance'),
       ),
@@ -53,20 +54,46 @@ class AppearanceScreen extends StatelessWidget {
                 const SizedBox(height: 24),
                 Text('Light or dark', style: heading),
                 const SizedBox(height: 8),
-                ValueListenableBuilder<ThemeMode>(
-                  valueListenable: controller,
-                  builder: (context, mode, _) => _Choices<ThemeMode>(
-                    key: const Key('theme-mode'),
-                    values: ThemeMode.values,
-                    chosen: mode,
-                    label: themeModeLabel,
-                    picture: (m) => Icon(switch (m) {
-                      ThemeMode.system => Icons.brightness_auto_outlined,
-                      ThemeMode.light => Icons.light_mode_outlined,
-                      ThemeMode.dark => Icons.dark_mode_outlined,
-                    }),
-                    onChosen: (m) => unawaited(controller.choose(m)),
-                  ),
+                ValueListenableBuilder<AppTheme>(
+                  valueListenable: controller.theme,
+                  builder: (context, theme, _) => theme.alwaysDark
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '${theme.label} is always dark.',
+                              key: const Key('always-dark'),
+                            ),
+                            const SizedBox(height: 24),
+                            ValueListenableBuilder<bool>(
+                              valueListenable: controller.movingBackground,
+                              builder: (context, on, _) => SwitchListTile(
+                                key: const Key('moving-background'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Moving fire and chain'),
+                                value: on,
+                                onChanged: (on) =>
+                                    unawaited(controller.moveBackground(on)),
+                              ),
+                            ),
+                          ],
+                        )
+                      : ValueListenableBuilder<ThemeMode>(
+                          valueListenable: controller,
+                          builder: (context, mode, _) => _Choices<ThemeMode>(
+                            key: const Key('theme-mode'),
+                            values: ThemeMode.values,
+                            chosen: mode,
+                            label: themeModeLabel,
+                            picture: (m) => Icon(switch (m) {
+                              ThemeMode.system =>
+                                Icons.brightness_auto_outlined,
+                              ThemeMode.light => Icons.light_mode_outlined,
+                              ThemeMode.dark => Icons.dark_mode_outlined,
+                            }),
+                            onChosen: (m) => unawaited(controller.choose(m)),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -75,7 +102,8 @@ class AppearanceScreen extends StatelessWidget {
 }
 
 String _themeDetail(AppTheme theme) => switch (theme) {
-  AppTheme.arcade => 'Pixel headings, hand-drawn boxes, sounds',
+  AppTheme.lavender => 'Lavender, all drawn by hand, sounds',
+  AppTheme.arcadeMax => 'Pixel titles, fire, a power ball, sounds',
   AppTheme.calm => 'No lines, no motion, silent',
   AppTheme.bouncy => 'Round and see-through, moving balls, sounds',
 };
@@ -144,6 +172,7 @@ class _ThemeSwatch extends StatelessWidget {
     decoration: sketchBox(
       fill: tokens.bg,
       border: tokens.border,
+      width: tokens.lineWidth,
       rough: tokens.rough,
       radius: tokens.lineless ? 22 : null,
       seed: 31,

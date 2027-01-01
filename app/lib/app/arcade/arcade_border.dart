@@ -286,30 +286,39 @@ class SketchEdgeBorder extends ShapeBorder {
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
       Path()..addRect(dimensions.resolve(textDirection).deflateRect(rect));
 
+  /// The line along a horizontal edge, tilted inside the box.
+  (Offset, Offset) _edge(Rect rect, {required bool atTop}) {
+    final (from, to) = sketchSlope(atTop ? seed : seed + 7, rough);
+    final y = atTop ? rect.top + width / 2 : rect.bottom - width / 2;
+    final way = atTop ? 1 : -1;
+    return (
+      Offset(rect.left, y + from * way),
+      Offset(rect.right, y + to * way),
+    );
+  }
+
+  /// The fill ends at the line, so nothing shows past a tilted one.
   @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
-      Path()..addRect(rect);
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    if (rough == 0 || !(top || bottom)) return Path()..addRect(rect);
+    final (a, b) = top
+        ? _edge(rect, atTop: true)
+        : (rect.topLeft, rect.topRight);
+    final (c, d) = bottom
+        ? _edge(rect, atTop: false)
+        : (rect.bottomLeft, rect.bottomRight);
+    return Path()..addPolygon([a, b, d, c], true);
+  }
 
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    final w = rect.width.round();
-    if (top) {
-      final y = rect.top + width / 2;
+    for (final (on, atTop) in [(top, true), (bottom, false)]) {
+      if (!on) continue;
+      final (from, to) = _edge(rect, atTop: atTop);
       paintSketchStroke(
         canvas,
-        [Offset(rect.left, y), Offset(rect.right, y)],
-        seed * 31 + w,
-        color: color,
-        width: width,
-        rough: rough,
-      );
-    }
-    if (bottom) {
-      final y = rect.bottom - width / 2;
-      paintSketchStroke(
-        canvas,
-        [Offset(rect.left, y), Offset(rect.right, y)],
-        seed * 31 + w + 7,
+        [from, to],
+        seed * 31 + rect.width.round() + (atTop ? 0 : 7),
         color: color,
         width: width,
         rough: rough,

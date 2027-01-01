@@ -11,7 +11,7 @@ share sheet → ShareViewController → App Group (SharedFolder) → vyajena-sha
 - The extension holds **no key** and has no keychain group: it hands over the raw
   item, and the app encrypts and sends.
 - iOS has no supported call for a share extension to open its app. When the open
-  fails, the sheet says "Open Vyajena to finish" and the app takes the item the
+  fails, the sheet says "Open Vya to finish" and the app takes the item the
   next time it comes to the front.
 - The App Group id is in `SharedFolder.swift` and in the entitlements of the app
   and the extension; the URL scheme is in `ShareViewController.swift` and

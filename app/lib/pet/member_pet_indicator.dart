@@ -1,15 +1,17 @@
 // app-ui: Other members' pets show in lists (change
 // `activity-pet-visible-to-others`). A member's pet as a small indicator: the
-// species sprite inside a ring tinted by the coarse band, moving with it, but
+// species sprite on a patch tinted by the coarse band, moving with it, but
 // only for a member who shares their pet (change `pet-optin-sharing`); without
 // that, just the sprite at rest. Never the fullness or any count.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../core/core_service.dart';
 import 'pet_sprite_view.dart';
+import 'walking_pet.dart';
 
-/// The ring colour for [band].
+/// The tint for [band].
 Color petBandColor(PetBand band) => switch (band) {
   PetBand.healthy => const Color(0xFF2E9E5B),
   PetBand.hungry => const Color(0xFFE0A030),
@@ -36,6 +38,9 @@ PetAnimation petRestingAnimation(PetBand band) => switch (band) {
   PetBand.dead => PetAnimation.sleeping,
 };
 
+/// How much wider a pet's place is when it walks.
+const double petWalkRoom = 20;
+
 /// Another member's pet, [size] logical pixels square.
 class MemberPetIndicator extends StatefulWidget {
   const MemberPetIndicator({
@@ -43,11 +48,15 @@ class MemberPetIndicator extends StatefulWidget {
     required this.core,
     required this.pet,
     this.size = 28,
+    this.walks = false,
   });
 
   final CoreService core;
   final MemberPetView pet;
   final double size;
+
+  /// Whether it walks to and fro under Arcade Max (at the end of a row).
+  final bool walks;
 
   @override
   State<MemberPetIndicator> createState() => _MemberPetIndicatorState();
@@ -74,35 +83,47 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
     final pet = widget.pet;
     final band = pet.band;
     final dead = band == PetBand.dead;
-    final sprite = PetSpriteView(
-      sprite: _spriteFor(pet),
-      size: widget.size * 0.78,
-      animate: band != null && !dead,
-    );
+    final size = widget.size * 0.78;
+    final drawn = _spriteFor(pet);
+    // Arcade Max: a pet that is well, or says nothing of its state, walks.
+    final walks =
+        widget.walks &&
+        context.arcade.cabinet &&
+        (band == null || band == PetBand.healthy);
+    final width = walks ? widget.size + petWalkRoom : widget.size;
+    final sprite = walks
+        ? WalkingPet(
+            width: width,
+            size: size,
+            phase: floatPhase(pet.name),
+            pet: (moves) =>
+                PetSpriteView(sprite: drawn, size: size, animate: moves),
+          )
+        : PetSpriteView(
+            sprite: drawn,
+            size: size,
+            animate: band != null && !dead,
+          );
     if (band == null) {
       return Semantics(
         label: pet.name,
         child: SizedBox(
-          width: widget.size,
+          width: width,
           height: widget.size,
           child: Center(child: sprite),
         ),
       );
     }
-    final colour = petBandColor(band);
+    final tint = petBandColor(band).withValues(alpha: 0.18);
     return Semantics(
       label: '${pet.name}, ${petBandLabel(band)}',
       child: Container(
-        width: widget.size,
+        width: width,
         height: widget.size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: colour.withValues(alpha: 0.18),
-          border: context.arcade.calm != null
-              ? null
-              : Border.all(color: colour, width: 1.5),
-        ),
+        decoration: context.arcade.lineless
+            ? BoxDecoration(shape: BoxShape.circle, color: tint)
+            : BoxDecoration(color: tint),
         child: dead ? Opacity(opacity: 0.5, child: sprite) : sprite,
       ),
     );
