@@ -8,7 +8,7 @@
 
 ## 2. Store text
 
-- [x] 2.1 `app/store/listing.md`: a proposed listing, marked as such.
+- [x] 2.1 `app/store/listing.md`: the new store text, approved by the owner.
 
 ## 3. Checks
 

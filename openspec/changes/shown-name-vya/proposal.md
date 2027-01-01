@@ -10,7 +10,7 @@ keeps its account, keys and chats.
   text in the app say "Vya".
 - The release check expects "Vya".
 - The spec says what the app calls itself, and which names must never change.
-- `app/store/listing.md` gets a **proposed** store text. The owner has not approved it.
+- `app/store/listing.md` gets a new store text, approved by the owner.
 
 ## Capabilities
 

@@ -5,9 +5,6 @@ The text the owner pastes into Play Console and App Store Connect. English
 listing is seen only by invited testers; it is written to stand for a public
 listing later.
 
-> **Proposal, not approved by the owner:** everything from here to "Age rating
-> answers". Do not paste it into a store before they have said yes.
-
 ## Both stores
 
 - **Name (≤ 30 characters):** Vya: Private Encrypted Chat

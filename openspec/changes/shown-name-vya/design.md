@@ -62,4 +62,4 @@ None. An update replaces the label. Going back shows the old one again.
 
 ## Open Questions
 
-1. The store name, subtitle and description in `app/store/listing.md` are a proposal.
+None. The owner approved the store text in `app/store/listing.md` on 2027-01-01.
