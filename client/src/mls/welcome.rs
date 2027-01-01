@@ -51,9 +51,13 @@ impl OpenedWelcome {
     /// Opens `welcome`, leaving the store as it was. A Welcome that cannot be
     /// used uses its KeyPackage up.
     pub fn open(store: &Store, welcome: Welcome) -> Result<Self, OpenError> {
+        store.mls().clear_fault();
         match store.transaction(|| match Self::build(store.mls(), welcome) {
             Ok(opened) => Err(Undo::Opened(Box::new(opened))),
-            Err(why) => Ok(why),
+            Err(why) => store
+                .mls()
+                .fault()
+                .map_or(Ok(why), |error| Err(Undo::Store(error))),
         }) {
             Ok(why) => Err(OpenError::Unusable(why)),
             Err(Undo::Opened(opened)) => Ok(*opened),

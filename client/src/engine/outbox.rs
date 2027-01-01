@@ -244,6 +244,7 @@ impl Engine {
         if !self.step.idle() {
             return Ok(());
         }
+        self.load_missing()?;
         let waiting: Vec<StoredMessage> = self
             .store()
             .outgoing_in_flight()?
@@ -502,7 +503,7 @@ impl Engine {
         let bytes = match encrypted {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.reload_group_in(group_id)?;
+                self.reload_group_in(group_id);
                 return Err(error);
             }
         };

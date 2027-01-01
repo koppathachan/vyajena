@@ -11,7 +11,8 @@
 //! named.
 
 use super::{
-    Effect, EnvelopeKind, JobFailure, MAX_COMMIT_APPLY_FAILURES, Sequenced, State, refuse_welcome,
+    Effect, EnvelopeKind, Failure, JobFailure, MAX_COMMIT_APPLY_FAILURES, Sequenced, State,
+    refuse_welcome,
 };
 
 /// A group's stored progress.
@@ -106,7 +107,7 @@ impl<J, E: Sequenced> State<J, E> {
         group_id: Vec<u8>,
         server_seq: u64,
         welcome: bool,
-        outcome: Result<(), String>,
+        outcome: Result<(), Failure>,
     ) -> Vec<Effect<J, E>> {
         let key = (group_id, server_seq);
         let error = match outcome {
@@ -114,7 +115,16 @@ impl<J, E: Sequenced> State<J, E> {
                 self.apply_failures.remove(&key);
                 return Vec::new();
             }
-            Err(error) => error,
+            Err(failure) if failure.store_unavailable => {
+                tracing::warn!(
+                    server_seq,
+                    welcome,
+                    error = %failure.reason,
+                    "the database could not be used; an envelope will be delivered again"
+                );
+                return vec![Effect::Redeliver];
+            }
+            Err(failure) => failure.reason,
         };
         let failures = self.apply_failures.entry(key.clone()).or_default();
         *failures += 1;
@@ -212,10 +222,16 @@ impl<J, E: Sequenced> State<J, E> {
     /// it would leave this device a commit behind with a pending commit that
     /// blocks every send in the group. Try again after a reconnect, until
     /// [`MAX_COMMIT_APPLY_FAILURES`]; then stall the group.
-    pub(super) fn own_merge_failed(&mut self, error: &str) -> Vec<Effect<J, E>> {
+    pub(super) fn own_merge_failed(&mut self, failure: &Failure) -> Vec<Effect<J, E>> {
         let Some(own) = self.own_commit.as_mut() else {
             return Vec::new();
         };
+        let error = &failure.reason;
+        if failure.store_unavailable {
+            tracing::warn!(%error, "the database could not be used to merge the own commit");
+            own.sent = false;
+            return vec![Effect::Redeliver];
+        }
         own.merge_failures += 1;
         tracing::warn!(
             failures = own.merge_failures,

@@ -14,6 +14,8 @@ pub mod welcome;
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::OpenMlsProvider;
 
+use crate::store::StoreError;
+
 pub use group::{CIPHERSUITE, MlsError};
 pub use storage::{EncryptedStorage, MlsStorageError, STORAGE_KEY_LEN};
 
@@ -35,6 +37,19 @@ impl MlsProvider {
             crypto: RustCrypto::default(),
             storage,
         }
+    }
+
+    /// Forgets earlier database failures; see [`MlsProvider::fault`].
+    pub(crate) fn clear_fault(&self) {
+        self.storage.clear_fault();
+    }
+
+    /// The database failure under an OpenMLS call since
+    /// [`MlsProvider::clear_fault`], if any. Ask for it whenever OpenMLS refuses
+    /// something: a failed read can look like a message that does not decrypt
+    /// (client-runtime: No envelope is skipped).
+    pub(crate) fn fault(&self) -> Option<StoreError> {
+        self.storage.fault().map(StoreError::from)
     }
 
     /// The same provider writing to the staged rejoin's own table: a group

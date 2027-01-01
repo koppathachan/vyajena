@@ -1005,7 +1005,7 @@ impl Engine {
         match staged {
             Ok(staged) => Ok(staged),
             Err(error) => {
-                self.reload_group_in(group_id).map_err(ClientError::from)?;
+                self.reload_group_in(group_id);
                 Err(error.into())
             }
         }
