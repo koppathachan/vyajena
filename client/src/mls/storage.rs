@@ -18,16 +18,19 @@
 //! same key-value shape over a `HashMap`. Unlike it, this provider refuses to
 //! store signature key pairs: the MLS signature key lives only in the key store.
 
+use std::sync::Arc;
+
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use openmls_traits::storage::{CURRENT_VERSION, StorageProvider, traits};
-use rusqlite::{OptionalExtension, params};
+use parking_lot::Mutex;
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::Sha256;
 
-use crate::store::Db;
+use crate::store::{Db, is_unavailable};
 
 /// Length of the storage key kept in the key store.
 pub const STORAGE_KEY_LEN: usize = 32;
@@ -62,6 +65,12 @@ pub enum MlsStorageError {
     /// store only.
     #[error("signature keys are never written to the database")]
     SignatureKeyRefused,
+    /// The database failed under an OpenMLS call, whose own error hides it.
+    #[error("the database failed while OpenMLS used it")]
+    Failed {
+        /// Whether the database could not be used at that moment.
+        unavailable: bool,
+    },
 }
 
 type Result<T> = std::result::Result<T, MlsStorageError>;
@@ -185,6 +194,13 @@ pub struct EncryptedStorage {
     db: Db,
     cipher: Cipher,
     table: Table,
+    fault: Arc<Mutex<Option<Fault>>>,
+}
+
+/// How the database failed since [`EncryptedStorage::clear_fault`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fault {
+    unavailable: bool,
 }
 
 impl std::fmt::Debug for EncryptedStorage {
@@ -202,6 +218,7 @@ impl EncryptedStorage {
             db,
             cipher: Cipher::new(storage_key),
             table: Table::Live,
+            fault: Arc::default(),
         };
         storage.check_key()?;
         Ok(storage)
@@ -213,13 +230,39 @@ impl EncryptedStorage {
             db: self.db.clone(),
             cipher: self.cipher.clone(),
             table: Table::StagedRejoin,
+            fault: Arc::clone(&self.fault),
         }
+    }
+
+    /// Runs `f` on the database and remembers a failure: OpenMLS reports some
+    /// as a message that does not decrypt, or not at all.
+    fn sql<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+        self.db.with(f).map_err(|error| {
+            let mut fault = self.fault.lock();
+            *fault = Some(Fault {
+                unavailable: is_unavailable(&error) || fault.is_some_and(|f| f.unavailable),
+            });
+            MlsStorageError::Database(error)
+        })
+    }
+
+    /// Forgets earlier failures. Call it before the work [`Self::fault`] is
+    /// asked about.
+    pub(super) fn clear_fault(&self) {
+        *self.fault.lock() = None;
+    }
+
+    /// The database failure since [`Self::clear_fault`], if any.
+    pub(super) fn fault(&self) -> Option<MlsStorageError> {
+        self.fault.lock().map(|fault| MlsStorageError::Failed {
+            unavailable: fault.unavailable,
+        })
     }
 
     /// Moves every staged row into `mls_storage`. Run it in the transaction that
     /// deleted the group they replace.
     pub(crate) fn adopt_staged(&self) -> Result<()> {
-        self.db.with(|conn| {
+        self.sql(|conn| {
             conn.execute(
                 "INSERT INTO mls_storage (slot, value)
                  SELECT slot, value FROM mls_staged_rejoin WHERE true
@@ -232,8 +275,7 @@ impl EncryptedStorage {
 
     /// Forgets the staged group: its commit was refused.
     pub(crate) fn discard_staged(&self) -> Result<()> {
-        self.db
-            .with(|conn| conn.execute("DELETE FROM mls_staged_rejoin", []))?;
+        self.sql(|conn| conn.execute("DELETE FROM mls_staged_rejoin", []))?;
         Ok(())
     }
 
@@ -250,7 +292,7 @@ impl EncryptedStorage {
     }
 
     fn get_raw(&self, slot: &[u8]) -> Result<Option<Vec<u8>>> {
-        let stored: Option<Vec<u8>> = self.db.with(|conn| {
+        let stored: Option<Vec<u8>> = self.sql(|conn| {
             conn.query_row(self.table.select(), params![slot], |row| row.get(0))
                 .optional()
         })?;
@@ -261,8 +303,7 @@ impl EncryptedStorage {
 
     fn put_raw(&self, slot: &[u8], plaintext: &[u8]) -> Result<()> {
         let sealed = self.cipher.seal(slot, plaintext)?;
-        self.db
-            .with(|conn| conn.execute(self.table.upsert(), params![slot, sealed]))?;
+        self.sql(|conn| conn.execute(self.table.upsert(), params![slot, sealed]))?;
         Ok(())
     }
 
@@ -285,8 +326,7 @@ impl EncryptedStorage {
 
     fn del(&self, label: &[u8], key: &impl Serialize) -> Result<()> {
         let slot = self.slot(label, key)?;
-        self.db
-            .with(|conn| conn.execute(self.table.delete(), params![slot]))?;
+        self.sql(|conn| conn.execute(self.table.delete(), params![slot]))?;
         Ok(())
     }
 

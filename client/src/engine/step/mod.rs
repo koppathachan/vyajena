@@ -69,10 +69,20 @@ pub const PENDING_LINK_POLL: Duration = Duration::from_secs(1);
 /// received, before the group counts as wedged (change `fix-device-send-wedge`).
 pub const WEDGE_GRACE: Duration = Duration::from_secs(5);
 
-/// client-runtime: No commit is skipped. How many times the core tries to apply
-/// the same envelope (or merge its own accepted commit) before it stalls the
-/// group and recovers it with a re-add.
+/// client-runtime: No envelope is skipped. How many times the core tries to
+/// apply the same envelope (or merge its own accepted commit) before it stalls
+/// the group and recovers it with a re-add. Tries while the database could not be
+/// used do not count.
 pub const MAX_COMMIT_APPLY_FAILURES: u32 = 3;
+
+/// Why an envelope or the own commit could not be applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub reason: String,
+    /// The database could not be used at that moment (an iPhone locks its file
+    /// with the screen), which says nothing about the envelope.
+    pub store_unavailable: bool,
+}
 
 /// What an envelope carries, as far as ordering goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,7 +264,7 @@ pub enum Input<E> {
         group_id: Vec<u8>,
         server_seq: u64,
         welcome: bool,
-        outcome: Result<(), String>,
+        outcome: Result<(), Failure>,
     },
     /// A send result for `msg_id` (only the own commit's is decided here).
     OwnResult {
@@ -264,7 +274,7 @@ pub enum Input<E> {
     /// The rejected own commit's staged state was cleared.
     OwnRejected(Rejection),
     /// Merging the accepted own commit failed; the shell put the commit back.
-    OwnMergeFailed { error: String },
+    OwnMergeFailed { failure: Failure },
     /// The server says a device asks to be back in a group. `standing`: what
     /// this device's own copy says of it; `seen`: its leaf key there.
     RejoinNotice {
@@ -466,7 +476,7 @@ impl<J, E: Sequenced> State<J, E> {
             } => self.applied(group_id, server_seq, welcome, outcome),
             Input::OwnResult { msg_id, outcome } => self.own_result(msg_id, outcome),
             Input::OwnRejected(rejection) => self.own_rejected(rejection),
-            Input::OwnMergeFailed { error } => self.own_merge_failed(&error),
+            Input::OwnMergeFailed { failure } => self.own_merge_failed(&failure),
             Input::RejoinNotice {
                 notice,
                 standing,
