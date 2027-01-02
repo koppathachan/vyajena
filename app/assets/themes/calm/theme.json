@@ -15,7 +15,8 @@
     "sent": "none",
     "received": "none",
     "card": "polaroid",
-    "petState": "tint"
+    "petState": "tint",
+    "games": "chip"
   },
   "switches": {"askew": false, "petsWalk": false, "movesByItself": false},
   "sizes": {"lineWidth": 1, "radius": 16, "avatar": 20},

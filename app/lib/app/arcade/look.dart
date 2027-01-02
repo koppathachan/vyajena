@@ -64,6 +64,15 @@ enum SentLook { none, powerBall, bounce }
 /// How a message of someone else comes in.
 enum ReceivedLook { none, slide, bounce }
 
+/// What a game going on in a chat is shown as above the chat.
+enum GamesLook {
+  /// A chip.
+  chip,
+
+  /// A sign that hangs from the chain under the top bar.
+  hangingSign,
+}
+
 /// How another member's pet shows its state.
 enum PetStateLook {
   /// A tint behind the pet.
@@ -189,6 +198,7 @@ class Look {
     required this.received,
     required this.card,
     required this.petState,
+    required this.games,
     required this.askew,
     required this.petsWalk,
     required this.movesByItself,
@@ -220,6 +230,7 @@ class Look {
   final ReceivedLook received;
   final CardLook card;
   final PetStateLook petState;
+  final GamesLook games;
 
   /// Whether icons and buttons are set a little askew.
   final bool askew;

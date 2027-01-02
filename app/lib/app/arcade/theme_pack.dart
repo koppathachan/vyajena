@@ -119,6 +119,7 @@ Look _look(_Fields pack) {
     received: parts.part('received', ReceivedLook.values),
     card: parts.part('card', CardLook.values),
     petState: parts.part('petState', PetStateLook.values),
+    games: parts.part('games', GamesLook.values),
     askew: switches.flag('askew'),
     petsWalk: switches.flag('petsWalk'),
     movesByItself: switches.flag('movesByItself'),

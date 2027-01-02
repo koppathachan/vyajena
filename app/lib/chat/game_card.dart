@@ -28,6 +28,7 @@ import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
 import 'game_exit.dart';
+import 'game_sign.dart';
 import 'send_sound.dart';
 
 /// What the pinned bar shows while own games wait for the chat's hidden game
@@ -387,9 +388,53 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
     await _reload();
   }
 
+  Future<void> _retrySetup() async {
+    await widget.core.retryGameSetup(widget.chatId);
+    await _reload();
+  }
+
+  /// The own game that waits for its setup or failed it.
+  Widget _setupEntry({required bool hang}) {
+    final failed = _setup == GameSetupView.failed;
+    final key = Key(failed ? 'game-setup-failed' : 'game-setting-up');
+    final icon = failed ? Icons.error_outline : Icons.hourglass_top;
+    final text = failed ? gameSetupFailedText : gameSettingUpText;
+    if (hang) {
+      return HangingSign(
+        key: key,
+        icon: icon,
+        label: text,
+        onPressed: failed ? _retrySetup : null,
+        onRemoved: _dropSetup,
+        removeTooltip: failed ? 'Delete' : 'Cancel game',
+      );
+    }
+    if (failed) {
+      return InputChip(
+        key: key,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        avatar: Icon(icon, size: 15),
+        label: Text(text),
+        onPressed: _retrySetup,
+        onDeleted: _dropSetup,
+      );
+    }
+    return Chip(
+      key: key,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      avatar: Icon(icon, size: 15),
+      label: Text(text),
+      deleteButtonTooltipMessage: 'Cancel game',
+      onDeleted: _dropSetup,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = widget.core.user.value?.username;
+    final hang = context.look.games == GamesLook.hangingSign;
     final show = [
       for (final id in _ids)
         if (_views[gameHex(id)] case final view?)
@@ -405,36 +450,19 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
       width: double.infinity,
       // Transparent so the chips float over the conversation background.
       color: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: hang
+          ? const EdgeInsets.only(bottom: 6)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      // Signs hang in the middle, where the chain does.
+      alignment: hang ? Alignment.topCenter : null,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        padding: hang ? const EdgeInsets.symmetric(horizontal: 12) : null,
+        clipBehavior: hang ? Clip.none : Clip.hardEdge,
         child: Row(
           children: [
-            if (_setup == GameSetupView.settingUp) ...[
-              Chip(
-                key: const Key('game-setting-up'),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: const Icon(Icons.hourglass_top, size: 15),
-                label: const Text(gameSettingUpText),
-                deleteButtonTooltipMessage: 'Cancel game',
-                onDeleted: _dropSetup,
-              ),
-              const SizedBox(width: 6),
-            ],
-            if (_setup == GameSetupView.failed) ...[
-              InputChip(
-                key: const Key('game-setup-failed'),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: const Icon(Icons.error_outline, size: 15),
-                label: const Text(gameSetupFailedText),
-                onPressed: () async {
-                  await widget.core.retryGameSetup(widget.chatId);
-                  await _reload();
-                },
-                onDeleted: _dropSetup,
-              ),
+            if (_setup != GameSetupView.none) ...[
+              _setupEntry(hang: hang),
               const SizedBox(width: 6),
             ],
             for (final (id, view) in show) ...[
@@ -483,32 +511,17 @@ class _GameChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final yourTurn = view.yourTurn && !view.finished;
     final clock = view.active && !view.finished && view.moveTimeoutMs != null
         ? ' · ${gameSecondsLeft(view)}s'
         : '';
-    final text = Theme.of(context).textTheme;
     final label = view.finished
         ? (gameOutcomeFirstPerson(view, me) ?? gameChipStatus(view))
         : '${gameChipStatus(view)}$clock';
-    return ActionChip(
-      key: Key('game-chip-${gameHex(gameId)}'),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      avatar: Icon(
-        view.finished ? Icons.emoji_events : Icons.grid_4x4,
-        size: 15,
-        color: yourTurn ? scheme.onPrimary : scheme.primary,
-      ),
-      backgroundColor: yourTurn ? scheme.primary : null,
-      labelStyle: asTyped(
-        context,
-        text.labelMedium?.copyWith(color: yourTurn ? scheme.onPrimary : null),
-      ),
-      label: Text(label),
+    return GameEntry(
+      keyed: Key('game-chip-${gameHex(gameId)}'),
+      icon: view.finished ? Icons.emoji_events : Icons.grid_4x4,
+      label: label,
+      lit: view.yourTurn && !view.finished,
       onPressed: () {
         openGameBoard(context, core, chatId, gameId);
         onDismiss?.call();

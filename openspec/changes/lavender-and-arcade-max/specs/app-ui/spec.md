@@ -247,6 +247,19 @@ touches. It SHALL hang still, without the running light, when the fire stands st
 - **WHEN** the phone's reduce-motion setting is on
 - **THEN** the chain sags, glows and does not move
 
+### Requirement: Hanging game sign
+Under Arcade Max each game a chat's pinned bar shows SHALL be a sign that hangs on two links from the chain, in the middle when it is alone, with
+its state and clock. It SHALL be lit while it is the user's turn and dark otherwise. A tap SHALL open the game. A game that is being set up
+or failed to be SHALL have a button on its sign that takes it away. Signs SHALL NOT cover messages; they sway with the chain and hang still when it does.
+
+#### Scenario: Alice's turn
+- **WHEN** it is Alice's turn in a lobby game
+- **THEN** a lit sign "Your turn" hangs from the chain over the lobby, and a tap opens the board
+
+#### Scenario: Two games
+- **WHEN** two games go on in the lobby
+- **THEN** two signs hang side by side, and the row scrolls if they need more room
+
 ### Requirement: Arcade power ball
 Under Arcade Max a message the user sends from the open chat SHALL come as a power ball: it charges at the send button,
 flies to the message's place and bursts there, within 600ms, and the message shows when it lands. A screen

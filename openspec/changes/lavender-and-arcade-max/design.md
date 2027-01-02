@@ -147,3 +147,7 @@ upright, because its squares would blur when turned. The name and the time get a
 A pet that was hungry, overfed or asleep stood still, which looked broken. Now only a dead one does. Other members' pets have a health bar in
 place of the tint. It has five blocks for the five coarse states others already get: nothing new leaves the phone, and who does not
 share the state has no bar.
+
+## D21. Hanging game sign (owner, 2027-01-02)
+The plain chip under the chain looked odd. The owner chose a sign that hangs from the chain, from three drafts (a scoreboard strip, the sign, the
+strip without a chain). It takes its own room above the messages, so it never covers one.
