@@ -9,7 +9,6 @@ import 'package:vyajena/app/arcade/chain.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/game_card.dart';
 import 'package:vyajena/chat/game_sign.dart';
-import 'package:vyajena/core/core_service.dart';
 
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
