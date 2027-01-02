@@ -5,6 +5,8 @@
 //! (reinvite-user: Re-key evicts the user's old group leaves; Re-invite changes
 //! the user's identity key for peers; design D4/D5).
 
+use std::time::Duration;
+
 use crate::support::Check;
 use crate::support::device::{self, member, user};
 use crate::support::server::TestServer;
@@ -31,6 +33,7 @@ async fn old_leaf_is_evicted_and_the_new_device_joins() {
     // The admin re-invites the present `bob@chat` — no RemoveUser. Bob's
     // reinstalled phone registers with a fresh identity key and the same user
     // id; the server re-keys and revokes the old device.
+    admin.clock.advance(Duration::from_secs(60));
     let mut new_bob = device::invited(&admin, "bob").await;
     assert_eq!(new_bob.user(), user("bob"), "same user id");
     assert_ne!(new_bob.device_id(), old_member.device, "a fresh device");
@@ -94,6 +97,7 @@ async fn member_offline_during_the_re_key_catches_up() {
     // Alice goes offline, then the admin re-invites and re-adds the re-keyed
     // Bob while she is away.
     alice.client.stop();
+    admin.clock.advance(Duration::from_secs(60));
     let mut new_bob = device::invited(&admin, "bob").await;
     let _ = admin.client.add_user(&user("bob")).await;
     admin
@@ -154,6 +158,7 @@ async fn members_see_a_re_trust_prompt_after_a_re_invite() {
 
     // The admin re-invites present bob (no remove); his new phone re-keys and
     // the admin re-adds it after accepting the new key.
+    admin.clock.advance(Duration::from_secs(60));
     let mut new_bob = device::invited(&admin, "bob").await;
     let _ = admin.client.add_user(&user("bob")).await;
     admin

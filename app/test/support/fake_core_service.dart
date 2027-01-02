@@ -459,7 +459,6 @@ class FakeCoreService extends CoreService {
     returnSettings[chatId] = ReturnSettingView(
       autoReturn: on,
       isAdmin: before.isAdmin,
-      needsUpdate: before.needsUpdate,
     );
   }
 
@@ -1541,13 +1540,6 @@ class FakeCoreService extends CoreService {
   @override
   Future<bool> gamesOffered() async => gamesOfferedOn;
 
-  /// Whether the server takes games in channels.
-  bool channelGamesOfferedOn = true;
-
-  @override
-  Future<bool> channelGamesOffered() async =>
-      gamesOfferedOn && channelGamesOfferedOn;
-
   @override
   Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
 
@@ -2435,9 +2427,6 @@ class FakeCoreService extends CoreService {
   /// What [inviters] returns.
   List<UserRef>? invitersValue;
 
-  /// What [peopleWithOldApps] returns.
-  List<UserRef> oldApps = [];
-
   /// What [waitingPeople] returns.
   List<WaitingPersonView> waiting = [];
 
@@ -2456,9 +2445,6 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<List<UserRef>?> inviters() async => invitersValue;
-
-  @override
-  Future<List<UserRef>> peopleWithOldApps() async => oldApps;
 
   @override
   Future<void> setInviters(List<UserRef> people) async {

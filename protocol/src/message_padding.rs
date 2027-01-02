@@ -87,10 +87,9 @@ pub fn blob_bucket(blob_len: u64, cap: u64) -> Option<u64> {
     }
 }
 
-/// The capability marker of a padding-capable core (Blob padding waits for
-/// every member's app). Listed in the capabilities of every KeyPackage and leaf;
-/// it carries no data and never appears in a group context. A sender pads a
-/// blob only when every leaf of the group lists it.
+/// The capability marker of a padding-capable core. Listed in the capabilities of
+/// every KeyPackage and leaf; it carries no data, never appears in a group context
+/// and no rule waits for it.
 pub const PADDING_EXTENSION_TYPE: u16 = 0xF0A7;
 
 /// Whether a body's `media_size` fits its `blob_size` (Padded blobs are

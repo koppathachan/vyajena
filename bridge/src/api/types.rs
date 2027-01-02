@@ -896,8 +896,6 @@ pub enum ReaddAnswer {
     NotAMember,
     /// A Welcome for it is still on its way.
     WelcomeQueued,
-    /// It already waits to be re-added.
-    AlreadyWaiting,
     /// It asked too often today; it asks again at a later start.
     LimitReached,
 }
@@ -1201,9 +1199,6 @@ pub struct ReturnSettingView {
     pub auto_return: bool,
     /// Whether this user is an admin of the group, who may change it.
     pub is_admin: bool,
-    /// The members whose app must update first; the switch is disabled while
-    /// there is one.
-    pub needs_update: Vec<UserRef>,
 }
 
 /// self-rejoin: A waiting return never blocks the user. This device waits to be

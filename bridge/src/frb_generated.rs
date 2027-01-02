@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 511040630;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 764566462;
 
 // Section: executor
 
@@ -1194,56 +1194,6 @@ fn wire__crate__api__core__Core_challenge_question_impl(
                     })()
                     .await,
                 )
-            }
-        },
-    )
-}
-fn wire__crate__api__core__Core_channel_games_offered_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_channel_games_offered",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::core::Core::channel_games_offered(&*api_that_guard)?;
-                    Ok(output_ok)
-                })())
             }
         },
     )
@@ -5981,55 +5931,6 @@ fn wire__crate__api__core__Core_parse_report_impl(
         },
     )
 }
-fn wire__crate__api__core__Core_people_with_old_apps_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_people_with_old_apps",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::core::Core::people_with_old_apps(&*api_that_guard)?;
-                    Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__core__Core_pet_hungry_at_ms_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -10019,57 +9920,6 @@ fn wire__crate__api__core__Core_set_game_push_setting_impl(
         },
     )
 }
-fn wire__crate__api__core__Core_set_games_off_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_set_games_off",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            let api_off = <bool>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::core::Core::set_games_off(&*api_that_guard, api_off)?;
-                    Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__core__Core_set_group_admins_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -12462,37 +12312,35 @@ impl SseDecode for crate::api::error::CoreErrorKind {
             26 => crate::api::error::CoreErrorKind::InvalidPetName,
             27 => crate::api::error::CoreErrorKind::PetAlive,
             28 => crate::api::error::CoreErrorKind::Rejected,
-            29 => crate::api::error::CoreErrorKind::MemberAppTooOld,
-            30 => crate::api::error::CoreErrorKind::AppsTooOld,
-            31 => crate::api::error::CoreErrorKind::NotProven,
-            32 => crate::api::error::CoreErrorKind::InviteOnAnotherDevice,
-            33 => crate::api::error::CoreErrorKind::LastAdmin,
-            34 => crate::api::error::CoreErrorKind::NotYet,
-            35 => crate::api::error::CoreErrorKind::NoSuchChat,
-            36 => crate::api::error::CoreErrorKind::ChatClosed,
-            37 => crate::api::error::CoreErrorKind::InvalidChannelName,
-            38 => crate::api::error::CoreErrorKind::ChannelExists,
-            39 => crate::api::error::CoreErrorKind::TooManyChannels,
-            40 => crate::api::error::CoreErrorKind::InvalidCardLink,
-            41 => crate::api::error::CoreErrorKind::ImageUnsupported,
-            42 => crate::api::error::CoreErrorKind::ImageTooLarge,
-            43 => crate::api::error::CoreErrorKind::AudioUnsupported,
-            44 => crate::api::error::CoreErrorKind::AudioTooLong,
-            45 => crate::api::error::CoreErrorKind::VideoTooLong,
-            46 => crate::api::error::CoreErrorKind::VideoTooLarge,
-            47 => crate::api::error::CoreErrorKind::NotAVideo,
-            48 => crate::api::error::CoreErrorKind::VideoUnsupported,
-            49 => crate::api::error::CoreErrorKind::MediaExpired,
-            50 => crate::api::error::CoreErrorKind::MediaNotOnDevice,
-            51 => crate::api::error::CoreErrorKind::StickerLibraryFull,
-            52 => crate::api::error::CoreErrorKind::EventsTaken,
-            53 => crate::api::error::CoreErrorKind::GamesOff,
-            54 => crate::api::error::CoreErrorKind::UserGamesOff,
-            55 => crate::api::error::CoreErrorKind::GameGroupAdmin,
-            56 => crate::api::error::CoreErrorKind::ServiceAccount,
-            57 => crate::api::error::CoreErrorKind::InvalidDeviceName,
-            58 => crate::api::error::CoreErrorKind::NotOwnDevice,
-            59 => crate::api::error::CoreErrorKind::Internal,
+            29 => crate::api::error::CoreErrorKind::NotProven,
+            30 => crate::api::error::CoreErrorKind::InviteOnAnotherDevice,
+            31 => crate::api::error::CoreErrorKind::LastAdmin,
+            32 => crate::api::error::CoreErrorKind::NotYet,
+            33 => crate::api::error::CoreErrorKind::NoSuchChat,
+            34 => crate::api::error::CoreErrorKind::ChatClosed,
+            35 => crate::api::error::CoreErrorKind::InvalidChannelName,
+            36 => crate::api::error::CoreErrorKind::ChannelExists,
+            37 => crate::api::error::CoreErrorKind::TooManyChannels,
+            38 => crate::api::error::CoreErrorKind::InvalidCardLink,
+            39 => crate::api::error::CoreErrorKind::ImageUnsupported,
+            40 => crate::api::error::CoreErrorKind::ImageTooLarge,
+            41 => crate::api::error::CoreErrorKind::AudioUnsupported,
+            42 => crate::api::error::CoreErrorKind::AudioTooLong,
+            43 => crate::api::error::CoreErrorKind::VideoTooLong,
+            44 => crate::api::error::CoreErrorKind::VideoTooLarge,
+            45 => crate::api::error::CoreErrorKind::NotAVideo,
+            46 => crate::api::error::CoreErrorKind::VideoUnsupported,
+            47 => crate::api::error::CoreErrorKind::MediaExpired,
+            48 => crate::api::error::CoreErrorKind::MediaNotOnDevice,
+            49 => crate::api::error::CoreErrorKind::StickerLibraryFull,
+            50 => crate::api::error::CoreErrorKind::EventsTaken,
+            51 => crate::api::error::CoreErrorKind::GamesOff,
+            52 => crate::api::error::CoreErrorKind::UserGamesOff,
+            53 => crate::api::error::CoreErrorKind::GameGroupAdmin,
+            54 => crate::api::error::CoreErrorKind::ServiceAccount,
+            55 => crate::api::error::CoreErrorKind::InvalidDeviceName,
+            56 => crate::api::error::CoreErrorKind::NotOwnDevice,
+            57 => crate::api::error::CoreErrorKind::Internal,
             _ => unreachable!("Invalid variant for CoreErrorKind: {}", inner),
         };
     }
@@ -14206,8 +14054,7 @@ impl SseDecode for crate::api::types::ReaddAnswer {
             0 => crate::api::types::ReaddAnswer::Asked,
             1 => crate::api::types::ReaddAnswer::NotAMember,
             2 => crate::api::types::ReaddAnswer::WelcomeQueued,
-            3 => crate::api::types::ReaddAnswer::AlreadyWaiting,
-            4 => crate::api::types::ReaddAnswer::LimitReached,
+            3 => crate::api::types::ReaddAnswer::LimitReached,
             _ => unreachable!("Invalid variant for ReaddAnswer: {}", inner),
         };
     }
@@ -14313,11 +14160,9 @@ impl SseDecode for crate::api::types::ReturnSettingView {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_autoReturn = <bool>::sse_decode(deserializer);
         let mut var_isAdmin = <bool>::sse_decode(deserializer);
-        let mut var_needsUpdate = <Vec<crate::api::types::UserRef>>::sse_decode(deserializer);
         return crate::api::types::ReturnSettingView {
             auto_return: var_autoReturn,
             is_admin: var_isAdmin,
-            needs_update: var_needsUpdate,
         };
     }
 }
@@ -14656,372 +14501,359 @@ fn pde_ffi_dispatcher_primary_impl(
         21 => {
             wire__crate__api__core__Core_challenge_question_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => wire__crate__api__core__Core_channel_games_offered_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        23 => wire__crate__api__core__Core_channels_impl(port, ptr, rust_vec_len, data_len),
-        24 => {
+        22 => wire__crate__api__core__Core_channels_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
             wire__crate__api__core__Core_chat_for_group_id_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__core__Core_chat_read_mark_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__core__Core_chats_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__core__Core_claim_timeout_impl(port, ptr, rust_vec_len, data_len),
-        28 => {
+        24 => wire__crate__api__core__Core_chat_read_mark_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__core__Core_chats_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__core__Core_claim_timeout_impl(port, ptr, rust_vec_len, data_len),
+        27 => {
             wire__crate__api__core__Core_clear_admin_events_impl(port, ptr, rust_vec_len, data_len)
         }
-        29 => wire__crate__api__core__Core_clear_game_notifications_impl(
+        28 => wire__crate__api__core__Core_clear_game_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__core__Core_clear_push_token_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__core__Core_close_group_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__core__Core_complete_link_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__core__Core_confirm_readd_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__core__Core_confirm_typed_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__core__Core_confirm_whole_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__core__Core_create_channel_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__core__Core_create_group_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__core__Core_create_invite_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__core__Core_create_invite_with_challenge_impl(
+        29 => wire__crate__api__core__Core_clear_push_token_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__core__Core_close_group_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__core__Core_complete_link_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__core__Core_confirm_readd_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__core__Core_confirm_typed_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__core__Core_confirm_whole_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__core__Core_create_channel_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__core__Core_create_group_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__core__Core_create_invite_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__core__Core_create_invite_with_challenge_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => {
+        39 => {
             wire__crate__api__core__Core_create_named_group_impl(port, ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__core__Core_delete_account_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__core__Core_delete_message_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__core__Core_delete_saved_sticker_impl(
+        40 => wire__crate__api__core__Core_delete_account_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__core__Core_delete_message_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__core__Core_delete_saved_sticker_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => {
+        43 => {
             wire__crate__api__core__Core_demote_server_admin_impl(port, ptr, rust_vec_len, data_len)
         }
-        45 => wire__crate__api__core__Core_device_id_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__core__Core_device_names_impl(port, ptr, rust_vec_len, data_len),
-        47 => {
+        44 => wire__crate__api__core__Core_device_id_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__core__Core_device_names_impl(port, ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__core__Core_dismiss_game_setup_impl(port, ptr, rust_vec_len, data_len)
         }
-        48 => wire__crate__api__core__Core_dismiss_quiet_device_impl(
+        47 => wire__crate__api__core__Core_dismiss_quiet_device_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__core__Core_dismiss_readd_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__core__Core_dismiss_waiting_return_impl(
+        48 => wire__crate__api__core__Core_dismiss_readd_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__core__Core_dismiss_waiting_return_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__core__Core_evict_device_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__core__Core_exit_game_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__core__Core_forward_media_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__core__Core_gallery_image_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__core__Core_game_board_max_impl(port, ptr, rust_vec_len, data_len),
-        62 => {
+        50 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__core__Core_evict_device_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__core__Core_exit_game_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__core__Core_forward_media_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__core__Core_gallery_image_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__core__Core_game_board_max_impl(port, ptr, rust_vec_len, data_len),
+        61 => {
             wire__crate__api__core__Core_game_group_parent_impl(port, ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__core__Core_game_groups_administered_impl(
+        62 => wire__crate__api__core__Core_game_groups_administered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__core__Core_game_offered_impl(port, ptr, rust_vec_len, data_len),
-        65 => {
+        63 => wire__crate__api__core__Core_game_offered_impl(port, ptr, rust_vec_len, data_len),
+        64 => {
             wire__crate__api__core__Core_game_push_setting_impl(port, ptr, rust_vec_len, data_len)
         }
-        66 => wire__crate__api__core__Core_game_referee_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__core__Core_game_setup_impl(port, ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__core__Core_game_state_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__core__Core_games_in_chat_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__core__Core_games_off_impl(port, ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__core__Core_games_offered_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__core__Core_group_admins_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__core__Core_group_members_impl(port, ptr, rust_vec_len, data_len),
-        74 => {
+        65 => wire__crate__api__core__Core_game_referee_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__core__Core_game_setup_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__core__Core_game_state_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__core__Core_games_in_chat_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__core__Core_games_off_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__core__Core_games_offered_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__core__Core_group_admins_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__core__Core_group_members_impl(port, ptr, rust_vec_len, data_len),
+        73 => {
             wire__crate__api__core__Core_has_unseen_channel_impl(port, ptr, rust_vec_len, data_len)
         }
-        75 => wire__crate__api__core__Core_has_unsent_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__core__Core_held_admin_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__core__Core_history_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__core__Core_history_in_impl(port, ptr, rust_vec_len, data_len),
-        79 => {
+        74 => wire__crate__api__core__Core_has_unsent_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__core__Core_held_admin_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__core__Core_history_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__core__Core_history_in_impl(port, ptr, rust_vec_len, data_len),
+        78 => {
             wire__crate__api__core__Core_holds_identity_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        80 => wire__crate__api__core__Core_identity_retrust_pending_impl(
+        79 => wire__crate__api__core__Core_identity_retrust_pending_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__core__Core_inviters_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__core__Core_is_admin_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__core__Core_is_blocked_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__core__Core_is_connected_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__core__Core_is_group_admin_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__core__Core_is_server_admin_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__core__Core_join_channel_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__core__Core_join_game_impl(port, ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__core__Core_join_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__core__Core_known_channels_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__core__Core_leave_channel_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__core__Core_link_request_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__core__Core_list_invites_impl(port, ptr, rust_vec_len, data_len),
-        95 => {
+        80 => wire__crate__api__core__Core_inviters_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__core__Core_is_admin_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__core__Core_is_blocked_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__core__Core_is_connected_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__core__Core_is_group_admin_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__core__Core_is_server_admin_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__core__Core_join_channel_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__core__Core_join_game_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__core__Core_join_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__core__Core_known_channels_impl(port, ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__core__Core_leave_channel_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__core__Core_link_request_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__core__Core_list_invites_impl(port, ptr, rust_vec_len, data_len),
+        94 => {
             wire__crate__api__core__Core_list_server_admins_impl(port, ptr, rust_vec_len, data_len)
         }
-        96 => wire__crate__api__core__Core_logout_impl(port, ptr, rust_vec_len, data_len),
-        97 => {
+        95 => wire__crate__api__core__Core_logout_impl(port, ptr, rust_vec_len, data_len),
+        96 => {
             wire__crate__api__core__Core_mark_channels_seen_impl(port, ptr, rust_vec_len, data_len)
         }
-        98 => wire__crate__api__core__Core_mark_chat_read_impl(port, ptr, rust_vec_len, data_len),
-        99 => {
+        97 => wire__crate__api__core__Core_mark_chat_read_impl(port, ptr, rust_vec_len, data_len),
+        98 => {
             wire__crate__api__core__Core_mark_mention_seen_impl(port, ptr, rust_vec_len, data_len)
         }
-        100 => wire__crate__api__core__Core_members_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__core__Core_message_impl(port, ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__core__Core_my_presence_impl(port, ptr, rust_vec_len, data_len),
-        103 => {
+        99 => wire__crate__api__core__Core_members_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__core__Core_message_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__core__Core_my_presence_impl(port, ptr, rust_vec_len, data_len),
+        102 => {
             wire__crate__api__core__Core_new_quiet_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        104 => wire__crate__api__core__Core_notification_summary_impl(
+        103 => wire__crate__api__core__Core_notification_summary_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => wire__crate__api__core__Core_nudge_device_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__core__Core_offered_referee_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__core__Core_open_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__core__Core_open_dm_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__core__Core_own_devices_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__core__Core_paper_invite_impl(port, ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__core__Core_parse_report_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__core__Core_people_with_old_apps_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        113 => {
+        104 => wire__crate__api__core__Core_nudge_device_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__core__Core_offered_referee_impl(port, ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__core__Core_open_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__core__Core_open_dm_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__core__Core_own_devices_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__core__Core_paper_invite_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__core__Core_parse_report_impl(port, ptr, rust_vec_len, data_len),
+        111 => {
             wire__crate__api__core__Core_pet_hungry_at_ms_impl(port, ptr, rust_vec_len, data_len)
         }
-        114 => {
+        112 => {
             wire__crate__api__core__Core_pet_notifications_impl(port, ptr, rust_vec_len, data_len)
         }
-        115 => wire__crate__api__core__Core_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__core__Core_pet_state_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__core__Core_pick_pet_impl(port, ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__core__Core_play_move_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__core__Core_plays_impl(port, ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__core__Core_presence_of_impl(port, ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__core__Core_profile_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__core__Core_promote_server_admin_impl(
+        113 => wire__crate__api__core__Core_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__core__Core_pet_state_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__core__Core_pick_pet_impl(port, ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__core__Core_play_move_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__core__Core_plays_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__core__Core_presence_of_impl(port, ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__core__Core_profile_impl(port, ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__core__Core_promote_server_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        123 => wire__crate__api__core__Core_quiet_devices_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__core__Core_quiet_devices_announced_impl(
+        121 => wire__crate__api__core__Core_quiet_devices_impl(port, ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__core__Core_quiet_devices_announced_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__core__Core_react_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__core__Core_readd_questions_impl(port, ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__core__Core_reconnect_now_impl(port, ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__core__Core_refresh_attestations_impl(
+        123 => wire__crate__api__core__Core_react_impl(port, ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__core__Core_readd_questions_impl(port, ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__core__Core_reconnect_now_impl(port, ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__core__Core_refresh_attestations_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => {
+        127 => {
             wire__crate__api__core__Core_refresh_own_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        130 => {
+        128 => {
             wire__crate__api__core__Core_refuse_held_admin_impl(port, ptr, rust_vec_len, data_len)
         }
-        131 => wire__crate__api__core__Core_refuse_waiting_impl(port, ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__core__Core_register_impl(port, ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__core__Core_register_paper_impl(port, ptr, rust_vec_len, data_len),
-        134 => {
+        129 => wire__crate__api__core__Core_refuse_waiting_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__core__Core_register_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__core__Core_register_paper_impl(port, ptr, rust_vec_len, data_len),
+        132 => {
             wire__crate__api__core__Core_remove_closed_dm_impl(port, ptr, rust_vec_len, data_len)
         }
-        135 => {
+        133 => {
             wire__crate__api__core__Core_remove_closed_group_impl(port, ptr, rust_vec_len, data_len)
         }
-        136 => {
+        134 => {
             wire__crate__api__core__Core_remove_from_group_impl(port, ptr, rust_vec_len, data_len)
         }
-        137 => wire__crate__api__core__Core_remove_user_impl(port, ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__core__Core_rename_device_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__core__Core_rename_group_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__core__Core_reorder_saved_stickers_impl(
+        135 => wire__crate__api__core__Core_remove_user_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__core__Core_rename_device_impl(port, ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__core__Core_rename_group_impl(port, ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__core__Core_reorder_saved_stickers_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__api__core__Core_replace_invite_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__core__Core_report_message_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__core__Core_report_user_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__core__Core_request_resync_impl(port, ptr, rust_vec_len, data_len),
-        145 => {
+        139 => wire__crate__api__core__Core_replace_invite_impl(port, ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__core__Core_report_message_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__core__Core_report_user_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__core__Core_request_resync_impl(port, ptr, rust_vec_len, data_len),
+        143 => {
             wire__crate__api__core__Core_request_vyrds_sync_impl(port, ptr, rust_vec_len, data_len)
         }
-        146 => wire__crate__api__core__Core_resend_audio_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__core__Core_resend_image_impl(port, ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__core__Core_resend_video_impl(port, ptr, rust_vec_len, data_len),
-        149 => {
+        144 => wire__crate__api__core__Core_resend_audio_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__core__Core_resend_image_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__core__Core_resend_video_impl(port, ptr, rust_vec_len, data_len),
+        147 => {
             wire__crate__api__core__Core_retry_game_setup_impl(port, ptr, rust_vec_len, data_len)
         }
-        150 => wire__crate__api__core__Core_return_setting_impl(port, ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__core__Core_safety_number_impl(port, ptr, rust_vec_len, data_len),
-        155 => {
+        148 => wire__crate__api__core__Core_return_setting_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__core__Core_safety_number_impl(port, ptr, rust_vec_len, data_len),
+        153 => {
             wire__crate__api__core__Core_save_sticker_cutout_impl(port, ptr, rust_vec_len, data_len)
         }
-        156 => wire__crate__api__core__Core_save_sticker_from_message_impl(
+        154 => wire__crate__api__core__Core_save_sticker_from_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__core__Core_save_sticker_imported_impl(
+        155 => wire__crate__api__core__Core_save_sticker_imported_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        158 => {
+        156 => {
             wire__crate__api__core__Core_save_video_sticker_impl(port, ptr, rust_vec_len, data_len)
         }
-        159 => {
+        157 => {
             wire__crate__api__core__Core_saved_sticker_image_impl(port, ptr, rust_vec_len, data_len)
         }
-        160 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__core__Core_send_card_in_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
+        158 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__core__Core_send_card_in_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        169 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__core__Core_send_video_sticker_in_impl(
+        167 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__core__Core_send_video_sticker_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        174 => wire__crate__api__core__Core_send_vyrds_move_impl(port, ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
-        176 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__core__Core_set_auto_return_impl(port, ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__core__Core_set_conversation_muted_impl(
+        172 => wire__crate__api__core__Core_send_vyrds_move_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__core__Core_set_auto_return_impl(port, ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__core__Core_set_conversation_muted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        180 => wire__crate__api__core__Core_set_game_on_impl(port, ptr, rust_vec_len, data_len),
-        181 => wire__crate__api__core__Core_set_game_push_setting_impl(
+        178 => wire__crate__api__core__Core_set_game_on_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__core__Core_set_game_push_setting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        182 => wire__crate__api__core__Core_set_games_off_impl(port, ptr, rust_vec_len, data_len),
-        183 => {
+        180 => {
             wire__crate__api__core__Core_set_group_admins_impl(port, ptr, rust_vec_len, data_len)
         }
-        184 => wire__crate__api__core__Core_set_inviters_impl(port, ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__core__Core_set_pet_notifications_impl(
+        181 => wire__crate__api__core__Core_set_inviters_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__core__Core_set_pet_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        186 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
-        189 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
-        190 => wire__crate__api__core__Core_shows_channels_impl(port, ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
-        192 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
-        193 => {
+        183 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__core__Core_shows_channels_impl(port, ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
+        190 => {
             wire__crate__api__core__Core_start_vyrds_game_impl(port, ptr, rust_vec_len, data_len)
         }
-        194 => wire__crate__api__core__Core_sticker_sound_impl(port, ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
-        196 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
-        197 => {
+        191 => wire__crate__api__core__Core_sticker_sound_impl(port, ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
+        194 => {
             wire__crate__api__core__Core_unfinished_games_impl(port, ptr, rust_vec_len, data_len)
         }
-        198 => wire__crate__api__core__Core_unfinished_vyrds_games_impl(
+        195 => wire__crate__api__core__Core_unfinished_vyrds_games_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        199 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
-        200 => {
+        196 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
+        197 => {
             wire__crate__api__core__Core_unseen_mentions_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        201 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
-        202 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
-        203 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
-        204 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
-        205 => {
+        198 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
+        199 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
+        200 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
+        201 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
+        202 => {
             wire__crate__api__core__Core_verify_challenge_impl(port, ptr, rust_vec_len, data_len)
         }
-        206 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
-        207 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
-        208 => wire__crate__api__core__Core_vyrds_preview_impl(port, ptr, rust_vec_len, data_len),
-        209 => {
+        203 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
+        204 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
+        205 => wire__crate__api__core__Core_vyrds_preview_impl(port, ptr, rust_vec_len, data_len),
+        206 => {
             wire__crate__api__core__Core_vyrds_referee_ready_impl(port, ptr, rust_vec_len, data_len)
         }
-        210 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
-        211 => wire__crate__api__core__Core_waiting_people_impl(port, ptr, rust_vec_len, data_len),
-        212 => wire__crate__api__core__Core_waiting_return_impl(port, ptr, rust_vec_len, data_len),
-        213 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
-        216 => {
+        207 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
+        208 => wire__crate__api__core__Core_waiting_people_impl(port, ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__core__Core_waiting_return_impl(port, ptr, rust_vec_len, data_len),
+        210 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
+        213 => {
             wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        223 => {
+        220 => {
             wire__crate__api__types__update_advisory_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -15036,16 +14868,16 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        85 => wire__crate__api__core__Core_is_desktop_impl(ptr, rust_vec_len, data_len),
-        179 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
-        214 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
-        217 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__core__sticker_has_sound_impl(ptr, rust_vec_len, data_len),
-        219 => wire__crate__api__core__sticker_text_impl(ptr, rust_vec_len, data_len),
-        220 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
-        222 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__core__Core_is_desktop_impl(ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
+        211 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
+        212 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
+        214 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
+        215 => wire__crate__api__core__sticker_has_sound_impl(ptr, rust_vec_len, data_len),
+        216 => wire__crate__api__core__sticker_text_impl(ptr, rust_vec_len, data_len),
+        217 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -15513,37 +15345,35 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::CoreErrorKind {
             Self::InvalidPetName => 26.into_dart(),
             Self::PetAlive => 27.into_dart(),
             Self::Rejected => 28.into_dart(),
-            Self::MemberAppTooOld => 29.into_dart(),
-            Self::AppsTooOld => 30.into_dart(),
-            Self::NotProven => 31.into_dart(),
-            Self::InviteOnAnotherDevice => 32.into_dart(),
-            Self::LastAdmin => 33.into_dart(),
-            Self::NotYet => 34.into_dart(),
-            Self::NoSuchChat => 35.into_dart(),
-            Self::ChatClosed => 36.into_dart(),
-            Self::InvalidChannelName => 37.into_dart(),
-            Self::ChannelExists => 38.into_dart(),
-            Self::TooManyChannels => 39.into_dart(),
-            Self::InvalidCardLink => 40.into_dart(),
-            Self::ImageUnsupported => 41.into_dart(),
-            Self::ImageTooLarge => 42.into_dart(),
-            Self::AudioUnsupported => 43.into_dart(),
-            Self::AudioTooLong => 44.into_dart(),
-            Self::VideoTooLong => 45.into_dart(),
-            Self::VideoTooLarge => 46.into_dart(),
-            Self::NotAVideo => 47.into_dart(),
-            Self::VideoUnsupported => 48.into_dart(),
-            Self::MediaExpired => 49.into_dart(),
-            Self::MediaNotOnDevice => 50.into_dart(),
-            Self::StickerLibraryFull => 51.into_dart(),
-            Self::EventsTaken => 52.into_dart(),
-            Self::GamesOff => 53.into_dart(),
-            Self::UserGamesOff => 54.into_dart(),
-            Self::GameGroupAdmin => 55.into_dart(),
-            Self::ServiceAccount => 56.into_dart(),
-            Self::InvalidDeviceName => 57.into_dart(),
-            Self::NotOwnDevice => 58.into_dart(),
-            Self::Internal => 59.into_dart(),
+            Self::NotProven => 29.into_dart(),
+            Self::InviteOnAnotherDevice => 30.into_dart(),
+            Self::LastAdmin => 31.into_dart(),
+            Self::NotYet => 32.into_dart(),
+            Self::NoSuchChat => 33.into_dart(),
+            Self::ChatClosed => 34.into_dart(),
+            Self::InvalidChannelName => 35.into_dart(),
+            Self::ChannelExists => 36.into_dart(),
+            Self::TooManyChannels => 37.into_dart(),
+            Self::InvalidCardLink => 38.into_dart(),
+            Self::ImageUnsupported => 39.into_dart(),
+            Self::ImageTooLarge => 40.into_dart(),
+            Self::AudioUnsupported => 41.into_dart(),
+            Self::AudioTooLong => 42.into_dart(),
+            Self::VideoTooLong => 43.into_dart(),
+            Self::VideoTooLarge => 44.into_dart(),
+            Self::NotAVideo => 45.into_dart(),
+            Self::VideoUnsupported => 46.into_dart(),
+            Self::MediaExpired => 47.into_dart(),
+            Self::MediaNotOnDevice => 48.into_dart(),
+            Self::StickerLibraryFull => 49.into_dart(),
+            Self::EventsTaken => 50.into_dart(),
+            Self::GamesOff => 51.into_dart(),
+            Self::UserGamesOff => 52.into_dart(),
+            Self::GameGroupAdmin => 53.into_dart(),
+            Self::ServiceAccount => 54.into_dart(),
+            Self::InvalidDeviceName => 55.into_dart(),
+            Self::NotOwnDevice => 56.into_dart(),
+            Self::Internal => 57.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -16767,8 +16597,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ReaddAnswer {
             Self::Asked => 0.into_dart(),
             Self::NotAMember => 1.into_dart(),
             Self::WelcomeQueued => 2.into_dart(),
-            Self::AlreadyWaiting => 3.into_dart(),
-            Self::LimitReached => 4.into_dart(),
+            Self::LimitReached => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -16907,7 +16736,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ReturnSettingView {
         [
             self.auto_return.into_into_dart().into_dart(),
             self.is_admin.into_into_dart().into_dart(),
-            self.needs_update.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -17648,37 +17476,35 @@ impl SseEncode for crate::api::error::CoreErrorKind {
                 crate::api::error::CoreErrorKind::InvalidPetName => 26,
                 crate::api::error::CoreErrorKind::PetAlive => 27,
                 crate::api::error::CoreErrorKind::Rejected => 28,
-                crate::api::error::CoreErrorKind::MemberAppTooOld => 29,
-                crate::api::error::CoreErrorKind::AppsTooOld => 30,
-                crate::api::error::CoreErrorKind::NotProven => 31,
-                crate::api::error::CoreErrorKind::InviteOnAnotherDevice => 32,
-                crate::api::error::CoreErrorKind::LastAdmin => 33,
-                crate::api::error::CoreErrorKind::NotYet => 34,
-                crate::api::error::CoreErrorKind::NoSuchChat => 35,
-                crate::api::error::CoreErrorKind::ChatClosed => 36,
-                crate::api::error::CoreErrorKind::InvalidChannelName => 37,
-                crate::api::error::CoreErrorKind::ChannelExists => 38,
-                crate::api::error::CoreErrorKind::TooManyChannels => 39,
-                crate::api::error::CoreErrorKind::InvalidCardLink => 40,
-                crate::api::error::CoreErrorKind::ImageUnsupported => 41,
-                crate::api::error::CoreErrorKind::ImageTooLarge => 42,
-                crate::api::error::CoreErrorKind::AudioUnsupported => 43,
-                crate::api::error::CoreErrorKind::AudioTooLong => 44,
-                crate::api::error::CoreErrorKind::VideoTooLong => 45,
-                crate::api::error::CoreErrorKind::VideoTooLarge => 46,
-                crate::api::error::CoreErrorKind::NotAVideo => 47,
-                crate::api::error::CoreErrorKind::VideoUnsupported => 48,
-                crate::api::error::CoreErrorKind::MediaExpired => 49,
-                crate::api::error::CoreErrorKind::MediaNotOnDevice => 50,
-                crate::api::error::CoreErrorKind::StickerLibraryFull => 51,
-                crate::api::error::CoreErrorKind::EventsTaken => 52,
-                crate::api::error::CoreErrorKind::GamesOff => 53,
-                crate::api::error::CoreErrorKind::UserGamesOff => 54,
-                crate::api::error::CoreErrorKind::GameGroupAdmin => 55,
-                crate::api::error::CoreErrorKind::ServiceAccount => 56,
-                crate::api::error::CoreErrorKind::InvalidDeviceName => 57,
-                crate::api::error::CoreErrorKind::NotOwnDevice => 58,
-                crate::api::error::CoreErrorKind::Internal => 59,
+                crate::api::error::CoreErrorKind::NotProven => 29,
+                crate::api::error::CoreErrorKind::InviteOnAnotherDevice => 30,
+                crate::api::error::CoreErrorKind::LastAdmin => 31,
+                crate::api::error::CoreErrorKind::NotYet => 32,
+                crate::api::error::CoreErrorKind::NoSuchChat => 33,
+                crate::api::error::CoreErrorKind::ChatClosed => 34,
+                crate::api::error::CoreErrorKind::InvalidChannelName => 35,
+                crate::api::error::CoreErrorKind::ChannelExists => 36,
+                crate::api::error::CoreErrorKind::TooManyChannels => 37,
+                crate::api::error::CoreErrorKind::InvalidCardLink => 38,
+                crate::api::error::CoreErrorKind::ImageUnsupported => 39,
+                crate::api::error::CoreErrorKind::ImageTooLarge => 40,
+                crate::api::error::CoreErrorKind::AudioUnsupported => 41,
+                crate::api::error::CoreErrorKind::AudioTooLong => 42,
+                crate::api::error::CoreErrorKind::VideoTooLong => 43,
+                crate::api::error::CoreErrorKind::VideoTooLarge => 44,
+                crate::api::error::CoreErrorKind::NotAVideo => 45,
+                crate::api::error::CoreErrorKind::VideoUnsupported => 46,
+                crate::api::error::CoreErrorKind::MediaExpired => 47,
+                crate::api::error::CoreErrorKind::MediaNotOnDevice => 48,
+                crate::api::error::CoreErrorKind::StickerLibraryFull => 49,
+                crate::api::error::CoreErrorKind::EventsTaken => 50,
+                crate::api::error::CoreErrorKind::GamesOff => 51,
+                crate::api::error::CoreErrorKind::UserGamesOff => 52,
+                crate::api::error::CoreErrorKind::GameGroupAdmin => 53,
+                crate::api::error::CoreErrorKind::ServiceAccount => 54,
+                crate::api::error::CoreErrorKind::InvalidDeviceName => 55,
+                crate::api::error::CoreErrorKind::NotOwnDevice => 56,
+                crate::api::error::CoreErrorKind::Internal => 57,
                 _ => {
                     unimplemented!("");
                 }
@@ -19132,8 +18958,7 @@ impl SseEncode for crate::api::types::ReaddAnswer {
                 crate::api::types::ReaddAnswer::Asked => 0,
                 crate::api::types::ReaddAnswer::NotAMember => 1,
                 crate::api::types::ReaddAnswer::WelcomeQueued => 2,
-                crate::api::types::ReaddAnswer::AlreadyWaiting => 3,
-                crate::api::types::ReaddAnswer::LimitReached => 4,
+                crate::api::types::ReaddAnswer::LimitReached => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -19222,7 +19047,6 @@ impl SseEncode for crate::api::types::ReturnSettingView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.auto_return, serializer);
         <bool>::sse_encode(self.is_admin, serializer);
-        <Vec<crate::api::types::UserRef>>::sse_encode(self.needs_update, serializer);
     }
 }
 

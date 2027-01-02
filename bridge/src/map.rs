@@ -71,7 +71,6 @@ pub fn return_setting(setting: &ReturnSetting) -> ReturnSettingView {
     ReturnSettingView {
         auto_return: setting.auto_return,
         is_admin: setting.is_admin,
-        needs_update: setting.needs_update.iter().map(user).collect(),
     }
 }
 
@@ -807,7 +806,6 @@ pub fn event(event: Event) -> CoreEvent {
                 ReaddOutcome::Asked => ReaddAnswer::Asked,
                 ReaddOutcome::NotAMember => ReaddAnswer::NotAMember,
                 ReaddOutcome::WelcomeQueued => ReaddAnswer::WelcomeQueued,
-                ReaddOutcome::AlreadyWaiting => ReaddAnswer::AlreadyWaiting,
                 ReaddOutcome::LimitReached => ReaddAnswer::LimitReached,
             },
         },
@@ -878,8 +876,6 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::InvalidPetName => K::InvalidPetName,
         ClientError::PetAlive => K::PetAlive,
         ClientError::Rejected(_) => K::Rejected,
-        ClientError::MemberAppTooOld => K::MemberAppTooOld,
-        ClientError::AppsTooOld(_) => K::AppsTooOld,
         ClientError::NotProven(_) => K::NotProven,
         ClientError::InviteOnAnotherDevice => K::InviteOnAnotherDevice,
         ClientError::NoBadge | ClientError::NoComparison => K::NotYet,

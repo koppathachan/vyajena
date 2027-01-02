@@ -88,35 +88,15 @@ pub fn capabilities() -> Capabilities {
 /// each message before encrypting it.
 pub const DEFAULT_PADDING: usize = protocol::message_padding::APPLICATION_BUCKETS[0];
 
-/// Whether `leaf` lists the padding marker `0xF0A7` (message-padding: Blob
-/// padding waits for every member's app).
-pub fn leaf_pads(leaf: &openmls::prelude::LeafNode) -> bool {
-    leaf.capabilities()
-        .extensions()
-        .contains(&ExtensionType::Unknown(PADDING_EXTENSION_TYPE))
-}
-
-/// Whether this device's own leaf in `group` lists the padding marker
-/// (message-padding: The own leaf lists the core's current capabilities).
-pub fn own_leaf_pads(group: &MlsGroup) -> bool {
-    group.own_leaf_node().is_some_and(leaf_pads)
-}
-
-/// Whether this device's own leaf in `group` lists the core's current markers,
-/// padding, game push, hidden game groups, pause and the inviter list; one that
-/// does not is due for rotation (message-padding: The own leaf lists the core's
-/// current capabilities; game-push: Game push needs every member's capability;
-/// hidden-game-groups: Hidden game groups need every member's app; device-pause:
-/// Pause needs every member's app; invite-proof: Any member's device lets in an
-/// invited person).
+/// Whether this device's own leaf in `group` lists the newest of the markers in
+/// [`capabilities`], the inviter list `0xF0AC`; every app that lists it lists
+/// the others. A leaf that does not is from an older version and due for
+/// rotation (message-padding: The own leaf lists the core's current
+/// capabilities).
 pub fn own_leaf_is_current(group: &MlsGroup) -> bool {
-    group.own_leaf_node().is_some_and(|leaf| {
-        leaf_pads(leaf)
-            && leaf_lists(leaf, protocol::game_push::GAME_PUSH_CAPABILITY)
-            && leaf_lists(leaf, HIDDEN_GAME_GROUP_CAPABILITY)
-            && leaf_pauses(leaf)
-            && leaf_lists(leaf, INVITER_LIST_EXTENSION_TYPE)
-    })
+    group
+        .own_leaf_node()
+        .is_some_and(|leaf| leaf_lists(leaf, INVITER_LIST_EXTENSION_TYPE))
 }
 
 /// Whether `leaf` lists the private capability `code`.
@@ -177,10 +157,28 @@ pub fn new_group_id() -> Result<GroupId, MlsError> {
     Ok(GroupId::from_slice(&id))
 }
 
-/// Creates the group at epoch 0 with this device as its only member
-/// (group-membership: Group creation): the server as the only external sender,
-/// the `0xF0A1` extension naming `admin_user_id`, handshakes as
-/// `PublicMessage`.
+/// Creates the lobby at epoch 0 with this device as its only member
+/// (group-membership: Group creation): [`create`] with an inviter list that
+/// names `admin_user_id` alone (invite-proof: The lobby names who may invite).
+pub fn create_lobby(
+    provider: &MlsProvider,
+    signer: &impl Signer,
+    credential: CredentialWithKey,
+    group_id: GroupId,
+    server: ExternalSender,
+    admin_user_id: &str,
+) -> Result<MlsGroup, MlsError> {
+    let list = InviterList {
+        inviters: [admin_user_id.to_owned()].into(),
+        ..InviterList::default()
+    };
+    let extensions = with_inviter_list(&admin_context(server, admin_user_id)?, &list)?;
+    build_lobby(provider, signer, credential, group_id, extensions)
+}
+
+/// Creates a group at epoch 0 with this device as its only member: the server as
+/// the only external sender, the `0xF0A1` extension naming `admin_user_id`,
+/// handshakes as `PublicMessage`. A lobby made before [`create_lobby`] is one.
 pub fn create(
     provider: &MlsProvider,
     signer: &impl Signer,
@@ -189,14 +187,31 @@ pub fn create(
     server: ExternalSender,
     admin_user_id: &str,
 ) -> Result<MlsGroup, MlsError> {
-    let extensions = Extensions::from_vec(vec![
+    let extensions = admin_context(server, admin_user_id)?;
+    build_lobby(provider, signer, credential, group_id, extensions)
+}
+
+fn admin_context(
+    server: ExternalSender,
+    admin_user_id: &str,
+) -> Result<Extensions<openmls::prelude::GroupContext>, MlsError> {
+    Extensions::from_vec(vec![
         Extension::ExternalSenders(vec![server]),
         Extension::Unknown(
             ADMIN_EXTENSION_TYPE,
             UnknownExtension(admin_extension_data(&[admin_user_id])),
         ),
     ])
-    .map_err(|e| MlsError::new("group context extensions", e))?;
+    .map_err(|e| MlsError::new("group context extensions", e))
+}
+
+fn build_lobby(
+    provider: &MlsProvider,
+    signer: &impl Signer,
+    credential: CredentialWithKey,
+    group_id: GroupId,
+    extensions: Extensions<openmls::prelude::GroupContext>,
+) -> Result<MlsGroup, MlsError> {
     MlsGroup::builder()
         .with_group_id(group_id)
         .ciphersuite(CIPHERSUITE)

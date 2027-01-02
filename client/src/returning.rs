@@ -2,15 +2,12 @@
 //! of a chat this device waits to be back in (change
 //! `quiet-devices-self-rejoin`).
 
-use std::collections::BTreeSet;
-
-use openmls::prelude::LeafNodeIndex;
 use protocol::group_membership::GroupKind;
 
 use crate::client::{Client, ClientError};
 use crate::engine::Job;
-use crate::events::{ChatId, UserId};
-use crate::mls::{MlsError, group as mls_group, verify};
+use crate::events::ChatId;
+use crate::mls::{MlsError, group as mls_group};
 
 /// "Let paused devices return by themselves" in one group.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,9 +16,6 @@ pub struct ReturnSetting {
     pub auto_return: bool,
     /// Whether this user is an admin of the group, who may change it.
     pub is_admin: bool,
-    /// The members whose app is too old for it. While there is one, nobody can
-    /// change the setting.
-    pub needs_update: Vec<UserId>,
 }
 
 /// This device waits to be back in a chat.
@@ -61,29 +55,16 @@ impl Client {
         let paused = mls_group::paused_set(group.extensions())
             .map_err(|e| MlsError::new("the paused list", e))?;
         let own = self.own_user()?.to_string();
-        let needs_update: BTreeSet<UserId> = verify::members(&group)
-            .into_iter()
-            .filter(|(leaf, _)| {
-                !group
-                    .public_group()
-                    .leaf(LeafNodeIndex::new(*leaf))
-                    .is_some_and(mls_group::leaf_pauses)
-            })
-            .map(|(_, claim)| claim.claimed.user)
-            .collect();
         Ok(Some(ReturnSetting {
             auto_return: paused.auto_return,
             is_admin: mls_group::admin_set(group.extensions())
                 .is_some_and(|admins| admins.contains(&own)),
-            needs_update: needs_update.into_iter().collect(),
         }))
     }
 
     /// An admin of the group behind `chat` turns the return setting on or off.
     /// Fails with [`ClientError::Offline`] without a connection, or when it is
     /// lost before the server answered: nothing stays queued.
-    /// [`ClientError::MemberAppTooOld`] while [`ReturnSetting::needs_update`]
-    /// names someone.
     pub async fn set_auto_return(&self, chat: ChatId, on: bool) -> Result<(), ClientError> {
         let group_id = self.group_behind(chat)?.ok_or(ClientError::NoSuchChat)?;
         self.session()?;

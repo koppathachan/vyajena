@@ -2237,9 +2237,6 @@ enum ReaddAnswer {
   /// A Welcome for it is still on its way.
   welcomeQueued,
 
-  /// It already waits to be re-added.
-  alreadyWaiting,
-
   /// It asked too often today; it asks again at a later start.
   limitReached,
 }
@@ -2434,19 +2431,10 @@ class ReturnSettingView {
   /// Whether this user is an admin of the group, who may change it.
   final bool isAdmin;
 
-  /// The members whose app must update first; the switch is disabled while
-  /// there is one.
-  final List<UserRef> needsUpdate;
-
-  const ReturnSettingView({
-    required this.autoReturn,
-    required this.isAdmin,
-    required this.needsUpdate,
-  });
+  const ReturnSettingView({required this.autoReturn, required this.isAdmin});
 
   @override
-  int get hashCode =>
-      autoReturn.hashCode ^ isAdmin.hashCode ^ needsUpdate.hashCode;
+  int get hashCode => autoReturn.hashCode ^ isAdmin.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2454,8 +2442,7 @@ class ReturnSettingView {
       other is ReturnSettingView &&
           runtimeType == other.runtimeType &&
           autoReturn == other.autoReturn &&
-          isAdmin == other.isAdmin &&
-          needsUpdate == other.needsUpdate;
+          isAdmin == other.isAdmin;
 }
 
 /// One saved sticker as the library lists it (sticker-library: Saved sticker

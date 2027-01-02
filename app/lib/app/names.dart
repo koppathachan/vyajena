@@ -85,3 +85,8 @@ class UserNames {
     _pet.remove(_key(user));
   }
 }
+
+/// "Bob", "Bob and Carol", "Bob, Carol and Dan".
+String joinNames(List<String> names) => names.length < 2
+    ? names.join()
+    : '${names.take(names.length - 1).join(', ')} and ${names.last}';

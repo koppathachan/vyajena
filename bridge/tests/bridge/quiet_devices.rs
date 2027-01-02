@@ -56,7 +56,6 @@ async fn the_app_reads_and_changes_all_of_it_through_the_bridge() {
         Some(ReturnSettingView {
             auto_return: false,
             is_admin: true,
-            needs_update: Vec::new(),
         })
     );
     let by_bob = bob.core.set_auto_return(LOBBY, true).await;

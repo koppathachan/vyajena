@@ -11,12 +11,8 @@ import '../support/fake_core_service.dart';
 const carol = UserRef(username: 'carol', serverId: 'chat');
 const label = 'Let paused devices return by themselves';
 
-ReturnSettingView setting({
-  bool on = true,
-  bool admin = true,
-  List<UserRef> needsUpdate = const [],
-}) =>
-    ReturnSettingView(autoReturn: on, isAdmin: admin, needsUpdate: needsUpdate);
+ReturnSettingView setting({bool on = true, bool admin = true}) =>
+    ReturnSettingView(autoReturn: on, isAdmin: admin);
 
 FakeCoreService weekend(ReturnSettingView view) =>
     FakeCoreService(storedUser: alice)
@@ -105,53 +101,6 @@ void main() {
     expect(theSwitch(tester).value, isTrue);
   });
 
-  // spec: self-rejoin/return-setting
-  testWidgets('Old app holds the setting back: the switch is disabled and the '
-      'members who must update are named', (tester) async {
-    await openHome(tester, weekend(setting(needsUpdate: const [bob, carol])));
-    await openInfo(tester);
-    expect(
-      find.text(
-        'Not available yet. bob and carol need to update the app first.',
-      ),
-      findsOneWidget,
-    );
-    expect(theSwitch(tester).onChanged, isNull);
-  });
-
-  // spec: self-rejoin/return-setting
-  testWidgets('for another member it is not available yet, with the reason', (
-    tester,
-  ) async {
-    await openHome(
-      tester,
-      weekend(setting(admin: false, needsUpdate: const [bob])),
-    );
-    await openInfo(tester);
-    expect(
-      find.text('Not available yet. bob needs to update the app first.'),
-      findsOneWidget,
-    );
-    expect(find.text('$label: On'), findsNothing);
-  });
-
-  // spec: self-rejoin/return-setting
-  testWidgets('a member found to be behind only now is said without speaking '
-      'of admins', (tester) async {
-    final core = weekend(setting())
-      ..fails['setAutoReturn'] = const CoreError(
-        kind: CoreErrorKind.memberAppTooOld,
-        message: 'old',
-      );
-    await openHome(tester, core);
-    await openInfo(tester);
-    await tap(tester, find.byKey(const Key('return-setting')));
-    expect(
-      find.text('Not available yet: a member needs to update the app first.'),
-      findsOneWidget,
-    );
-  });
-
   // spec: app-ui/return-setting-in-group-info
   testWidgets('a DM shows no group info', (tester) async {
     final core = FakeCoreService(storedUser: alice)
@@ -206,10 +155,5 @@ void main() {
     await tap(tester, find.byKey(const Key('tab-contacts')));
     expect(find.byKey(const ValueKey('away-bob')), findsOneWidget);
     expect(find.byKey(const ValueKey('away-alice')), findsNothing);
-  });
-
-  test('names are joined as in a sentence', () {
-    expect(joinNames(['Bob']), 'Bob');
-    expect(joinNames(['Bob', 'Carol', 'Dan']), 'Bob, Carol and Dan');
   });
 }

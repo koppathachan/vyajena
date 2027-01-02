@@ -256,16 +256,16 @@ fn rotate(store: &Store, group: &mut MlsGroup, signer: &SignatureKeyPair) -> Vec
 // spec: message-padding/the-own-leaf-lists-the-core-s-current-capabilities
 #[test]
 fn own_leaf_updates_list_the_current_markers() {
-    use client::mls::group::{own_leaf_is_current, own_leaf_pads};
+    use client::mls::group::own_leaf_is_current;
     let Pair { alice, bob, _dirs } = pair();
     let (store_a, mut group_a, signer_a) = alice;
     let (store_b, mut group_b, signer_b) = bob;
     // Both leaves come from KeyPackages of an app from before this change.
-    assert!(!own_leaf_pads(&group_a) && !own_leaf_pads(&group_b));
+    assert!(!own_leaf_is_current(&group_a) && !own_leaf_is_current(&group_b));
 
     let commit = rotate(&store_a, &mut group_a, &signer_a);
     mls::receive(&store_b, &mut group_b, &commit).check("Bob merges");
-    assert!(own_leaf_pads(&group_a) && own_leaf_is_current(&group_a));
+    assert!(own_leaf_is_current(&group_a));
     assert!(!own_leaf_is_current(&group_b));
 
     let commit = rotate(&store_b, &mut group_b, &signer_b);

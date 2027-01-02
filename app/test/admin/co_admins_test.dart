@@ -73,21 +73,6 @@ void main() {
     expect(find.text('Admins'), findsNothing);
   });
 
-  // spec: admin-roles/admin-sets-reach-only-version-6-apps
-  testWidgets('an old app blocking a second admin says to update the app', (
-    tester,
-  ) async {
-    final core = aliceCoAdmin()
-      ..fails['setGroupAdmins'] = const CoreError(
-        kind: CoreErrorKind.memberAppTooOld,
-        message: 'old leaf',
-      );
-    await openAdmins(tester, core);
-    await tap(tester, find.byKey(const ValueKey('group-admin-bob')));
-    await tap(tester, find.byKey(const Key('group-admins-save')));
-    expect(find.textContaining('must update the app'), findsOneWidget);
-  });
-
   // spec: admin-roles/model-a-the-owner-admin-is-the-root-of-promotion
   // spec: admin-roles/server-admin-status-is-server-state-never-a-group-roster
   testWidgets('the owner promotes a server-admin and also makes them a lobby '

@@ -810,8 +810,6 @@ pub enum ReaddOutcome {
     NotAMember,
     /// A Welcome for it is still on its way.
     WelcomeQueued,
-    /// It already waits to be re-added.
-    AlreadyWaiting,
     /// It asked too often today; it asks again at a later start.
     LimitReached,
 }

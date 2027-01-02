@@ -386,16 +386,11 @@ fn the_pinned_account_class_reaches_the_app() {
 }
 
 // spec: service-accounts/server-refuses-service-accounts-outside-game-play
-// spec: admin-roles/admin-sets-reach-only-version-6-apps
 #[test]
-fn a_service_account_and_an_old_app_have_their_own_kinds() {
+fn a_service_account_has_its_own_kind() {
     assert_eq!(
         kind(ClientError::ServiceAccount(core_user("referee"))),
         CoreErrorKind::ServiceAccount
-    );
-    assert_eq!(
-        kind(ClientError::MemberAppTooOld),
-        CoreErrorKind::MemberAppTooOld
     );
 }
 

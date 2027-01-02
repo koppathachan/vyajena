@@ -274,12 +274,7 @@ class GroupMenu extends StatelessWidget {
     tooltip: 'Menu',
     onSelected: (entry) => switch (entry) {
       GroupMenuEntry.mute => onToggleMute?.call(),
-      GroupMenuEntry.info => showGroupInfo(
-        context,
-        core,
-        chatId,
-        title: title,
-      ),
+      GroupMenuEntry.info => showGroupInfo(context, core, chatId, title: title),
       GroupMenuEntry.members => _show(context),
       GroupMenuEntry.addMember => _add(context),
       GroupMenuEntry.removeMember => _remove(context),
@@ -340,7 +335,7 @@ class _AdminsDialogState extends State<_AdminsDialog> {
       children: [
         const Text(
           'Admins add and remove members, rename and close the group, and '
-          'choose its admins. Every member needs the latest app first.',
+          'choose its admins.',
         ),
         for (final user in widget.users)
           CheckboxListTile(

@@ -37,6 +37,7 @@ use crate::support::device::{
     self, Device, joined_with as join, member, own_number as number, user,
 };
 use crate::support::members::{Member, SERVER, Setup, User, setup, wire};
+use crate::support::outdated::admin_with_old_lobby;
 use crate::support::server::TestServer;
 
 const WEEK_MS: u64 = 7 * 24 * 3600 * 1000;
@@ -127,11 +128,6 @@ async fn an_invite_only_the_host_made_lets_nobody_in() {
     let server = TestServer::start().await;
     let mut admin = device::admin_with_group(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     let mut eve = eve(&server, &admin).await;
     admin.wait_event("eve waits", waiting_changed).await;
     assert_eq!(waiting(&admin), [(user("eve"), WaitingReason::NoProof)]);
@@ -255,11 +251,6 @@ async fn a_members_phone_lets_in_an_invited_person_while_the_admin_is_away() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     alice
         .wait_until("alice knows the inviters", |c| {
             c.inviters().ok().flatten() == Some(vec![user("akira")])
@@ -295,17 +286,64 @@ async fn a_members_phone_lets_in_an_invited_person_while_the_admin_is_away() {
 
 // spec: invite-proof/any-members-device-lets-in-an-invited-person
 #[tokio::test(flavor = "multi_thread")]
-async fn without_confirmed_inviters_only_the_admin_lets_people_in() {
+async fn an_older_lobby_waits_for_its_owner_to_name_the_inviters() {
     let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
+    let mut admin = admin_with_old_lobby(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
     let mut bob = device::invited_while_admin_away(&admin, "bob").await;
     assert!(!bob.sees_within_quiet(joined).await);
-    admin.client.start().await.check("start");
+    start(&mut admin).await;
     bob.wait_event("bob joined", joined).await;
     alice
         .wait_members(&[member(&admin), member(&alice), member(&bob)])
         .await;
+
+    // Neither a restart nor a promotion makes the list.
+    admin.restart().await;
+    admin.wait_connected().await;
+    admin
+        .client
+        .promote_server_admin(&user("alice"))
+        .await
+        .check("promote");
+    assert_eq!(admin.client.inviters().check("inviters"), None);
+    admin
+        .client
+        .set_inviters(&[admin.user(), user("alice")])
+        .await
+        .check("the owner turns it on");
+    alice
+        .wait_until("alice may invite", |c| {
+            c.inviters().ok().flatten() == Some(vec![user("akira"), user("alice")])
+        })
+        .await;
+}
+
+// spec: invite-proof/the-lobby-names-who-may-invite
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_lobby_names_its_owner_and_nobody_the_server_names() {
+    let server = TestServer::start().await;
+    let first = device::admin(&server).await;
+    server
+        .query(|c| {
+            c.execute_batch(
+                "INSERT INTO users (username, identity_public_key, created_at)
+                     VALUES ('mallory', zeroblob(32), 1);
+                 INSERT INTO server_admins (username, promoted_at) VALUES ('mallory', 1);",
+            )
+        })
+        .await;
+    first.client.create_group().await.check("create the lobby");
+    let named = first
+        .client
+        .list_server_admins()
+        .await
+        .check("the server's list");
+    assert_eq!(named.server_admins, [user("mallory")]);
+    assert_eq!(
+        first.client.inviters().check("inviters"),
+        Some(vec![user("akira")])
+    );
 }
 
 // spec: invite-proof/safety-numbers-can-be-compared
@@ -586,11 +624,6 @@ async fn an_open_invite_is_shown_again_and_another_admin_replaces_it() {
     let alice = device::member_of_group(&admin, "alice").await;
     admin
         .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
-    admin
-        .client
         .promote_server_admin(&user("alice"))
         .await
         .check("promote");
@@ -623,11 +656,6 @@ async fn a_demoted_admins_invite_proves_nothing() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     admin
         .client
         .promote_server_admin(&user("alice"))
@@ -744,7 +772,7 @@ async fn after_an_admin_reset_both_sides_compare_numbers() {
 #[tokio::test(flavor = "multi_thread")]
 async fn one_invite_lets_in_one_key_only() {
     let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
+    let admin = admin_with_old_lobby(&server).await;
     let invite = admin.client.create_invite("bob").await.check("invite");
     let authorization: Vec<u8> = server
         .query(|c| {
@@ -1323,11 +1351,6 @@ async fn a_removed_persons_old_invite_does_not_let_them_back_in() {
     let mut server = TestServer::start().await;
     let mut admin = device::admin_with_group(&server).await;
     let mut alice = device::member_of_group(&admin, "alice").await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     let invite = admin.client.create_invite("bob").await.check("invite");
     let mut bob = join(&invite.payload).await;
     bob.wait_event("bob joined", joined).await;
@@ -1432,15 +1455,10 @@ fn the_server_cannot_fill_the_phone_with_newcomers() {
     );
 }
 
-/// A lobby whose inviters are confirmed, and Bob in it, offline now; the host kept
+/// A lobby, and Bob in it, offline now; the host kept
 /// his records.
 async fn lobby_with_bob(server: &TestServer) -> (Device, Device) {
     let admin = device::admin_with_group(server).await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     let invite = admin.client.create_invite("bob").await.check("invite");
     let mut bob = join(&invite.payload).await;
     bob.wait_event("bob joined", joined).await;

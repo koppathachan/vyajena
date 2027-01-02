@@ -161,7 +161,11 @@ pub fn dm_with(device: &Device, peer: &str) -> Option<ChatId> {
 
 /// The admin and Bob, plus Carol, in the lobby.
 pub async fn three(server: &TestServer) -> (Device, Device, Device) {
-    let admin = device::admin_with_group(server).await;
+    with_bob_and_carol(device::admin_with_group(server).await).await
+}
+
+/// [`three`] in the lobby `admin` made.
+pub async fn with_bob_and_carol(admin: Device) -> (Device, Device, Device) {
     let bob = device::member_of_group(&admin, "bob").await;
     let carol = device::member_of_group(&admin, "carol").await;
     let everyone = [member(&admin), member(&bob), member(&carol)];

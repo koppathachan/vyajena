@@ -44,4 +44,10 @@ void main() {
     await names.load([alice, bob]);
     expect(core.asked, ['alice', 'bob']);
   });
+
+  // spec: invite-proof/the-lobby-names-who-may-invite
+  test('names are joined as in a sentence', () {
+    expect(joinNames(['Bob']), 'Bob');
+    expect(joinNames(['Bob', 'Carol', 'Dan']), 'Bob, Carol and Dan');
+  });
 }

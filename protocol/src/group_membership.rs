@@ -228,19 +228,14 @@ pub fn parse_game_extension(data: &[u8]) -> bool {
     data == b"game"
 }
 
-/// The game push capability marker (game-push: Game push needs every member's
-/// capability, change `referee-game-push` design D5). A current core lists it in
-/// the capabilities of every KeyPackage and leaf; it carries no data and never
-/// appears in a group context. A device sends `RefereeHello` or `SealedToReferee`
-/// into a group only while every leaf lists it.
+/// The game push capability marker. A current core lists it in the capabilities of
+/// every KeyPackage and leaf; it carries no data, never appears in a group context
+/// and no rule waits for it.
 pub const GAME_PUSH_CAPABILITY: u16 = 0xF0A8;
 
-/// The hidden game group capability marker (hidden-game-groups: Hidden game
-/// groups need every member's app, change `service-class-referee`). A current
-/// core lists it in the capabilities of every KeyPackage and leaf; it carries no
-/// data and never appears in a group context. A device creates a chat's hidden
-/// game group, or adds a device to one, only while every leaf of the chat lists
-/// it.
+/// The hidden game group capability marker. A current core lists it in the
+/// capabilities of every KeyPackage and leaf; it carries no data, never appears in
+/// a group context and no rule waits for it.
 pub const HIDDEN_GAME_GROUP_CAPABILITY: u16 = 0xF0A9;
 
 /// MLS extension type of the group context extension that marks the channels

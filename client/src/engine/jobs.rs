@@ -1640,9 +1640,7 @@ impl Engine {
     }
 
     /// admin-roles: Group admins change their group's admin set. One
-    /// GroupContextExtensions commit replacing `0xF0A1` with `admins`; the
-    /// server refuses it while a member's app is older than version 6 and
-    /// the set has more than one admin.
+    /// GroupContextExtensions commit replacing `0xF0A1` with `admins`.
     fn prepare_set_group_admins(
         &mut self,
         group_id: &[u8],
@@ -1688,9 +1686,6 @@ impl Engine {
         self.require_admin_in(group_id)?;
         if self.paused_here(group_id) {
             return Err(ClientError::Stalled("this device is paused there".into()));
-        }
-        if !mls_group::every_leaf_pauses(group.public_group()) {
-            return Err(ClientError::MemberAppTooOld);
         }
         let paused = mls_group::paused_set(group.extensions())
             .map_err(|e| crate::mls::MlsError::new("the paused list", e))?;
@@ -2298,7 +2293,7 @@ impl Engine {
         let group_id = mls_group::new_group_id()?;
         let admin = self.user().to_string();
         let signer = self.keys.mls_signer();
-        let mut group = mls_group::create(
+        let mut group = mls_group::create_lobby(
             self.store().mls(),
             &signer,
             self.credential(),
@@ -2467,9 +2462,8 @@ impl Engine {
             Ok(pb::ReaddOutcome::Asked) => ReaddOutcome::Asked,
             Ok(pb::ReaddOutcome::NotAMember) => ReaddOutcome::NotAMember,
             Ok(pb::ReaddOutcome::WelcomeQueued) => ReaddOutcome::WelcomeQueued,
-            Ok(pb::ReaddOutcome::AlreadyWaiting) => ReaddOutcome::AlreadyWaiting,
             Ok(pb::ReaddOutcome::LimitReached) => ReaddOutcome::LimitReached,
-            Ok(pb::ReaddOutcome::Unspecified) | Err(_) => {
+            Ok(pb::ReaddOutcome::Unspecified | pb::ReaddOutcome::AlreadyWaiting) | Err(_) => {
                 forget_unused(&store, &upload);
                 return Err(NetError::Protocol("RequestReadd without an outcome".into()).into());
             }
@@ -2486,10 +2480,7 @@ impl Engine {
         }
         // self-rejoin: Return limit. A paused device that has to ask waits for a
         // person's answer.
-        if matches!(
-            outcome,
-            ReaddOutcome::Asked | ReaddOutcome::AlreadyWaiting | ReaddOutcome::LimitReached
-        ) {
+        if matches!(outcome, ReaddOutcome::Asked | ReaddOutcome::LimitReached) {
             let asked_in = match group_id {
                 [] => self.main.clone(),
                 group_id => Some(group_id.to_vec()),

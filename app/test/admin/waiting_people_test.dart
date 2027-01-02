@@ -115,15 +115,42 @@ void main() {
   });
 
   // spec: invite-proof/the-lobby-names-who-may-invite
-  testWidgets('an old app blocks it and is named', (tester) async {
-    final core = admin()..oldApps = [bob];
+  testWidgets('a server admin whose invites do not count yet is added', (
+    tester,
+  ) async {
+    final core = admin()
+      ..invitersValue = [akira]
+      ..serverAdmins = [bob];
     await openContacts(tester, core);
     await tap(tester, find.byKey(const Key('contacts-server-admins')));
-    expect(find.byKey(const Key('inviters-old-apps')), findsOneWidget);
-    final button = tester.widget<FilledButton>(
-      find.byKey(const Key('inviters-confirm')),
-    );
-    expect(button.onPressed, isNull);
+    expect(find.text(notInvitersText(['bob'])), findsOneWidget);
+    await tap(tester, find.byKey(const Key('inviters-confirm')));
+    expect(core.args['setInviters'], [akira, bob]);
+    expect(find.byKey(const Key('inviters-missing')), findsNothing);
+    expect(find.byKey(const Key('inviters-confirm')), findsNothing);
+  });
+
+  // spec: invite-proof/the-lobby-names-who-may-invite
+  testWidgets('a lobby admin\'s invites count without the list', (
+    tester,
+  ) async {
+    final core = admin()
+      ..invitersValue = [akira]
+      ..serverAdmins = [bob]
+      ..groupAdminSets[0] = [akira, bob];
+    await openContacts(tester, core);
+    await tap(tester, find.byKey(const Key('contacts-server-admins')));
+    expect(find.text(invitersOnText), findsOneWidget);
+    expect(find.byKey(const Key('inviters-confirm')), findsNothing);
+  });
+
+  // spec: invite-proof/the-lobby-names-who-may-invite
+  testWidgets('a new lobby has nothing to turn on', (tester) async {
+    final core = admin()..invitersValue = [akira];
+    await openContacts(tester, core);
+    await tap(tester, find.byKey(const Key('contacts-server-admins')));
+    expect(find.text(invitersOnText), findsOneWidget);
+    expect(find.byKey(const Key('inviters-confirm')), findsNothing);
   });
 
   // spec: invite-proof/invites-are-authorized-by-an-admins-device

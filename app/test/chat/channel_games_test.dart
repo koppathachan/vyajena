@@ -58,13 +58,6 @@ void main() {
   });
 
   // spec: channels/games-in-a-channel
-  testWidgets('an older server offers no game in a channel', (tester) async {
-    await _inMusic(tester, setup: (core) => core.channelGamesOfferedOn = false);
-    await tap(tester, find.byKey(const Key('attach-image')));
-    expect(find.byKey(const Key('attach-game')), findsNothing);
-  });
-
-  // spec: channels/games-in-a-channel
   testWidgets('a channel game shows in the pinned bar', (tester) async {
     await _inMusic(
       tester,

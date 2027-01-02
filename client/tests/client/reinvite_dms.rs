@@ -6,6 +6,8 @@
 //! anything. Found in production on 2026-11-30 (a re-keyed user could not send
 //! in their DMs).
 
+use std::time::Duration;
+
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
@@ -65,6 +67,7 @@ async fn dm_world(server: &TestServer) -> (Device, Device, Device) {
 /// The admin re-invites present Bob, accepts his new identity key and re-adds
 /// his new phone to the lobby. Returns the new phone, joined.
 async fn re_invite_bob(admin: &mut Device) -> Device {
+    admin.clock.advance(Duration::from_secs(60));
     let mut new_bob = device::invited(admin, "bob").await;
     let _ = admin.client.add_user(&user("bob")).await;
     admin

@@ -401,10 +401,6 @@ pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "invite_proof_key_packages";
 /// is a server-admin (the owner always is).
 pub(crate) const SERVER_ADMIN_FLAG: &str = "server_admin";
 
-/// Set while the server takes the channels group as a game group's parent, as
-/// `Devices.GetSelf` last said (channels: Games in a channel).
-pub(crate) const CHANNEL_GAMES_FLAG: &str = "channel_games";
-
 fn pending_forever<T>() -> std::future::Pending<T> {
     std::future::pending()
 }
@@ -833,14 +829,7 @@ impl Engine {
             store.set_offered_referee(referee.as_deref())
         })
         // vyrds-games: Vyrds is offered only when the referee plays it.
-        .and_then(|()| store.set_offered_game_kinds(&me.referee_game_kinds))
-        .and_then(|()| {
-            if me.channel_games {
-                store.set_flag(CHANNEL_GAMES_FLAG, self.now())
-            } else {
-                store.clear_flag(CHANNEL_GAMES_FLAG)
-            }
-        });
+        .and_then(|()| store.set_offered_game_kinds(&me.referee_game_kinds));
         if let Err(error) = result {
             tracing::warn!(%error, "cannot store this user's roles");
         }
@@ -1559,11 +1548,11 @@ impl Engine {
 
     /// The facts of the rotation and last-resort checks.
     fn upkeep(&self) -> Result<step::Upkeep, EngineError> {
-        let lobby_pads = self.main_group().is_none_or(mls_group::own_leaf_is_current);
+        let lobby_current = self.main_group().is_none_or(mls_group::own_leaf_is_current);
         let lobby = self.store().group()?.map(|row| step::LobbyUpkeep {
             stalled: row.stalled.is_some(),
             own_leaf_updated_at: row.own_leaf_updated_at,
-            leaf_pads: lobby_pads,
+            leaf_current: lobby_current,
         });
         let last_resort_uploaded_at = self.store().last_resort_uploaded_at()?;
         let is_admin = self.lobby_admin();
@@ -1585,13 +1574,13 @@ impl Engine {
                     mls_group::pi_sender_index(g.extensions(), &self.server),
                 )
             });
-            let leaf_pads = self
+            let leaf_current = self
                 .side_group(&dm.group_id)
                 .is_none_or(mls_group::own_leaf_is_current);
             dms.push(step::DmUpkeep {
                 group_id: dm.group_id,
                 own_leaf_updated_at: dm.state.own_leaf_updated_at,
-                leaf_pads,
+                leaf_current,
                 has_server_removes,
             });
         }
