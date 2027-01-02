@@ -127,15 +127,6 @@ enum CoreErrorKind {
   /// The server rejected the commit.
   rejected,
 
-  /// admin-roles: a member's app must update before the group can have
-  /// another admin; hidden-game-groups: every member's app must update before
-  /// a game can start in the chat.
-  memberAppTooOld,
-
-  /// invite-proof: some members' apps must update before the inviters can be
-  /// confirmed (`Core::people_with_old_apps` names them).
-  appsTooOld,
-
   /// invite-proof: only the server says who this person is. Compare safety
   /// numbers first.
   notProven,

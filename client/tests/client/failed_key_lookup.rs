@@ -543,11 +543,6 @@ async fn a_welcome_by_a_member_waits_for_a_badge_that_cannot_be_fetched() {
             c.verified_state(&user("alice")).ok() == Some(VerifiedState::Invite)
         })
         .await;
-    admin
-        .client
-        .set_inviters(&[admin.user()])
-        .await
-        .check("inviters");
     alice
         .wait_until("alice knows the inviters", |c| {
             c.inviters().ok().flatten().is_some()

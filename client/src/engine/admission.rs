@@ -21,8 +21,8 @@ use prost::Message as _;
 use protocol::device_identity::DeviceCredential;
 use protocol::group_membership::GroupKind;
 use protocol::invite_proof::{
-    AddRefusal, AdderView, INVITER_LIST_EXTENSION_TYPE, InviteProof, InvitedDevice, InviterList,
-    ProofError, SignedAuthorization, SignedClaim, check_before_adding,
+    AddRefusal, AdderView, InviteProof, InvitedDevice, InviterList, ProofError,
+    SignedAuthorization, SignedClaim, check_before_adding,
 };
 use protocol::service_accounts::AccountClass;
 
@@ -700,10 +700,6 @@ impl Engine {
         {
             return Ok(Prepared::Nothing);
         }
-        let old_apps = people_with_old_apps(group);
-        if !old_apps.is_empty() {
-            return Err(ClientError::AppsTooOld(old_apps));
-        }
         let list = self.with_owed_removals(InviterList {
             inviters,
             ..now_in.unwrap_or_default()
@@ -972,21 +968,6 @@ pub(super) fn note_arrivals_until(
         store.note_arrival(user, unix_ms(now))?;
     }
     Ok(())
-}
-
-/// The people with a device in `group` whose app does not know the inviter list.
-pub(crate) fn people_with_old_apps(group: &MlsGroup) -> Vec<UserId> {
-    let mut people: BTreeSet<UserId> = BTreeSet::new();
-    for (leaf, claim) in verify::members(group) {
-        let knows = group
-            .public_group()
-            .leaf(openmls::prelude::LeafNodeIndex::new(leaf))
-            .is_some_and(|leaf| mls_group::leaf_lists(leaf, INVITER_LIST_EXTENSION_TYPE));
-        if !knows {
-            people.insert(claim.claimed.user);
-        }
-    }
-    people.into_iter().collect()
 }
 
 /// Whether the owner known to `store` changes: only a device that knows none

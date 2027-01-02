@@ -20,11 +20,6 @@ const returnSettingLabel = 'Let paused devices return by themselves';
 /// The mark of a member whose every device is paused.
 const awayText = 'Away';
 
-/// "Bob", "Bob and Carol", "Bob, Carol and Dan".
-String joinNames(List<String> names) => names.length < 2
-    ? names.join()
-    : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-
 /// Opens the info screen of the chat [chatId], called [title].
 Future<void> showGroupInfo(
   BuildContext context,
@@ -106,7 +101,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         core.returnSetting(widget.chatId),
       ).wait;
       final members = [for (final m in byUser(devices)) m.user];
-      await _names.load([...members, ...?setting?.needsUpdate]);
+      await _names.load(members);
       if (!mounted) return;
       setState(() {
         _members = members;
@@ -131,8 +126,6 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _tell(switch (error) {
           CoreError(kind: CoreErrorKind.offline) =>
             'This needs a connection. Nothing was changed.',
-          CoreError(kind: CoreErrorKind.memberAppTooOld) =>
-            'Not available yet: a member needs to update the app first.',
           _ => errorText(error),
         });
       }
@@ -143,46 +136,22 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Widget _returnSetting(ReturnSettingView setting) {
-    final behind = [for (final u in setting.needsUpdate) _names.short(u)];
-    final available = behind.isEmpty;
-    final about = !available
-        ? 'Not available yet. ${joinNames(behind)} '
-              '${behind.length == 1 ? 'needs' : 'need'} to update the app '
-              'first.'
-        : setting.autoReturn
+    final about = setting.autoReturn
         ? 'A device that was away for a long time comes back without asking '
               'anyone.'
         : 'An admin has to agree before a device that was away for a long time '
               'is back.';
     final subtitle = Text(
       widget.channel ? '$about This is one setting for all channels.' : about,
-      style: available ? null : asTyped(context),
     );
     if (!setting.isAdmin) {
       return ListTile(
         key: const Key('return-setting-text'),
         contentPadding: EdgeInsets.zero,
         title: Text(
-          available
-              ? '$returnSettingLabel: ${setting.autoReturn ? 'On' : 'Off'}'
-              : returnSettingLabel,
+          '$returnSettingLabel: ${setting.autoReturn ? 'On' : 'Off'}',
         ),
         subtitle: subtitle,
-      );
-    }
-    if (!available) {
-      // Only the switch is faded: the reason stays easy to read.
-      return MergeSemantics(
-        child: ListTile(
-          key: const Key('return-setting'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text(returnSettingLabel),
-          subtitle: subtitle,
-          trailing: Opacity(
-            opacity: 0.4,
-            child: Switch(value: setting.autoReturn, onChanged: null),
-          ),
-        ),
       );
     }
     return SwitchListTile(

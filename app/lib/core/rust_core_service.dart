@@ -580,9 +580,6 @@ class RustCoreService extends CoreService {
   Future<bool> gamesOffered() => _c.gamesOffered();
 
   @override
-  Future<bool> channelGamesOffered() => _c.channelGamesOffered();
-
-  @override
   Future<List<UnfinishedGameView>> unfinishedGames() => _c.unfinishedGames();
 
   @override
@@ -681,9 +678,6 @@ class RustCoreService extends CoreService {
 
   @override
   Future<List<UserRef>?> inviters() => _c.inviters();
-
-  @override
-  Future<List<UserRef>> peopleWithOldApps() => _c.peopleWithOldApps();
 
   @override
   Future<void> setInviters(List<UserRef> people) =>

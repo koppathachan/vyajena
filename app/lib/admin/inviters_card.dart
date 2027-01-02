@@ -1,5 +1,6 @@
-// invite-proof: The lobby names who may invite. The owner confirms once whose
-// invites let somebody in while the owner's phone is off.
+// invite-proof: The lobby names who may invite: whose invites let somebody in
+// while the owner's phone is off. A lobby from before such a list was the default
+// is turned on here, and a server admin who is not on it is added here.
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
@@ -15,11 +16,13 @@ const invitersOffText =
 const invitersOnText =
     'Any member\'s phone lets in the people these admins invited:';
 
-/// Whose app is in the way.
-String oldAppsText(Iterable<String> names) =>
-    'These people must update their app first: ${names.join(', ')}.';
+/// Server admins whose invites only an admin's phone honours.
+String notInvitersText(List<String> names) =>
+    'People invited by ${joinNames(names)} still wait until an admin\'s phone is '
+    'online.';
 
-/// Whether any member's phone lets in invited people, and turning it on.
+/// Whether any member's phone lets in invited people, turning it on, and adding
+/// the server admins it does not count yet.
 class InvitersCard extends StatefulWidget {
   const InvitersCard({
     super.key,
@@ -40,7 +43,9 @@ class InvitersCard extends StatefulWidget {
 
 class _InvitersCardState extends State<InvitersCard> {
   List<UserRef>? _inviters;
-  List<UserRef> _oldApps = const [];
+
+  /// The server admins whose invites do not count yet.
+  List<UserRef> _missing = const [];
   bool _loaded = false;
   bool _busy = false;
   String? _error;
@@ -60,14 +65,18 @@ class _InvitersCardState extends State<InvitersCard> {
   Future<void> _load() async {
     try {
       final inviters = await widget.core.inviters();
-      final oldApps = inviters == null
-          ? await widget.core.peopleWithOldApps()
-          : const <UserRef>[];
-      await widget.names.load([...?inviters, ...oldApps]);
+      final lobbyAdmins = await widget.core.groupAdmins(0);
+      final missing = [
+        if (inviters != null)
+          for (final admin in widget.admins)
+            if (!inviters.contains(admin) && !lobbyAdmins.contains(admin))
+              admin,
+      ];
+      await widget.names.load([...?inviters, ...missing]);
       if (mounted) {
         setState(() {
           _inviters = inviters;
-          _oldApps = oldApps;
+          _missing = missing;
           _loaded = true;
         });
       }
@@ -115,15 +124,12 @@ class _InvitersCardState extends State<InvitersCard> {
                 style: asTyped(context, theme.textTheme.bodyMedium),
               ),
             ],
-            if (_oldApps.isNotEmpty) ...[
+            if (_missing.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                oldAppsText(_oldApps.map(widget.names.of)),
-                key: const Key('inviters-old-apps'),
-                style: asTyped(
-                  context,
-                  TextStyle(color: theme.colorScheme.error),
-                ),
+                notInvitersText([for (final u in _missing) widget.names.of(u)]),
+                key: const Key('inviters-missing'),
+                style: asTyped(context, theme.textTheme.bodyMedium),
               ),
             ],
             if (_error case final error?) ...[
@@ -136,13 +142,13 @@ class _InvitersCardState extends State<InvitersCard> {
                 ),
               ),
             ],
-            if (_loaded && inviters == null)
+            if (_loaded && (inviters == null || _missing.isNotEmpty))
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
                   key: const Key('inviters-confirm'),
-                  onPressed: _busy || _oldApps.isNotEmpty ? null : _confirm,
-                  child: const Text('Turn on'),
+                  onPressed: _busy ? null : _confirm,
+                  child: Text(inviters == null ? 'Turn on' : 'Add'),
                 ),
               ),
           ],

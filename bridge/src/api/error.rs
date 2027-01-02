@@ -67,13 +67,6 @@ pub enum CoreErrorKind {
     PetAlive,
     /// The server rejected the commit.
     Rejected,
-    /// admin-roles: a member's app must update before the group can have
-    /// another admin; hidden-game-groups: every member's app must update before
-    /// a game can start in the chat.
-    MemberAppTooOld,
-    /// invite-proof: some members' apps must update before the inviters can be
-    /// confirmed (`Core::people_with_old_apps` names them).
-    AppsTooOld,
     /// invite-proof: only the server says who this person is. Compare safety
     /// numbers first.
     NotProven,

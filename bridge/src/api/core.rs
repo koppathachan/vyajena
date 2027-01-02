@@ -375,8 +375,7 @@ impl Core {
     }
 
     /// A group admin turns the return setting of `chat_id` on or off. `Offline`
-    /// without a connection, and then nothing is left waiting; `MemberAppTooOld`
-    /// while a member must update.
+    /// without a connection, and then nothing is left waiting.
     pub async fn set_auto_return(&self, chat_id: i64, enabled: bool) -> Result<(), CoreError> {
         forward(self.client.set_auto_return(ChatId(chat_id), enabled).await)
     }
@@ -711,17 +710,9 @@ impl Core {
     // --- invite-proof: who may invite, who waits, safety numbers ---
 
     /// The people whose invites let somebody in without the admin's phone; unset
-    /// until a lobby admin confirmed them with `set_inviters`.
+    /// in a lobby that has no such list yet (`set_inviters`).
     pub fn inviters(&self) -> Result<Option<Vec<UserRef>>, CoreError> {
         Ok(forward(self.client.inviters())?.map(|people| people.iter().map(map::user).collect()))
-    }
-
-    /// The members whose app must update before the inviters can be confirmed.
-    pub fn people_with_old_apps(&self) -> Result<Vec<UserRef>, CoreError> {
-        Ok(forward(self.client.people_with_old_apps())?
-            .iter()
-            .map(map::user)
-            .collect())
     }
 
     /// Lobby admin: confirms who may invite.
@@ -1590,12 +1581,6 @@ impl Core {
         forward(self.client.game_groups_administered())
     }
 
-    /// no-games: turns games off (resigning every unfinished game first) or
-    /// back on, and tells every member through the lobby.
-    pub fn set_games_off(&self, off: bool) -> Result<(), CoreError> {
-        forward(self.client.set_games_off(off))
-    }
-
     /// When the pet starts reading hungry from inactivity, in Unix
     /// milliseconds, for the app to schedule a nudge; unset before the first
     /// connect.
@@ -1721,12 +1706,6 @@ impl Core {
         forward(self.client.games_offered())
     }
 
-    /// channels: Games in a channel. Whether the server offers games and takes
-    /// them in channels too; the app offers no game in a channel while not.
-    pub fn channel_games_offered(&self) -> Result<bool, CoreError> {
-        forward(self.client.channel_games_offered())
-    }
-
     /// hidden-game-groups: the chat a hidden game group belongs to, or `None`
     /// for a chat that is not one or has no valid parent link.
     pub fn game_group_parent(&self, chat_id: i64) -> Result<Option<i64>, CoreError> {
@@ -1793,8 +1772,7 @@ impl Core {
     }
 
     /// A group admin sets the admin set of the lobby or named group `chat_id`
-    /// (promote and demote group-admins). `MemberAppTooOld` when a member's
-    /// app must update first.
+    /// (promote and demote group-admins).
     pub async fn set_group_admins(
         &self,
         chat_id: i64,

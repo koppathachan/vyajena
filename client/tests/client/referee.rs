@@ -708,11 +708,8 @@ async fn a_channel_game_is_refereed_like_any_other() {
         .await;
     let bob_music = music(&w.bob.client).check("bob's #music");
     assert!(
-        w.bob
-            .client
-            .channel_games_offered()
-            .check("games in channels"),
-        "the server names a referee and takes channel games"
+        w.bob.client.games_offered().check("games"),
+        "the server names a referee"
     );
 
     let game_id = w

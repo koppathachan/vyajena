@@ -57,7 +57,7 @@ pub struct LobbyUpkeep {
     /// Whether the own leaf lists the core's current capabilities
     /// (message-padding: The own leaf lists the core's current capabilities);
     /// one that does not is updated at once, with no jitter.
-    pub leaf_pads: bool,
+    pub leaf_current: bool,
 }
 
 /// A DM's or named group's rotation and server-Remove facts.
@@ -65,8 +65,9 @@ pub struct LobbyUpkeep {
 pub struct DmUpkeep {
     pub group_id: Vec<u8>,
     pub own_leaf_updated_at: SystemTime,
-    /// Whether the own leaf lists the padding marker; one that does not is due.
-    pub leaf_pads: bool,
+    /// Whether the own leaf lists the core's current capabilities; one that does
+    /// not is due.
+    pub leaf_current: bool,
     pub has_server_removes: bool,
 }
 
@@ -211,7 +212,7 @@ impl<J, E: Sequenced> State<J, E> {
         if let Some(lobby) = upkeep.lobby
             && !lobby.stalled
         {
-            if !lobby.leaf_pads {
+            if !lobby.leaf_current {
                 // group-membership: Own leaf rotation. After an app update the
                 // leaf re-announces the core's capabilities at once: devices
                 // update at different times, so there is no crowd to spread.
@@ -223,7 +224,7 @@ impl<J, E: Sequenced> State<J, E> {
                     }));
                 }
             } else if self.rotation_at.is_none()
-                && crate::keys::own_leaf_due(lobby.own_leaf_updated_at, wall, lobby.leaf_pads)
+                && crate::keys::own_leaf_due(lobby.own_leaf_updated_at, wall, lobby.leaf_current)
             {
                 // The weekly rotation waits its jitter, so devices that joined
                 // together do not all commit at the same moment.
@@ -247,7 +248,7 @@ impl<J, E: Sequenced> State<J, E> {
         // change `dms`: the same upkeep in each DM. Any member commits a DM's
         // pending server Removes; no admin is in a DM.
         for dm in &upkeep.dms {
-            if crate::keys::own_leaf_due(dm.own_leaf_updated_at, wall, dm.leaf_pads) {
+            if crate::keys::own_leaf_due(dm.own_leaf_updated_at, wall, dm.leaf_current) {
                 out.push(Effect::Queue(JobSpec::Rotate {
                     group_id: dm.group_id.clone(),
                 }));

@@ -9,11 +9,11 @@ use std::time::Duration;
 use crate::support::away::{
     AWAY, asks, bob_paused, count, dm_with, go_offline, group_chat, has_text, leaves, lobby_epoch,
     months_pass, pass, prompted, says, start, start_and_ask, three, wait_accepted,
-    wait_needs_approval, wait_paused, wait_text,
+    wait_needs_approval, wait_paused, wait_text, with_bob_and_carol,
 };
 use crate::support::device::{self, Device, invited_while_admin_away, member, user};
 use crate::support::members::{Member as MlsMember, User, wire};
-use crate::support::outdated::{core_store, mls_member, old_install};
+use crate::support::outdated::{admin_with_old_lobby, core_store, mls_member, old_install};
 use crate::support::referee;
 use crate::support::server::{ADMIN, TestServer};
 use crate::support::{Check, start_time};
@@ -379,7 +379,7 @@ async fn a_phone_that_lost_commits_replaces_its_own_leaf() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_old_app_keeps_pausing_off_until_it_updates() {
     let server = TestServer::start().await;
-    let (mut admin, bob, mut carol) = three(&server).await;
+    let (mut admin, bob, mut carol) = with_bob_and_carol(admin_with_old_lobby(&server).await).await;
     // Dora's KeyPackages are those of an app from before the change.
     let dora = invited_while_admin_away(&admin, "dora").await;
     go_offline(&server, &dora).await;
@@ -425,9 +425,9 @@ async fn an_old_app_keeps_pausing_off_until_it_updates() {
 // spec: self-rejoin/return-setting
 // spec: app-ui/return-setting-in-group-info
 #[tokio::test(flavor = "multi_thread")]
-async fn the_return_setting_names_who_must_update_and_only_an_admin_changes_it() {
+async fn only_an_admin_changes_the_return_setting() {
     let server = TestServer::start().await;
-    let (mut admin, bob, carol) = three(&server).await;
+    let (mut admin, bob, _carol) = three(&server).await;
     let dm = admin.client.open_dm(&user("bob")).await.check("open");
     let setting = |device: &Device| {
         device
@@ -436,38 +436,17 @@ async fn the_return_setting_names_who_must_update_and_only_an_admin_changes_it()
             .check("the setting")
             .check("the lobby has one")
     };
-    let dora = invited_while_admin_away(&admin, "dora").await;
-    go_offline(&server, &dora).await;
-    old_install(&server, &dora).await;
-    start(&mut admin).await;
-    let everyone = [member(&admin), member(&bob), member(&carol), member(&dora)];
-    for device in [&admin, &bob] {
-        device.wait_members(&everyone).await;
-    }
     assert_eq!(
         setting(&admin),
         ReturnSetting {
             auto_return: true,
             is_admin: true,
-            needs_update: vec![user("dora")],
         }
-    );
-    let too_old = admin.client.set_auto_return(ChatId::MAIN, false).await;
-    assert!(
-        matches!(too_old, Err(ClientError::MemberAppTooOld)),
-        "{too_old:?}"
     );
     assert_eq!(admin.client.return_setting(dm).check("a DM"), None);
     let in_dm = admin.client.set_auto_return(dm, false).await;
     assert!(matches!(in_dm, Err(ClientError::NoSuchChat)), "{in_dm:?}");
 
-    dora.client.start().await.check("dora updates");
-    admin
-        .wait_until("nobody has to update", |c| {
-            c.return_setting(ChatId::MAIN)
-                .is_ok_and(|s| s.is_some_and(|s| s.needs_update.is_empty()))
-        })
-        .await;
     let by_bob = bob.client.set_auto_return(ChatId::MAIN, false).await;
     assert!(matches!(by_bob, Err(ClientError::NotAdmin)), "{by_bob:?}");
     admin

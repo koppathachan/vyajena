@@ -172,10 +172,6 @@ abstract class Core implements RustOpaqueInterface {
   /// invite carried one.
   Future<String?> challengeQuestion();
 
-  /// channels: Games in a channel. Whether the server offers games and takes
-  /// them in channels too; the app offers no game in a channel while not.
-  Future<bool> channelGamesOffered();
-
   /// The Channels list: every live channel by name, joined or not, plus
   /// archived ones still joined.
   Future<List<ChannelInfo>> channels();
@@ -463,7 +459,7 @@ abstract class Core implements RustOpaqueInterface {
   Future<List<UserRef>> identityRetrustPending();
 
   /// The people whose invites let somebody in without the admin's phone; unset
-  /// until a lobby admin confirmed them with `set_inviters`.
+  /// in a lobby that has no such list yet (`set_inviters`).
   Future<List<UserRef>?> inviters();
 
   /// Whether this device's user is the admin.
@@ -604,9 +600,6 @@ abstract class Core implements RustOpaqueInterface {
   /// Parses a report `Content.Text` the admin received (moderation: The admin
   /// sees reports), or `None` for an ordinary message.
   Future<ReportView?> parseReport({required String text});
-
-  /// The members whose app must update before the inviters can be confirmed.
-  Future<List<UserRef>> peopleWithOldApps();
 
   /// When the pet starts reading hungry from inactivity, in Unix
   /// milliseconds, for the app to schedule a nudge; unset before the first
@@ -1019,8 +1012,7 @@ abstract class Core implements RustOpaqueInterface {
   Future<void> setAppMuted({required bool muted});
 
   /// A group admin turns the return setting of `chat_id` on or off. `Offline`
-  /// without a connection, and then nothing is left waiting; `MemberAppTooOld`
-  /// while a member must update.
+  /// without a connection, and then nothing is left waiting.
   Future<void> setAutoReturn({
     required PlatformInt64 chatId,
     required bool enabled,
@@ -1054,13 +1046,8 @@ abstract class Core implements RustOpaqueInterface {
   /// registration. Never sent to the chat server.
   Future<void> setGamePushSetting({required GamePushSetting setting});
 
-  /// no-games: turns games off (resigning every unfinished game first) or
-  /// back on, and tells every member through the lobby.
-  Future<void> setGamesOff({required bool off});
-
   /// A group admin sets the admin set of the lobby or named group `chat_id`
-  /// (promote and demote group-admins). `MemberAppTooOld` when a member's
-  /// app must update first.
+  /// (promote and demote group-admins).
   Future<void> setGroupAdmins({
     required PlatformInt64 chatId,
     required List<UserRef> admins,

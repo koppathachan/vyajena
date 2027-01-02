@@ -854,10 +854,6 @@ abstract class CoreService {
   /// offers games; with none, the app shows no game surface.
   Future<bool> gamesOffered();
 
-  /// channels: Games in a channel. Whether the server offers games and takes
-  /// them in channels too; with false, a channel offers no "Game" item.
-  Future<bool> channelGamesOffered();
-
   /// no-games: the unfinished games turning Pipopipette off resigns.
   Future<List<UnfinishedGameView>> unfinishedGames();
 
@@ -997,9 +993,6 @@ abstract class CoreService {
   /// The people whose invites let somebody in without the admin's phone; `null`
   /// until a lobby admin confirmed them with [setInviters].
   Future<List<UserRef>?> inviters();
-
-  /// The members whose app must update before the inviters can be confirmed.
-  Future<List<UserRef>> peopleWithOldApps();
 
   /// Lobby admin: confirms who may invite.
   Future<void> setInviters(List<UserRef> people);

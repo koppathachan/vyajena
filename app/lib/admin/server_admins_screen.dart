@@ -216,7 +216,6 @@ class _PromoteDialogState extends State<_PromoteDialog> {
           key: const Key('promote-lobby-admin'),
           contentPadding: EdgeInsets.zero,
           title: const Text('Also make lobby admin'),
-          subtitle: const Text('Every member needs the latest app first.'),
           value: _lobby,
           onChanged: (on) => setState(() => _lobby = on ?? false),
         ),

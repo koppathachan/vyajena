@@ -20,7 +20,7 @@ use protocol::invite_proof::{
 };
 
 use crate::client::{Client, ClientError, PaperInvite, blocking, invite_info};
-use crate::engine::{Command, Job, admission};
+use crate::engine::{Command, Job};
 use crate::events::{
     ChatId, Comparison, DeviceId, Event, InviteInfo, UserId, WaitingPerson, WaitingReason,
 };
@@ -384,9 +384,10 @@ impl Client {
 
     // --- Who may invite ---
 
-    /// The people whose invites every device honours besides the lobby admins';
-    /// `None` until a lobby admin confirmed them, and then only lobby admins let
-    /// people in (invite-proof: Any member's device lets in an invited person).
+    /// The people whose invites every device honours besides the lobby admins',
+    /// from the start the owner who made the lobby (invite-proof: The lobby names
+    /// who may invite). `None` in a lobby from before that whose admin has not
+    /// confirmed them: then only lobby admins let people in.
     pub fn inviters(&self) -> Result<Option<Vec<UserId>>, ClientError> {
         Ok(self
             .lobby_group()?
@@ -399,24 +400,14 @@ impl Client {
             }))
     }
 
-    /// The lobby members whose app must update before the inviters can be
-    /// confirmed.
-    pub fn people_with_old_apps(&self) -> Result<Vec<UserId>, ClientError> {
-        Ok(self
-            .lobby_group()?
-            .map(|group| admission::people_with_old_apps(&group))
-            .unwrap_or_default())
-    }
-
     /// Lobby admin: confirms `people` as the ones who may invite.
-    /// [`ClientError::AppsTooOld`] names the members whose app must update first.
     pub async fn set_inviters(&self, people: &[UserId]) -> Result<(), ClientError> {
         let inviters = people.to_vec();
         self.job(|reply| Job::SetInviters { inviters, reply }).await
     }
 
-    /// Adds `user` to the confirmed inviters, or takes them out. Nothing before
-    /// they were confirmed.
+    /// Adds `user` to the inviters, or takes them out. Nothing in a lobby that
+    /// has no list yet.
     pub(crate) async fn change_inviters(
         &self,
         user: &UserId,

@@ -258,9 +258,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// not invite an opted-out member.
   Future<void> _loadGamesOff() async {
     try {
-      final offered =
-          await widget.core.gameOffered(GameName.pipopipette) &&
-          (!_model.isChannel || await widget.core.channelGamesOffered());
+      final offered = await widget.core.gameOffered(GameName.pipopipette);
       final off = !offered || !await widget.core.plays(GameName.pipopipette);
       final peer = _model.peer;
       final peerOff =

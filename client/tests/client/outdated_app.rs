@@ -8,14 +8,16 @@
 use client::{ChatId, ClientError, Event, WaitingReason};
 
 use crate::support::Check;
-use crate::support::away::{go_offline, leaves, says, start, three};
+use crate::support::away::{
+    go_offline, leaves, lobby_epoch, says, start, three, with_bob_and_carol,
+};
 use crate::support::device::{Device, invited_while_admin_away, member, user};
-use crate::support::outdated::old_install;
+use crate::support::outdated::{admin_with_old_lobby, old_install};
 use crate::support::server::TestServer;
 
 /// Akira, Bob and Carol, and Dora, whose app is old and not running.
 async fn with_an_old_app(server: &TestServer) -> (Device, Device, Device, Device) {
-    let (mut admin, bob, carol) = three(server).await;
+    let (mut admin, bob, carol) = with_bob_and_carol(admin_with_old_lobby(server).await).await;
     let dora = invited_while_admin_away(&admin, "dora").await;
     go_offline(server, &dora).await;
     old_install(server, &dora).await;
@@ -27,12 +29,19 @@ async fn with_an_old_app(server: &TestServer) -> (Device, Device, Device, Device
     (admin, bob, carol, dora)
 }
 
-async fn dora_must_update(admin: &Device) {
-    let refused = admin.client.set_inviters(&[user("bob")]).await;
+/// Nobody can turn on what needs every member's app, and trying changes nothing.
+async fn stays_off(server: &TestServer, admin: &Device) {
+    let before = lobby_epoch(server).await;
+    assert!(admin.client.set_inviters(&[user("bob")]).await.is_err());
     assert!(
-        matches!(&refused, Err(ClientError::AppsTooOld(who)) if *who == [user("dora")]),
-        "{refused:?}"
+        admin
+            .client
+            .set_auto_return(ChatId::MAIN, false)
+            .await
+            .is_err()
     );
+    assert_eq!(admin.client.inviters().check("inviters"), None);
+    assert_eq!(lobby_epoch(server).await, before);
 }
 
 // spec: group-membership/an-outdated-device-keeps-its-place
@@ -43,7 +52,7 @@ async fn a_lobby_with_an_old_app_works_on_and_lets_no_stranger_in() {
     let (admin, bob, carol, mut dora) = with_an_old_app(&server).await;
     says(&admin, "hello", &[&bob, &carol]).await;
     says(&bob, "hi", &[&admin, &carol]).await;
-    dora_must_update(&admin).await;
+    stays_off(&server, &admin).await;
 
     let eve = crate::invite_proof::eve(&server, &admin).await;
     crate::invite_proof::wait_waiting(&admin, "eve", WaitingReason::NoProof).await;
@@ -58,11 +67,7 @@ async fn a_lobby_with_an_old_app_works_on_and_lets_no_stranger_in() {
     assert_eq!(dora.device_id(), before);
     let deadline = tokio::time::Instant::now() + crate::support::device::WAIT;
     while let Err(error) = admin.client.set_inviters(&[user("bob")]).await {
-        assert!(
-            matches!(error, ClientError::AppsTooOld(_)),
-            "only the old leaf is in the way: {error:?}"
-        );
-        assert!(tokio::time::Instant::now() < deadline, "the leaf stays old");
+        assert!(tokio::time::Instant::now() < deadline, "{error:?}");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     says(&dora, "updated", &[&admin, &bob, &carol]).await;
@@ -75,7 +80,7 @@ async fn a_lobby_with_an_old_app_works_on_and_lets_no_stranger_in() {
 async fn an_evicted_old_app_holds_the_lobby_back_no_more() {
     let server = TestServer::start().await;
     let (admin, bob, carol, dora) = with_an_old_app(&server).await;
-    dora_must_update(&admin).await;
+    stays_off(&server, &admin).await;
 
     admin
         .client

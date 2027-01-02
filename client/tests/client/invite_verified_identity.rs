@@ -4,6 +4,8 @@
 //! invite is typeable and preserves pinned TLS, a re-key stales the badge until
 //! re-mint, and the admin can revoke.
 
+use std::time::Duration;
+
 use crate::support::Check;
 use crate::support::device::{self, member, user};
 use crate::support::server::TestServer;
@@ -252,6 +254,7 @@ async fn rekey_stales_then_remints_and_revoke_unverifies() {
     drop(old_bob);
 
     // Bob's reinstalled phone re-keys under the same user id.
+    admin.clock.advance(Duration::from_secs(60));
     let mut new_bob = device::invited(&admin, "bob").await;
     admin
         .wait_event(

@@ -377,17 +377,9 @@ pub enum ClientError {
     /// The server rejected the commit.
     #[error("the server rejected the commit: {0}")]
     Rejected(String),
-    /// admin-roles: Admin sets reach only version 6 apps. A member's app is
-    /// too old for a group with more than one admin; it must update first.
-    #[error("a member's app must update before the group can have another admin")]
-    MemberAppTooOld,
     /// admin-roles: a group keeps at least one admin.
     #[error("a group needs at least one admin")]
     LastAdmin,
-    /// invite-proof: Any member's device lets in an invited person. These
-    /// people's apps must update first.
-    #[error("the apps of {0:?} must update first")]
-    AppsTooOld(Vec<UserId>),
     /// invite-proof: People without a valid proof wait for the admin. Nothing but
     /// the server says who this is: compare safety numbers first.
     #[error("nothing proves who {0} is; compare safety numbers")]
@@ -5156,17 +5148,12 @@ impl Client {
                 "board exceeds the server's advertised maximum",
             ));
         }
-        if self.shared.store.channel_by_chat(chat.0)?.is_some() {
-            if !self.shared.store.flag(crate::engine::CHANNEL_GAMES_FLAG)? {
-                return Err(ClientError::InvalidGame(
-                    "the server does not support games in channels",
-                ));
-            }
-            if !crate::engine::step::hidden::channel_start_allowed(invitees, &me) {
-                return Err(ClientError::InvalidGame(
-                    "a game in a channel has open seats only",
-                ));
-            }
+        if self.shared.store.channel_by_chat(chat.0)?.is_some()
+            && !crate::engine::step::hidden::channel_start_allowed(invitees, &me)
+        {
+            return Err(ClientError::InvalidGame(
+                "a game in a channel has open seats only",
+            ));
         }
         let mut players = vec![me];
         for user in invitees {
@@ -5399,12 +5386,6 @@ impl Client {
         Ok(self.offered_referee()?.is_some())
     }
 
-    /// channels: Games in a channel. Whether the server offers games
-    /// ([`Client::games_offered`]) and takes them in channels too.
-    pub fn channel_games_offered(&self) -> Result<bool, ClientError> {
-        Ok(self.games_offered()? && self.shared.store.flag(crate::engine::CHANNEL_GAMES_FLAG)?)
-    }
-
     /// service-accounts: Clients learn the account class with the identity
     /// key. `user`'s pinned account class; one not pinned yet is a user.
     pub fn account_class(&self, user: &UserId) -> Result<AccountClass, ClientError> {
@@ -5622,35 +5603,6 @@ impl Client {
             .set_game_push_setting(value, ms(self.now()))?;
         self.wake_game_push();
         Ok(())
-    }
-
-    /// game-push: A group admin names the referee. Admin only, in a game group:
-    /// sends `GroupSettings{referee_user_id}` (an empty `referee` clears it).
-    /// The app adds the referee to the group first.
-    pub fn set_group_referee(
-        &self,
-        chat: ChatId,
-        referee: Option<&UserId>,
-    ) -> Result<MessageId, ClientError> {
-        let row = self.named_group(chat)?;
-        if !row.game {
-            return Err(ClientError::NoSuchChat);
-        }
-        if !self.is_group_admin(chat)? {
-            return Err(ClientError::NotAdmin);
-        }
-        if row.closed_at.is_some() {
-            return Err(ClientError::ChatClosed);
-        }
-        let referee = referee.map(UserId::to_string).unwrap_or_default();
-        let content =
-            crate::messaging::encode_group_referee(&referee, self.now()).map_err(too_long)?;
-        self.shared
-            .store
-            .set_group_referee(&row.group_id, &referee)?;
-        let id = self.queue_content(chat.0, &content)?;
-        self.wake_game_push();
-        Ok(id)
     }
 
     /// game-push: the referee a game group's admin named, if any.
@@ -6059,9 +6011,7 @@ impl Client {
 
     /// admin-roles: Group admins change their group's admin set. Commits
     /// `admins` as the admin set of the lobby or named group `chat`; only one
-    /// of its admins may. [`ClientError::MemberAppTooOld`] when the set has
-    /// more than one admin and a member's app is older than version 6;
-    /// [`ClientError::LastAdmin`] for an empty set.
+    /// of its admins may. [`ClientError::LastAdmin`] for an empty set.
     pub async fn set_group_admins(
         &self,
         chat: ChatId,
