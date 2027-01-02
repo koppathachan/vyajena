@@ -32,12 +32,13 @@ the code today; it may grow while the themes are moved, and then this table is u
 | `rows` | slide, none, bounce | slide | slide | none | bounce |
 | `sent` | none, powerBall, bounce | none | powerBall | none | bounce |
 | `received` | none, slide, bounce | none | slide | none | bounce |
-| `card` | polaroid | polaroid | polaroid | polaroid | polaroid |
 
 On or off: `askew`, `joinsTexts`, `petsWalk`, `movesByItself`. Numbers: corner radius, line width, bar height, shadow, the
-least digits of a counter, and how long a part's motion takes. Fonts: title, label, body and what people wrote, each with a
-size scale. Colours: those of today's token set, and the extra fills that Calm and Arcade Max have, which a pack may
-leave out.
+least digits of a counter, and how long a sent message's motion takes. Fonts: title, label, body and what people wrote, and a
+table of text styles that name a font, a size, a weight and a colour. Colours: those of today's token set; the strong
+colours for people, which a pack may leave out; and the fills that `filled` boxes need in place of lines.
+
+The card of a song or a video gets a place of its own when it gets a second look; with one look there is nothing to choose.
 
 ## D3. No question about the theme
 A widget asks for the place (`look.tabs`), never for the theme. The flags `cabinet`, `bouncy`, `calm`, `handwritten` and
@@ -49,8 +50,8 @@ A pack's id is the word kept today under `app-theme`: `lavender`, `arcadeMax`, `
 choice comes back if the pack does.
 
 ## D5. A pack is checked before it is offered
-Checked: every required field is there, every part and font is known, numbers are in range, text has a contrast of 4.5:1,
-and files lie inside the pack's folder. Each pack says its `format`; the app leaves out one that is newer than it knows. A
+Checked: every required field is there and no unknown one, every part, font and sound set is known, numbers are in range,
+and text has a contrast of 4.5:1, also over the fire or the balls of its backdrop. Each pack says its `format`; the app leaves out one that is newer than it knows. A
 pack that fails is left out whole, never half-drawn. A Lavender dream is built in, must pass, and cannot be off; tests check all
 bundled packs.
 
@@ -81,6 +82,11 @@ Two facts for those steps:
 The four themes weigh about 1.2 MB in fonts and sounds. Downloading is worth it for bringing out themes without an app release, not
 for a smaller app.
 
-## D9. Folder and class names
+## D9. Fonts and sounds stay in the app for now
+In this change a pack names one of the fonts and sound sets the app already ships, and brings no files. Fonts read while the
+app runs would be measured differently from built-in ones, so "looks the same" (D7) could not be proven, and until packs
+are downloaded such a file ships in the app either way. Files inside a pack come with the download step.
+
+## D10. Folder and class names
 `app/lib/app/arcade/` and `ArcadeTokens` keep their names for now. Renaming them would touch nearly every screen while
 other work is open, and changes nothing a user or a pack sees.

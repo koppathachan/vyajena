@@ -460,7 +460,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// The list's rows, oldest first, as the first and last of the [items] each
   /// one shows: a row per item, or one for the texts that share a box.
   List<(int, int)> _rows(List<ChatItem> items, int? dividerBeforeId) {
-    final joins = context.arcade.joinsTexts;
+    final joins = context.look.joinsTexts;
     final rows = <(int, int)>[];
     for (var at = 0; at < items.length; at++) {
       final (from, to) = rows.lastOrNull ?? (0, -1);
@@ -1440,7 +1440,9 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       return Scaffold(
         // The fire burns behind the messages only.
-        backgroundColor: context.arcade.cabinet ? context.arcade.bg : null,
+        backgroundColor: context.look.backdrop == BackdropLook.fire
+            ? context.arcade.bg
+            : null,
         appBar: _appBar(
           title: peer == null ? _model.title : peerName,
           // manual-presence: Presence indicator on avatars. A DM header shows
@@ -1451,7 +1453,7 @@ class _ChatScreenState extends State<ChatScreen> {
             user: peer,
             name: peer == null ? _model.title : peerName,
             seed: peer?.username ?? 'group-${_model.chatId}',
-            radius: context.arcade.bouncy ? 16 : 18,
+            radius: context.look.thinBar ? 16 : 18,
             // The lobby carries the groups icon; a named group and a DM none.
             icon: _model.isMain ? Icons.groups_outlined : null,
           ),
@@ -1909,9 +1911,7 @@ class ShrinkingTitle extends StatelessWidget {
         // The narrow fallback keeps the heading's offset shadow, at half the
         // offset so it does not smear the thinner letters.
         final body = base.copyWith(
-          fontFamily: context.arcade.bouncy
-              ? ballTextFont
-              : plainFont(context.arcade),
+          fontFamily: (context.look.written ?? context.look.body).family,
           fontFamilyFallback: bodyFontFallback,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,

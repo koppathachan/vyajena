@@ -10,7 +10,6 @@ import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/motion.dart';
 import 'package:vyajena/app/arcade/sketch.dart';
-import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/connection_indicator.dart';
 import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/app/theme_mode.dart';
@@ -21,6 +20,7 @@ import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import 'look_test.dart' show contrast;
+import '../support/themes.dart';
 
 FakeCoreService _core() {
   final core = aliceWithEverything()
@@ -112,7 +112,7 @@ Future<void> _open(WidgetTester tester, FakeCoreService core) async {
   await tester.pumpWidget(
     VyajenaApp(
       core: core,
-      themeStore: MemoryThemeModeStore(ThemeMode.system, AppTheme.calm),
+      themeStore: MemoryThemeModeStore(ThemeMode.system, Themes.calm),
     ),
   );
   await core.open();
@@ -217,8 +217,8 @@ const _sights = {
 void main() {
   // spec: app-ui/calm-look
   test('text is readable on every fill it stands on', () {
-    for (final t in [ArcadeTokens.calmLight, ArcadeTokens.calmDark]) {
-      final calm = t.calm!;
+    for (final t in [Themes.calm.light, Themes.calm.dark]) {
+      final calm = t.fills!;
       final soft = {
         'page': t.bg,
         'row': calm.row,
@@ -248,15 +248,15 @@ void main() {
 
   // spec: app-ui/calm-states-without-lines
   test('the fills that carry a state stand out for colour-blind eyes too', () {
-    for (final t in [ArcadeTokens.calmLight, ArcadeTokens.calmDark]) {
+    for (final t in [Themes.calm.light, Themes.calm.dark]) {
       _sights.forEach((sight, m) {
         final page = _seenBy(t.bg, m);
         for (final fill in [
           t.button,
           t.error,
           t.text,
-          t.calm!.off,
-          t.calm!.online,
+          t.fills!.off,
+          t.fills!.online,
         ]) {
           expect(
             contrast(_seenBy(fill, m), page),
@@ -298,7 +298,7 @@ void main() {
   testWidgets('others\' messages lie on the page, own ones have a fill, all in '
       'the phone\'s font at 16', (tester) async {
     await _openChat(tester);
-    const t = ArcadeTokens.calmLight;
+    final t = Themes.calm.light;
     expect(_bubble(tester, 'Coming on Saturday?').color, t.bg);
     expect(_bubble(tester, 'On my way').color, t.bubbleMine);
     for (final text in ['Coming on Saturday?', 'On my way']) {
@@ -318,7 +318,7 @@ void main() {
 
   // spec: app-ui/calm-look
   test('no text style is smaller than 12', () {
-    final text = themeFor(AppTheme.calm, Brightness.light).textTheme;
+    final text = themeFor(Themes.calm, Brightness.light).textTheme;
     for (final style in [
       text.bodyLarge,
       text.bodyMedium,
@@ -363,7 +363,7 @@ void main() {
     await _openChat(tester);
     final mark = find.byKey(const ValueKey('failed-9002'));
     final box = tester.widget<Container>(mark).decoration! as BoxDecoration;
-    expect(box.color, ArcadeTokens.calmLight.error);
+    expect(box.color, Themes.calm.light.error);
     expect(
       find.descendant(of: mark, matching: find.byIcon(Icons.priority_high)),
       findsOneWidget,
@@ -378,8 +378,8 @@ void main() {
   testWidgets('a message that mentions this user has a fill of its own, the '
       'name solid', (tester) async {
     await _openChat(tester);
-    const t = ArcadeTokens.calmLight;
-    expect(_bubble(tester, 'bring snacks').color, t.calm!.mention);
+    final t = Themes.calm.light;
+    expect(_bubble(tester, 'bring snacks').color, t.fills!.mention);
     TextStyle? name;
     for (final r in tester.widgetList<RichText>(find.byType(RichText))) {
       if (!r.text.toPlainText().contains('bring snacks')) continue;
@@ -414,8 +414,8 @@ void main() {
   // spec: app-ui/calm-states-without-lines
   testWidgets('a focused button swaps its colours', (tester) async {
     for (final b in Brightness.values) {
-      final t = AppTheme.calm.tokens(b);
-      final theme = themeFor(AppTheme.calm, b);
+      final t = Themes.calm.tokens(b);
+      final theme = themeFor(Themes.calm, b);
       const focused = {WidgetState.focused};
       for (final style in [
         theme.filledButtonTheme.style!,
@@ -451,13 +451,13 @@ void main() {
             find.descendant(of: attach, matching: find.byType(Material)).first,
           )
           .color,
-      ArcadeTokens.calmLight.text,
+      Themes.calm.light.text,
     );
   });
 
   // spec: app-ui/calm-states-without-lines
   test('a switch that is on shows a tick, one that is off does not', () {
-    final s = themeFor(AppTheme.calm, Brightness.light).switchTheme;
+    final s = themeFor(Themes.calm, Brightness.light).switchTheme;
     expect(s.thumbIcon!.resolve({WidgetState.selected})!.icon, Icons.check);
     expect(s.thumbIcon!.resolve({}), isNull);
   });

@@ -11,6 +11,7 @@ import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_push.dart';
+import '../support/themes.dart';
 
 /// A send sound that counts plays instead of touching the audio stack.
 class FakeSendSound implements SendSound {
@@ -28,7 +29,7 @@ class FakeSendSound implements SendSound {
 /// and lands in the group chat where the composer lives.
 Future<FakeSendSound> _openChat(
   WidgetTester tester, {
-  AppTheme theme = AppTheme.standard,
+  AppTheme? theme,
 }) async {
   final fake = FakeCoreService(storedUser: alice);
   final sound = FakeSendSound();
@@ -56,21 +57,21 @@ void main() {
   group('sounds follow the theme', () {
     test('Lavender and Arcade Max share a pair, Bouncy Balls has its own, '
         'Calm none', () {
-      expect(AppTheme.lavender.sounds, ThemeSounds.arcade);
-      expect(AppTheme.arcadeMax.sounds, ThemeSounds.arcade);
-      expect(AppTheme.bouncy.sounds, ThemeSounds.bouncy);
-      expect(AppTheme.calm.sounds, ThemeSounds.none);
+      expect(Themes.lavender.sounds, ThemeSounds.arcade);
+      expect(Themes.arcadeMax.sounds, ThemeSounds.arcade);
+      expect(Themes.bouncy.sounds, ThemeSounds.bouncy);
+      expect(Themes.calm.sounds, ThemeSounds.none);
       expect(ThemeSounds.none.send, isNull);
       expect(ThemeSounds.none.receive, isNull);
     });
 
     test('the controller follows the kept theme', () async {
       final controller = ThemeModeController(
-        MemoryThemeModeStore(ThemeMode.system, AppTheme.calm),
+        MemoryThemeModeStore(ThemeMode.system, Themes.calm),
       );
       await controller.restore();
       expect(controller.sounds, ThemeSounds.none);
-      await controller.chooseTheme(AppTheme.arcadeMax);
+      await controller.chooseTheme(Themes.arcadeMax);
       expect(controller.sounds, ThemeSounds.arcade);
       controller.dispose();
     });
@@ -78,7 +79,7 @@ void main() {
     test('the headless wake reads the theme from the store', () async {
       expect(
         await notificationSounds(
-          MemoryThemeModeStore(ThemeMode.system, AppTheme.calm),
+          MemoryThemeModeStore(ThemeMode.system, Themes.calm),
         ),
         ThemeSounds.none,
       );
@@ -121,7 +122,7 @@ void main() {
           core: core,
           push: push,
           sendSound: sound,
-          themeStore: MemoryThemeModeStore(ThemeMode.system, AppTheme.bouncy),
+          themeStore: MemoryThemeModeStore(ThemeMode.system, Themes.bouncy),
         ),
       );
       await core.open();
@@ -147,7 +148,7 @@ void main() {
         await settle(tester);
         expect(push.savedSounds, [ThemeSounds.arcade]);
         final context = tester.element(find.byType(MaterialApp));
-        await ThemeModeScope.maybeOf(context)!.chooseTheme(AppTheme.calm);
+        await ThemeModeScope.maybeOf(context)!.chooseTheme(Themes.calm);
         await settle(tester);
         expect(push.savedSounds, [ThemeSounds.arcade, ThemeSounds.none]);
       },
@@ -164,7 +165,7 @@ void main() {
     });
 
     testWidgets('the Calm theme sends silently', (tester) async {
-      final sound = await _openChat(tester, theme: AppTheme.calm);
+      final sound = await _openChat(tester, theme: Themes.calm);
       await _sendText(tester, 'calm');
       expect(sound.plays, 0);
       expect(find.text('calm'), findsOneWidget);

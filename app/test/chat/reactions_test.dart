@@ -12,6 +12,7 @@ import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
 import 'message_actions_test.dart' as actions show group;
+import '../support/themes.dart';
 
 ReactionView by(
   String name,
@@ -280,7 +281,7 @@ void main() {
       final name = tester.widget<Text>(find.text('Bobby (bob)').last);
       expect(
         name.style?.fontFamily,
-        theme == AppTheme.bouncy ? ballTextFont : isNot(ballTextFont),
+        theme == Themes.bouncy ? ballTextFont : isNot(ballTextFont),
       );
       await tester.tapAt(const Offset(10, 10));
       await settle(tester);

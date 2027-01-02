@@ -3,7 +3,6 @@
 // test of its own: tools/compare-looks.sh takes two sets on one machine and
 // compares them.
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -267,12 +266,6 @@ class _KitState extends State<_Kit> {
     floatingActionButton: FloatingActionButton(
       onPressed: () {},
       child: const Icon(Icons.add),
-    ),
-    bottomNavigationBar: NavigationBar(
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.chat), label: 'One'),
-        NavigationDestination(icon: Icon(Icons.people), label: 'Two'),
-      ],
     ),
     body: ListView(
       children: [

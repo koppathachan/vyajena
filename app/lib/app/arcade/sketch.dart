@@ -236,7 +236,7 @@ class SketchDivider extends StatelessWidget {
     height: height,
     width: double.infinity,
     // A theme without lines keeps the space only.
-    child: context.arcade.lineless
+    child: !context.look.boxes.drawsLines
         ? null
         : CustomPaint(
             painter: _LinePainter(
@@ -262,7 +262,7 @@ class SketchVerticalDivider extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: width,
     height: double.infinity,
-    child: context.arcade.lineless
+    child: !context.look.boxes.drawsLines
         ? null
         : CustomPaint(
             painter: _LinePainter(
@@ -350,7 +350,7 @@ class Askew extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.arcade.askew) return child;
+    if (!context.look.askew) return child;
     final r = SketchRandom(seed * 2654435761);
     final angle = r.range(degrees) * math.pi / 180;
     final offset = Offset(r.range(shift), r.range(shift));

@@ -672,7 +672,7 @@ class MessageTile extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: context.arcade.lineless
+        decoration: !context.look.boxes.drawsLines
             ? BoxDecoration(
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
@@ -809,11 +809,11 @@ class MessageTile extends StatelessWidget {
         ),
         colorScheme: scheme.copyWith(
           onSurface: onBubble,
-          onSurfaceVariant: arcade.calm != null
+          onSurfaceVariant: arcade.fills != null
               ? arcade.muted
               : onBubble.withValues(alpha: 0.8),
           primary: bubbleOwn ? onBubble : scheme.primary,
-          surfaceContainerHighest: arcade.calm == null
+          surfaceContainerHighest: arcade.fills == null
               ? onBubble.withValues(alpha: 0.12)
               : bubbleOwn || message.mentionsMe
               ? arcade.bg
@@ -850,7 +850,7 @@ class MessageTile extends StatelessWidget {
           ),
         if (sentMs != null && lastInRun && status != null)
           const SizedBox(width: 6),
-        if (status is SendState_Failed && context.arcade.calm != null)
+        if (status is SendState_Failed && context.arcade.fills != null)
           Flexible(child: _failedMark(context, status))
         else if (status != null && (lastInRun || status is! SendState_Accepted))
           Flexible(
@@ -883,7 +883,7 @@ class MessageTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: scheme.error,
-        borderRadius: BorderRadius.circular(calmRadius),
+        borderRadius: BorderRadius.circular(context.arcade.radius!),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1069,11 +1069,11 @@ class MessageTile extends StatelessWidget {
             child: Card(
               color: sticker
                   ? Colors.transparent
-                  : arcade.bouncy && message.mentionsMe
+                  : arcade.look.boxes == BoxLook.round && message.mentionsMe
                   // No lines, so a mention tints the bubble (design D6).
                   ? arcade.mention.withValues(alpha: 0.18)
-                  : arcade.calm != null && message.mentionsMe && !bubbleOwn
-                  ? arcade.calm!.mention
+                  : arcade.fills != null && message.mentionsMe && !bubbleOwn
+                  ? arcade.fills!.mention
                   : bubbleOwn
                   ? arcade.bubbleMine
                   : arcade.bubbleTheirs,
@@ -1100,12 +1100,14 @@ class MessageTile extends StatelessWidget {
                 bottom,
               ),
               child: Padding(
-                // Calm: no bubble round another's message, so no padding that
+                // Filled boxes: no bubble round another's message, so no padding that
                 // would set it in from its quote and sender.
                 padding:
-                    arcade.calm != null && !bubbleOwn && !message.mentionsMe
+                    arcade.fills != null &&
+                        !bubbleOwn &&
+                        !message.mentionsMe
                     ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4)
-                    : arcade.lineless && !sticker
+                    : !arcade.look.boxes.drawsLines && !sticker
                     ? const EdgeInsets.fromLTRB(13, 7, 13, 6)
                     : const EdgeInsets.fromLTRB(10, 6, 10, 5),
                 child: IntrinsicWidth(

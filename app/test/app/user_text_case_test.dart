@@ -19,11 +19,12 @@ import 'package:vyajena/push/notification_service.dart';
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 
 Future<void> _open(
   WidgetTester tester,
   FakeCoreService core, [
-  AppTheme theme = AppTheme.bouncy,
+  AppTheme? theme,
 ]) async {
   reduceMotion(tester);
   tester.view
@@ -33,7 +34,7 @@ Future<void> _open(
   await tester.pumpWidget(
     VyajenaApp(
       core: core,
-      themeStore: MemoryThemeModeStore(ThemeMode.system, theme),
+      themeStore: MemoryThemeModeStore(ThemeMode.system, theme ?? Themes.bouncy),
     ),
   );
   await core.open();
@@ -157,7 +158,7 @@ void main() {
 
   Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
     MaterialApp(
-      theme: themeFor(AppTheme.bouncy, Brightness.light),
+      theme: themeFor(Themes.bouncy, Brightness.light),
       home: Scaffold(body: child),
     ),
   );
@@ -234,7 +235,7 @@ void main() {
   // spec: app-ui/bouncy-balls-look
   // spec: app-ui/theme-choice
   testWidgets('the other themes do not change', (tester) async {
-    for (final theme in [AppTheme.lavender, AppTheme.arcadeMax, AppTheme.calm]) {
+    for (final theme in [Themes.lavender, Themes.arcadeMax, Themes.calm]) {
       for (final brightness in Brightness.values) {
         await tester.pumpWidget(
           MaterialApp(
@@ -253,7 +254,7 @@ void main() {
         final built = themeFor(theme, brightness);
         expect(
           built.textTheme.bodyLarge!.fontFamily,
-          theme == AppTheme.arcadeMax ? bodyFont : isNot(startsWith('Ball')),
+          theme == Themes.arcadeMax ? bodyFont : isNot(startsWith('Ball')),
         );
       }
       await _open(tester, _chatWithBob(), theme);

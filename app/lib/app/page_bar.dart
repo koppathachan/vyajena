@@ -1,4 +1,4 @@
-// The app bar of every page: the theme's, with Arcade Max's chain under it.
+// The app bar of every page: the theme's, with the pack's chain under it.
 import 'package:flutter/material.dart';
 
 import 'arcade/chain.dart';

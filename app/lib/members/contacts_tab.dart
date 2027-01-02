@@ -176,8 +176,8 @@ class _ContactsTabState extends State<ContactsTab> {
     }
   }
 
-  /// One admin action: a square tile, its icon over its label; under Bouncy
-  /// Balls a ball, and under Arcade Max a push button, over [short].
+  /// One admin action: a square tile, its icon over its label, or a
+  /// push button or a ball over [short], as the pack's actions are.
   Widget _action(
     String key,
     IconData icon,
@@ -187,7 +187,7 @@ class _ContactsTabState extends State<ContactsTab> {
     required PixelPicture picture,
     required Color color,
   }) {
-    if (context.arcade.cabinet) {
+    if (context.look.actions == ActionLook.pushButton) {
       return PushButton(
         key: Key(key),
         picture: picture,
@@ -201,7 +201,7 @@ class _ContactsTabState extends State<ContactsTab> {
         ).textTheme.labelSmall?.copyWith(color: context.arcade.text),
       );
     }
-    if (context.arcade.bouncy) {
+    if (context.look.actions == ActionLook.ball) {
       return Semantics(
         container: true,
         button: true,
@@ -211,7 +211,7 @@ class _ContactsTabState extends State<ContactsTab> {
         child: InkWell(
           key: Key(key),
           onTap: onTap,
-          borderRadius: BorderRadius.circular(ballRadius),
+          borderRadius: BorderRadius.circular(context.arcade.radius ?? 0),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
@@ -338,16 +338,16 @@ class _ContactsTabState extends State<ContactsTab> {
           color: orangeButton,
         ),
     ];
-    if (context.arcade.bouncy || context.arcade.cabinet) {
+    if (context.look.actions != ActionLook.material) {
       return Center(
         key: const Key('contacts-admin-square'),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: adminSquareSize),
           child: Padding(
-            // Arcade Max: clear of the chain that hangs under the top bar.
+            // Clear of the chain that hangs under the top bar.
             padding: EdgeInsets.fromLTRB(
               8,
-              context.arcade.cabinet ? 16 : 4,
+              context.look.barEdge == BarEdgeLook.chain ? 16 : 4,
               8,
               4,
             ),
@@ -448,7 +448,7 @@ class _ContactsTabState extends State<ContactsTab> {
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
-      minTileHeight: context.arcade.bouncy ? ballRowHeight : null,
+      minTileHeight: context.look.rowHeight,
       // manual-presence: Presence indicator on avatars.
       // Arcade motion: each contact's icon bobs on its own beat, askew.
       leading: ArcadeFloat(
@@ -462,11 +462,7 @@ class _ContactsTabState extends State<ContactsTab> {
             user: m.user,
             name: name,
             seed: m.user.username,
-            radius: context.arcade.bouncy
-                ? ballRowRadius
-                : context.arcade.calm != null
-                ? calmRowAvatarRadius
-                : compactAvatarRadius,
+            radius: context.look.avatar,
             dotOnTop: true,
             burns: true,
           ),
@@ -515,6 +511,11 @@ class _ContactsTabState extends State<ContactsTab> {
   @override
   Widget build(BuildContext context) {
     final members = _members;
+    final admin = widget.admin || _serverAdmin;
+    // Each of its balls bounces in by itself.
+    final bounces =
+        context.look.rows == RowLook.bounce &&
+        context.look.actions == ActionLook.ball;
     return Scaffold(
       appBar: shellAppBar(widget.core, title: 'Contacts'),
       body: switch ((members, _error)) {
@@ -526,13 +527,13 @@ class _ContactsTabState extends State<ContactsTab> {
           children: [
             // TODO(replace-user): the admin's "Replace user" entry goes here
             // once that change ships; it is not offered before then.
-            if (context.arcade.bouncy && (widget.admin || _serverAdmin))
+            if (bounces && admin)
               _adminSquare(),
             ...arcadeEntrances([
               if (_waiting > 0) _waitingEntry(),
-              if (context.arcade.bouncy && (widget.admin || _serverAdmin))
+              if (bounces && admin)
                 _quietEntry(),
-              if (!context.arcade.bouncy && (widget.admin || _serverAdmin)) ...[
+              if (!bounces && admin) ...[
                 _adminSquare(),
                 _quietEntry(),
                 const SketchDivider(seed: 5),

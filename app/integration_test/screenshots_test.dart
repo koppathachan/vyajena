@@ -18,6 +18,7 @@ import '../test/chat/chat_list_redesign_test.dart' as rows;
 import '../test/chat/groups_test.dart' as groups;
 import '../test/support/app.dart' show openAppearance, openProfileTab;
 import '../test/support/fake_core_service.dart';
+import '../test/support/themes.dart';
 
 const ammu = UserRef(username: 'ammu', serverId: 'home');
 const appu = UserRef(username: 'appu', serverId: 'home');
@@ -116,7 +117,10 @@ FakeCoreService sampleCore() => _SampleCore()
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   var converted = false;
-  setUpAll(RustLib.init);
+  setUpAll(() async {
+    await RustLib.init();
+    await AppTheme.load();
+  });
 
   Future<void> shot(WidgetTester tester, String name) async {
     for (var i = 0; i < 10; i++) {
@@ -158,25 +162,25 @@ void main() {
       await tester.pump();
     }
 
-    await start(AppTheme.lavender, ThemeMode.light);
+    await start(Themes.lavender, ThemeMode.light);
     await openChat();
     await shot(tester, '1-lavender-chat');
 
-    await start(AppTheme.arcadeMax, ThemeMode.dark);
+    await start(Themes.arcadeMax, ThemeMode.dark);
     await openChat();
     await shot(tester, '2-arcade-max-chat');
 
-    await start(AppTheme.lavender, ThemeMode.light);
+    await start(Themes.lavender, ThemeMode.light);
     await shot(tester, '3-chats');
     await openProfileTab(tester);
     await openAppearance(tester);
     await shot(tester, '4-looks');
 
-    await start(AppTheme.lavender, ThemeMode.dark);
+    await start(Themes.lavender, ThemeMode.dark);
     await openChat();
     await shot(tester, '5-lavender-dark');
 
-    await start(AppTheme.arcadeMax, ThemeMode.dark);
+    await start(Themes.arcadeMax, ThemeMode.dark);
     await shot(tester, '6-arcade-max-chats');
   });
 }

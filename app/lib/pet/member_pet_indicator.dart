@@ -55,7 +55,7 @@ class MemberPetIndicator extends StatefulWidget {
   final MemberPetView pet;
   final double size;
 
-  /// Whether it walks to and fro under Arcade Max (at the end of a row).
+  /// Whether it walks to and fro in a pack whose pets walk (at the end of a row).
   final bool walks;
 
   @override
@@ -85,10 +85,10 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
     final dead = band == PetBand.dead;
     final size = widget.size * 0.78;
     final drawn = _spriteFor(pet);
-    // Arcade Max: a pet that is well, or says nothing of its state, walks.
+    // A pet that is well, or says nothing of its state, walks.
     final walks =
         widget.walks &&
-        context.arcade.cabinet &&
+        context.look.petsWalk &&
         (band == null || band == PetBand.healthy);
     final width = walks ? widget.size + petWalkRoom : widget.size;
     final sprite = walks
@@ -121,7 +121,7 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
         width: width,
         height: widget.size,
         alignment: Alignment.center,
-        decoration: context.arcade.lineless
+        decoration: !context.look.boxes.drawsLines
             ? BoxDecoration(shape: BoxShape.circle, color: tint)
             : BoxDecoration(color: tint),
         child: dead ? Opacity(opacity: 0.5, child: sprite) : sprite,

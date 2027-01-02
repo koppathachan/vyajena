@@ -138,15 +138,15 @@ class _ReactionPetState extends State<ReactionPet> {
 /// Calm, which has no outlines.
 Decoration _outline(BuildContext context, {required bool marked}) {
   final arcade = context.arcade;
-  // Calm: a fill in place of the outline.
-  if (arcade.calm != null) {
+  // Filled boxes: a fill in place of the outline.
+  if (arcade.fills != null) {
     return BoxDecoration(
-      borderRadius: BorderRadius.circular(calmRadius),
+      borderRadius: BorderRadius.circular(arcade.radius!),
       color: marked ? arcade.button : arcade.glass,
     );
   }
   final color = marked ? arcade.mention : Colors.transparent;
-  return arcade.bouncy
+  return arcade.look.boxes == BoxLook.round
       ? BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: color, width: 1.5),
@@ -303,7 +303,7 @@ class ReactionStrip extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       '${group.people.length}',
-                      style: arcade.calm != null && group.own
+                      style: arcade.fills != null && group.own
                           ? count?.copyWith(color: arcade.onButton)
                           : count,
                     ),

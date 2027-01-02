@@ -13,6 +13,7 @@ import 'package:vyajena/app/theme_mode.dart';
 
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
+import '../support/themes.dart';
 
 void main() {
   Future<void> openProfile(WidgetTester tester, ThemeModeStore store) async {
@@ -32,20 +33,20 @@ void main() {
       'is kept', (tester) async {
     final store = MemoryThemeModeStore();
     await openProfile(tester, store);
-    expect(app(tester).theme, themeFor(AppTheme.lavender, Brightness.light));
+    expect(app(tester).theme, themeFor(Themes.lavender, Brightness.light));
 
     await openAppearance(tester);
     await tester.tap(find.byKey(const Key('app-theme-calm')));
     await settle(tester);
     expect(
       app(tester).theme!.extension<ArcadeTokens>(),
-      ArcadeTokens.calmLight,
+      Themes.calm.light,
     );
     expect(
       app(tester).darkTheme!.extension<ArcadeTokens>(),
-      ArcadeTokens.calmDark,
+      Themes.calm.dark,
     );
-    expect(store.theme, AppTheme.calm);
+    expect(store.theme, Themes.calm);
     expect(find.text('If you have ADHD'), findsOneWidget);
     expect(find.text('Calm'), findsNothing);
 
@@ -53,14 +54,14 @@ void main() {
     await settle(tester);
     expect(
       app(tester).theme!.extension<ArcadeTokens>(),
-      ArcadeTokens.arcadeMax,
+      Themes.arcadeMax.dark,
     );
-    expect(store.theme, AppTheme.arcadeMax);
+    expect(store.theme, Themes.arcadeMax);
   });
 
   // spec: app-ui/theme-choice
   testWidgets('the first frame is already in the kept theme', (tester) async {
-    final store = MemoryThemeModeStore(ThemeMode.dark, AppTheme.bouncy);
+    final store = MemoryThemeModeStore(ThemeMode.dark, Themes.bouncy);
     await tester.pumpWidget(
       VyajenaApp(
         core: aliceWithEverything(),
@@ -69,7 +70,7 @@ void main() {
       ),
       phase: EnginePhase.build,
     );
-    expect(app(tester).theme, themeFor(AppTheme.bouncy, Brightness.light));
+    expect(app(tester).theme, themeFor(Themes.bouncy, Brightness.light));
     expect(app(tester).themeMode, ThemeMode.dark);
     await tester.pumpWidget(const SizedBox());
   });
@@ -119,7 +120,7 @@ void main() {
       'both are chosen on its screen', (tester) async {
     await openProfile(
       tester,
-      MemoryThemeModeStore(ThemeMode.dark, AppTheme.calm),
+      MemoryThemeModeStore(ThemeMode.dark, Themes.calm),
     );
     expect(find.byKey(const Key('app-theme')), findsNothing);
     expect(find.byKey(const Key('theme-mode')), findsNothing);
@@ -145,39 +146,39 @@ void main() {
   ) async {
     await openProfile(
       tester,
-      MemoryThemeModeStore(ThemeMode.dark, AppTheme.calm),
+      MemoryThemeModeStore(ThemeMode.dark, Themes.calm),
     );
     expect(app(tester).themeMode, ThemeMode.dark);
     final context = tester.element(find.byKey(const Key('tab-profile')));
-    expect(Theme.of(context).extension<ArcadeTokens>(), ArcadeTokens.calmDark);
+    expect(Theme.of(context).extension<ArcadeTokens>(), Themes.calm.dark);
   });
 
   // spec: app-ui/theme-choice
   test('Calm is without lines, shadowless, still and plain; Lavender is not', () {
     for (final b in Brightness.values) {
-      final calm = themeFor(AppTheme.calm, b);
+      final calm = themeFor(Themes.calm, b);
       final card = calm.cardTheme.shape! as ArcadeBorder;
-      expect(card.radius, calmRadius);
+      expect(card.radius, 16);
       expect(card.shadow, 0);
       expect(
         (calm.inputDecorationTheme.border! as SketchInputBorder).radius,
-        calmRadius,
+        16,
       );
       expect((calm.appBarTheme.shape! as SketchEdgeBorder).color.a, 0);
       expect(calm.dividerColor.a, 0);
       expect(calm.textTheme.titleLarge!.fontFamily, isNot(bodyFont));
       expect(calm.textTheme.titleLarge!.shadows ?? const [], isEmpty);
-      final t = AppTheme.calm.tokens(b);
-      expect(t.askew, isFalse);
-      expect(t.bobs, isFalse);
+      final t = Themes.calm.tokens(b);
+      expect(t.look.askew, isFalse);
+      expect(t.look.icons, IconLook.still);
 
-      final lavender = themeFor(AppTheme.lavender, b);
+      final lavender = themeFor(Themes.lavender, b);
       final box = lavender.cardTheme.shape! as ArcadeBorder;
       expect(box.rough, sketchCorner);
       expect(box.shadow, cardShadow);
       expect(lavender.textTheme.titleLarge!.fontFamily, handFont);
-      expect(AppTheme.lavender.tokens(b).askew, isTrue);
-      expect(AppTheme.lavender.tokens(b).bobs, isTrue);
+      expect(Themes.lavender.tokens(b).look.askew, isTrue);
+      expect(Themes.lavender.tokens(b).look.icons, IconLook.bob);
     }
     // A straight outline is the rectangle itself.
     const rect = Rect.fromLTWH(0, 0, 120, 40);
@@ -188,7 +189,7 @@ void main() {
   testWidgets('under Calm nothing is turned or bobs', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeFor(AppTheme.calm, Brightness.light),
+        theme: themeFor(Themes.calm, Brightness.light),
         home: const Column(
           children: [
             Askew(seed: 3, child: SizedBox(key: Key('askew'), width: 10)),

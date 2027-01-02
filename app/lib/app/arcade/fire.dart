@@ -103,7 +103,7 @@ class FireBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.arcade;
-    if (!t.cabinet) return child;
+    if (t.look.backdrop != BackdropLook.fire) return child;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -183,14 +183,14 @@ class FirePainter extends CustomPainter {
 }
 
 /// [child], a text that lies on the page, on a plate in the card colour where a
-/// strong fire may burn behind it (Arcade Max); only [child] elsewhere.
+/// strong fire may burn behind it; only [child] elsewhere.
 class FirePlate extends StatelessWidget {
   const FirePlate({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => context.arcade.cabinet
+  Widget build(BuildContext context) => context.look.backdrop == BackdropLook.fire
       ? ColoredBox(
           color: context.arcade.card,
           child: Padding(

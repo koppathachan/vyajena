@@ -150,8 +150,8 @@ class _PetCardState extends State<PetCard> {
       children: children,
     );
     const key = Key('pet-card');
-    // Bouncy Balls look: plain on the page, like the rows of the other tabs.
-    if (context.arcade.lineless) return KeyedSubtree(key: key, child: column);
+    // Without lines: plain on the page, like the rows of the other tabs.
+    if (!context.look.boxes.drawsLines) return KeyedSubtree(key: key, child: column);
     return Card(
       key: key,
       child: Padding(padding: const EdgeInsets.all(16), child: column),

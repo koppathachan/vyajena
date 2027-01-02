@@ -17,6 +17,7 @@ import '../members/other_members_pets_test.dart' as pets;
 import '../shell/app_shell_test.dart' show aliceWithEverything, profileTab;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 
 const _noodle = PetView(
   status: PetStatus.alive,
@@ -29,7 +30,7 @@ const _noodle = PetView(
 Future<void> _open(
   WidgetTester tester,
   FakeCoreService core, {
-  AppTheme theme = AppTheme.arcadeMax,
+  AppTheme? theme,
   bool still = false,
   double text = 1,
   Size size = const Size(390, 844),
@@ -48,7 +49,7 @@ Future<void> _open(
     VyajenaApp(
       key: UniqueKey(),
       core: core,
-      themeStore: MemoryThemeModeStore(ThemeMode.dark, theme),
+      themeStore: MemoryThemeModeStore(ThemeMode.dark, theme ?? Themes.arcadeMax),
     ),
   );
   await core.open();
@@ -137,7 +138,7 @@ void main() {
       tester,
     ) async {
       for (final theme in AppTheme.values) {
-        if (theme == AppTheme.arcadeMax) continue;
+        if (theme == Themes.arcadeMax) continue;
         await _open(tester, aliceWithEverything(), theme: theme);
         expect(find.byType(PushButton), findsNothing, reason: theme.name);
         expect(find.byType(FloatingActionButton), findsOneWidget);
@@ -194,7 +195,7 @@ void main() {
 
     // spec: app-ui/icons-on-fire
     testWidgets('nothing burns in another theme', (tester) async {
-      await _open(tester, aliceWithEverything(), theme: AppTheme.lavender);
+      await _open(tester, aliceWithEverything(), theme: Themes.lavender);
       expect(find.byType(BurningIcon), findsNothing);
     });
   });
