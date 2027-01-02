@@ -47,7 +47,7 @@ class Fire extends MovingBackground {
     : _random = random ?? math.Random(),
       super(fireStep);
 
-  final math.Random _random;
+  math.Random _random;
   int _columns = 0;
   Uint8List _heat = Uint8List(0);
 
@@ -63,6 +63,13 @@ class Fire extends MovingBackground {
     for (var i = 0; i < 90; i++) {
       advance();
     }
+  }
+
+  /// Lights it anew from [seed], the same each time (pictures in tests).
+  @visibleForTesting
+  void restart(int seed) {
+    _random = math.Random(seed);
+    _columns = 0;
   }
 
   @override
