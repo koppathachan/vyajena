@@ -19,5 +19,5 @@
 
 ## 4. Checks
 - [x] 4.1 Pictures equal to those of 1.1 in every theme
-- [ ] 4.2 `openspec validate --strict`, `flutter analyze`, `flutter test`
-- [ ] 4.3 A simulator run through all four themes, shown to the owner
+- [x] 4.2 `openspec validate --strict`, `flutter analyze`, `flutter test`
+- [x] 4.3 A simulator run through all four themes, shown to the owner
