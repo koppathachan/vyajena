@@ -33,6 +33,7 @@ the code today; it may grow while the themes are moved, and then this table is u
 | `sent` | none, powerBall, bounce | none | powerBall | none | bounce |
 | `received` | none, slide, bounce | none | slide | none | bounce |
 | `card` | polaroid, cartridge | polaroid | cartridge | polaroid | polaroid |
+| `petState` | tint, healthBar | tint | healthBar | tint | tint |
 
 On or off: `askew`, `petsWalk`, `movesByItself`. Numbers: corner radius, line width, bar height, shadow, the
 least digits of a counter, and how long a sent message's motion takes. Fonts: title, label, body and what people wrote, and a

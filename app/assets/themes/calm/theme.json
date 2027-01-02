@@ -14,7 +14,8 @@
     "rows": "none",
     "sent": "none",
     "received": "none",
-    "card": "polaroid"
+    "card": "polaroid",
+    "petState": "tint"
   },
   "switches": {"askew": false, "petsWalk": false, "movesByItself": false},
   "sizes": {"lineWidth": 1, "radius": 16, "avatar": 20},

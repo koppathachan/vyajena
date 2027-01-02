@@ -10,6 +10,7 @@ import 'package:vyajena/app/arcade/push_button.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/pet/member_pet_indicator.dart';
+import 'package:vyajena/pet/pet_health_bar.dart';
 import 'package:vyajena/pet/walking_pet.dart';
 import 'package:vyajena/shell/arcade_tab_bar.dart';
 
@@ -49,7 +50,10 @@ Future<void> _open(
     VyajenaApp(
       key: UniqueKey(),
       core: core,
-      themeStore: MemoryThemeModeStore(ThemeMode.dark, theme ?? Themes.arcadeMax),
+      themeStore: MemoryThemeModeStore(
+        ThemeMode.dark,
+        theme ?? Themes.arcadeMax,
+      ),
     ),
   );
   await core.open();
@@ -177,9 +181,7 @@ void main() {
     });
 
     // spec: app-ui/icons-on-fire
-    testWidgets('chats and contacts burn and keep their place', (
-      tester,
-    ) async {
+    testWidgets('chats and contacts burn and keep their place', (tester) async {
       await _open(tester, aliceWithEverything());
       final icons = find.byType(BurningIcon).hitTestable();
       expect(icons, findsNWidgets(3));
@@ -248,7 +250,7 @@ void main() {
     });
 
     // spec: app-ui/pets-walk
-    testWidgets('a hungry pet stands still in the top bar', (tester) async {
+    testWidgets('a hungry pet walks on in the top bar', (tester) async {
       await _open(
         tester,
         aliceWithEverything()
@@ -261,39 +263,66 @@ void main() {
           ),
       );
       final pet = find.byKey(const Key('bar-pet')).first;
+      expect((await _places(tester, pet)).length, greaterThan(10));
+    });
+
+    // spec: app-ui/pets-walk
+    testWidgets('a dead pet lies still in the top bar', (tester) async {
+      await _open(
+        tester,
+        aliceWithEverything()
+          ..pet = const PetView(
+            status: PetStatus.dead,
+            species: PetSpecies.canary,
+            name: 'Tweety',
+            fullness: 0,
+          ),
+      );
+      final later = find.byKey(const Key('pick-pet-later'));
+      if (later.evaluate().isNotEmpty) await tap(tester, later);
+      final pet = find.byKey(const Key('bar-pet')).first;
       expect(await _places(tester, pet), hasLength(1));
     });
 
     // spec: app-ui/pets-walk
-    testWidgets("a friend's pet walks at the end of the row unless it is "
-        'unwell', (tester) async {
-      for (final band in [null, PetBand.healthy, PetBand.hungry]) {
-        final core = pets.group()
-          ..profiles = {
-            'bob@chat': ProfileInfo(
-              displayName: 'Bobby',
-              pet: MemberPetView(
-                species: PetSpecies.canary,
-                name: 'Tweety',
-                band: band,
+    // spec: app-ui/health-bars
+    testWidgets(
+      "a friend's pet walks at the end of the row, under a health bar "
+      'when its state is shared',
+      (tester) async {
+        for (final band in [null, ...PetBand.values]) {
+          final core = pets.group()
+            ..profiles = {
+              'bob@chat': ProfileInfo(
+                displayName: 'Bobby',
+                pet: MemberPetView(
+                  species: PetSpecies.canary,
+                  name: 'Tweety',
+                  band: band,
+                ),
               ),
-            ),
-          };
-        await _open(tester, core);
-        await tester.tap(find.byKey(const Key('tab-contacts')));
-        await settle(tester);
-        final pet = find.byKey(const ValueKey('contact-pet-bob'));
-        expect(
-          find.descendant(of: pet, matching: find.byType(WalkingPet)),
-          band == PetBand.hungry ? findsNothing : findsOneWidget,
-          reason: '$band',
-        );
-        expect(
-          tester.getSize(pet).width,
-          band == PetBand.hungry ? 28 : 28 + petWalkRoom,
-        );
-      }
-    });
+            };
+          await _open(tester, core);
+          await tester.tap(find.byKey(const Key('tab-contacts')));
+          await settle(tester);
+          final pet = find.byKey(const ValueKey('contact-pet-bob'));
+          expect(
+            find.descendant(of: pet, matching: find.byType(WalkingPet)),
+            band == PetBand.dead ? findsNothing : findsOneWidget,
+            reason: '$band',
+          );
+          expect(
+            find.descendant(of: pet, matching: find.byType(PetHealthBar)),
+            band == null ? findsNothing : findsOneWidget,
+            reason: '$band',
+          );
+          expect(
+            tester.getSize(pet).width,
+            band == PetBand.dead ? 28 : 28 + petWalkRoom,
+          );
+        }
+      },
+    );
   });
 
   // spec: app-ui/arcade-motion
@@ -307,15 +336,16 @@ void main() {
   });
 
   // spec: app-ui/pets-walk
-  testWidgets('a long name leaves the pet out rather than squeezing the title', (
-    tester,
-  ) async {
-    await _open(
-      tester,
-      aliceWithEverything()..pet = _noodle,
-      text: 1.3,
-      size: const Size(250, 640),
-    );
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'a long name leaves the pet out rather than squeezing the title',
+    (tester) async {
+      await _open(
+        tester,
+        aliceWithEverything()..pet = _noodle,
+        text: 1.3,
+        size: const Size(250, 640),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

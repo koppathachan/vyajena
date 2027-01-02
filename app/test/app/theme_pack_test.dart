@@ -166,6 +166,7 @@ void main() {
         'sent': SentLook.values,
         'received': ReceivedLook.values,
         'card': CardLook.values,
+        'petState': PetStateLook.values,
       };
       for (final from in ['lavender', 'arcadeMax', 'calm', 'bouncy']) {
         for (var step = 0; step < 4; step++) {

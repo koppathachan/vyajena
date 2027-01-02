@@ -341,8 +341,8 @@ SHALL NOT burn. The flames stand still when the fire behind the page does.
 ### Requirement: Pets walk
 Under Arcade Max the user's pet SHALL walk to and fro in the top bar of the four tabs, in the room between the title and the
 connection sign, never over the title; without that room it is left out. Another member's pet SHALL walk at the end of their row in the chat list
-and Contacts. A pet SHALL walk in whole points, rest at each end and look where it goes. One that is not well SHALL stand and show its
-state. A pet whose owner does not share its state walks like a healthy one, without a tint, so that the walk says nothing of it. Pets
+and Contacts. A pet SHALL walk in whole points, rest at each end and look where it goes. One that is hungry, weak or overfed SHALL walk at half the
+pace and show its state; a dead one SHALL lie still. A pet whose owner does not share its state walks like a healthy one, without a tint or a bar, so that the walk says nothing of it. Pets
 stand still when the fire does.
 
 #### Scenario: A walk in the bar
@@ -351,4 +351,17 @@ stand still when the fire does.
 
 #### Scenario: Hungry
 - **WHEN** Bob's shared pet is hungry
-- **THEN** Alice sees it stand at the end of his row on a hungry tint
+- **THEN** Alice sees it walk slowly at the end of his row, in its hungry animation
+
+### Requirement: Health bars
+Under Arcade Max the state of another member's pet SHALL show as a health bar of five blocks over the pet, in place of the tint, in
+the chat list, Contacts and the member's profile: five green when healthy, three amber when hungry, one red when weak, five purple when
+overfed, none when dead. The bar SHALL be made from the coarse state alone, and a pet whose owner does not share its state SHALL have no bar.
+
+#### Scenario: Weak
+- **WHEN** Bob shares his pet's state and it is weak
+- **THEN** Alice sees one red block over it
+
+#### Scenario: Not shared
+- **WHEN** Carol does not share her pet's state
+- **THEN** Alice sees Carol's pet without a bar

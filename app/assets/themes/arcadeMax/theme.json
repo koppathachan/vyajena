@@ -14,7 +14,8 @@
     "rows": "slide",
     "sent": "powerBall",
     "received": "slide",
-    "card": "cartridge"
+    "card": "cartridge",
+    "petState": "healthBar"
   },
   "switches": {"askew": false, "petsWalk": true, "movesByItself": true},
   "sizes": {"lineWidth": 2, "barHeight": 88, "avatar": 18, "counter": 12, "counterDigits": 2, "sentMs": 600},

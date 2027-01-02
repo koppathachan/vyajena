@@ -44,3 +44,4 @@
 - [x] 6.1 A bubble for each message again (D16)
 - [x] 6.2 Cartridge card (D18)
 - [x] 6.3 Power ball within 600ms (D19)
+- [x] 6.4 Every living pet walks; health bars (D20)

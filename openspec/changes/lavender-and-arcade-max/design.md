@@ -142,3 +142,8 @@ upright, because its squares would blur when turned. The name and the time get a
 
 ## D19. A faster power ball (owner, 2027-01-02)
 600ms in place of 900ms, a number in the theme's pack.
+
+## D20. Every living pet walks, with a health bar (owner, 2027-01-02)
+A pet that was hungry, overfed or asleep stood still, which looked broken. Now only a dead one does. Other members' pets have a health bar in
+place of the tint. It has five blocks for the five coarse states others already get: nothing new leaves the phone, and who does not
+share the state has no bar.
