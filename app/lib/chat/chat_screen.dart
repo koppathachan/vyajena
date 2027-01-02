@@ -443,75 +443,24 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// Whether [item] may share a box with its run's other texts
-  /// (app-ui: One box for texts in a row): a text or the trace of a deleted
-  /// message. A mention of this user keeps a box of its own, in the mention
-  /// colour.
-  bool _joinable(ChatItem item) =>
-      item is MessageItem &&
-      !item.message.mentionsMe &&
-      switch (item.message.body) {
-        ChatBody_Text() || ChatBody_Deleted() => true,
-        _ => false,
+  Widget _row(List<ChatItem> items, int at, int? dividerBeforeId) =>
+      switch (items[at]) {
+        MessageItem(:final message) => _withDivider(
+          message.id,
+          dividerBeforeId,
+          _tile(items, at, dividerBeforeId),
+        ),
+        NoticeItem(:final notice) => NoticeTile(
+          notice: notice,
+          text: noticeText(context, notice, _name),
+          onAccept: notice is KeyChangedNotice && !notice.acknowledged
+              ? () => _retrust(notice.user)
+              : null,
+        ),
       };
 
-  /// The list's rows, oldest first, as the first and last of the [items] each
-  /// one shows: a row per item, or one for the texts that share a box.
-  List<(int, int)> _rows(List<ChatItem> items, int? dividerBeforeId) {
-    final joins = context.arcade.joinsTexts;
-    final rows = <(int, int)>[];
-    for (var at = 0; at < items.length; at++) {
-      final (from, to) = rows.lastOrNull ?? (0, -1);
-      if (joins &&
-          at > 0 &&
-          at - from < maxJoinedTexts &&
-          _joinable(items[to]) &&
-          _joinable(items[at]) &&
-          _joins(items[to], items[at], dividerBeforeId)) {
-        rows.last = (from, at);
-      } else {
-        rows.add((at, at));
-      }
-    }
-    return rows;
-  }
-
-  Widget _row(List<ChatItem> items, (int, int) row, int? dividerBeforeId) {
-    final (from, to) = row;
-    return switch (items[from]) {
-      MessageItem(:final message) => _withDivider(
-        message.id,
-        dividerBeforeId,
-        from == to
-            ? _tile(items, from, dividerBeforeId)
-            : JoinedTexts(
-                id: message.id,
-                own: message.ownUser,
-                firstInRun: _startsRun(items, from, dividerBeforeId),
-                lastInRun: _endsRun(items, to, dividerBeforeId),
-                children: [
-                  for (var at = from; at <= to; at++)
-                    _tile(items, at, dividerBeforeId, joined: true),
-                ],
-              ),
-      ),
-      NoticeItem(:final notice) => NoticeTile(
-        notice: notice,
-        text: noticeText(context, notice, _name),
-        onAccept: notice is KeyChangedNotice && !notice.acknowledged
-            ? () => _retrust(notice.user)
-            : null,
-      ),
-    };
-  }
-
   /// The message at [at].
-  Widget _tile(
-    List<ChatItem> items,
-    int at,
-    int? dividerBeforeId, {
-    bool joined = false,
-  }) {
+  Widget _tile(List<ChatItem> items, int at, int? dividerBeforeId) {
     final message = (items[at] as MessageItem).message;
     final report = _reportText(message);
     final fresh = message.id == _freshId;
@@ -534,7 +483,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     showSender: _model.peer == null,
                     firstInRun: _startsRun(items, at, dividerBeforeId),
                     lastInRun: _endsRun(items, at, dividerBeforeId),
-                    joined: joined,
                     mentionLabel: _mentionLabel,
                     onMention: _openMention,
                     me: widget.core.user.value,
@@ -1428,7 +1376,6 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       _dayStarts = _dayLabels(items);
-      final rows = _rows(items, dividerBeforeId);
       _noteNewest(items);
       _queueCheck();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1438,7 +1385,9 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       return Scaffold(
         // The fire burns behind the messages only.
-        backgroundColor: context.arcade.cabinet ? context.arcade.bg : null,
+        backgroundColor: context.look.backdrop == BackdropLook.fire
+            ? context.arcade.bg
+            : null,
         appBar: _appBar(
           title: peer == null ? _model.title : peerName,
           // manual-presence: Presence indicator on avatars. A DM header shows
@@ -1449,7 +1398,7 @@ class _ChatScreenState extends State<ChatScreen> {
             user: peer,
             name: peer == null ? _model.title : peerName,
             seed: peer?.username ?? 'group-${_model.chatId}',
-            radius: context.arcade.bouncy ? 16 : 18,
+            radius: context.look.thinBar ? 16 : 18,
             // The lobby carries the groups icon; a named group and a DM none.
             icon: _model.isMain ? Icons.groups_outlined : null,
           ),
@@ -1523,10 +1472,10 @@ class _ChatScreenState extends State<ChatScreen> {
                         controller: _scroll,
                         reverse: true,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: rows.length,
+                        itemCount: items.length,
                         itemBuilder: (context, index) => _row(
                           items,
-                          rows[rows.length - 1 - index],
+                          items.length - 1 - index,
                           dividerBeforeId,
                         ),
                       ),
@@ -1907,9 +1856,7 @@ class ShrinkingTitle extends StatelessWidget {
         // The narrow fallback keeps the heading's offset shadow, at half the
         // offset so it does not smear the thinner letters.
         final body = base.copyWith(
-          fontFamily: context.arcade.bouncy
-              ? ballTextFont
-              : plainFont(context.arcade),
+          fontFamily: (context.look.written ?? context.look.body).family,
           fontFamilyFallback: bodyFontFallback,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,

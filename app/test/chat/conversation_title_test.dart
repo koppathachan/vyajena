@@ -5,7 +5,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -13,6 +12,7 @@ import 'package:vyajena/core/core_service.dart';
 import '../support/app.dart';
 import 'dms_test.dart' show aliceInGroup, dmWithBob;
 import 'groups_test.dart' as g;
+import '../support/themes.dart';
 
 Finder title() => find.byKey(const Key('conversation-title'));
 
@@ -92,7 +92,7 @@ void main() {
     // fits this width, so the fallback is exercised.
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeFor(AppTheme.arcadeMax, Brightness.light),
+        theme: themeFor(Themes.arcadeMax, Brightness.light),
         home: const Center(
           child: SizedBox(
             width: 300,

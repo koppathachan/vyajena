@@ -47,7 +47,7 @@ class Fire extends MovingBackground {
     : _random = random ?? math.Random(),
       super(fireStep);
 
-  final math.Random _random;
+  math.Random _random;
   int _columns = 0;
   Uint8List _heat = Uint8List(0);
 
@@ -63,6 +63,13 @@ class Fire extends MovingBackground {
     for (var i = 0; i < 90; i++) {
       advance();
     }
+  }
+
+  /// Lights it anew from [seed], the same each time (pictures in tests).
+  @visibleForTesting
+  void restart(int seed) {
+    _random = math.Random(seed);
+    _columns = 0;
   }
 
   @override
@@ -96,7 +103,7 @@ class FireBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.arcade;
-    if (!t.cabinet) return child;
+    if (t.look.backdrop != BackdropLook.fire) return child;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -176,14 +183,14 @@ class FirePainter extends CustomPainter {
 }
 
 /// [child], a text that lies on the page, on a plate in the card colour where a
-/// strong fire may burn behind it (Arcade Max); only [child] elsewhere.
+/// strong fire may burn behind it; only [child] elsewhere.
 class FirePlate extends StatelessWidget {
   const FirePlate({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => context.arcade.cabinet
+  Widget build(BuildContext context) => context.look.backdrop == BackdropLook.fire
       ? ColoredBox(
           color: context.arcade.card,
           child: Padding(
@@ -193,3 +200,25 @@ class FirePlate extends StatelessWidget {
         )
       : child;
 }
+
+/// [style] for a small text that lies on the page beside a picture of its own,
+/// with a dark line round its letters where a strong fire may burn behind it;
+/// [style] as it is elsewhere.
+TextStyle? overFire(BuildContext context, TextStyle? style) =>
+    context.look.backdrop == BackdropLook.fire
+    ? style?.copyWith(shadows: _outline)
+    : style;
+
+const Color _outlineInk = Color(0xFF05071C);
+
+/// A line one point wide round small letters.
+const List<Shadow> _outline = [
+  Shadow(color: _outlineInk, offset: Offset(-1, -1)),
+  Shadow(color: _outlineInk, offset: Offset(0, -1)),
+  Shadow(color: _outlineInk, offset: Offset(1, -1)),
+  Shadow(color: _outlineInk, offset: Offset(-1, 0)),
+  Shadow(color: _outlineInk, offset: Offset(1, 0)),
+  Shadow(color: _outlineInk, offset: Offset(-1, 1)),
+  Shadow(color: _outlineInk, offset: Offset(0, 1)),
+  Shadow(color: _outlineInk, offset: Offset(1, 1)),
+];

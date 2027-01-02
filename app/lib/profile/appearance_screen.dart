@@ -44,8 +44,9 @@ class AppearanceScreen extends StatelessWidget {
                     key: const Key('app-theme'),
                     values: AppTheme.values,
                     chosen: chosen,
+                    name: (t) => t.name,
                     label: (t) => t.label,
-                    detail: _themeDetail,
+                    detail: (t) => t.description,
                     picture: (t) =>
                         _ThemeSwatch(t.tokens(Theme.of(context).brightness)),
                     onChosen: (t) => unawaited(controller.chooseTheme(t)),
@@ -56,34 +57,23 @@ class AppearanceScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 ValueListenableBuilder<AppTheme>(
                   valueListenable: controller.theme,
-                  builder: (context, theme, _) => theme.alwaysDark
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '${theme.label} is always dark.',
-                              key: const Key('always-dark'),
-                            ),
-                            const SizedBox(height: 24),
-                            ValueListenableBuilder<bool>(
-                              valueListenable: controller.movingBackground,
-                              builder: (context, on, _) => SwitchListTile(
-                                key: const Key('moving-background'),
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Moving fire and chain'),
-                                value: on,
-                                onChanged: (on) =>
-                                    unawaited(controller.moveBackground(on)),
-                              ),
-                            ),
-                          ],
+                  builder: (context, theme, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (theme.oneBrightness)
+                        Text(
+                          '${theme.label} is always '
+                          '${theme.alwaysDark ? 'dark' : 'light'}.',
+                          key: const Key('always-dark'),
                         )
-                      : ValueListenableBuilder<ThemeMode>(
+                      else
+                        ValueListenableBuilder<ThemeMode>(
                           valueListenable: controller,
                           builder: (context, mode, _) => _Choices<ThemeMode>(
                             key: const Key('theme-mode'),
                             values: ThemeMode.values,
                             chosen: mode,
+                            name: (m) => m.name,
                             label: themeModeLabel,
                             picture: (m) => Icon(switch (m) {
                               ThemeMode.system =>
@@ -94,6 +84,22 @@ class AppearanceScreen extends StatelessWidget {
                             onChosen: (m) => unawaited(controller.choose(m)),
                           ),
                         ),
+                      if (_hasMovingBackground(theme.dark.look)) ...[
+                        const SizedBox(height: 24),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: controller.movingBackground,
+                          builder: (context, on, _) => SwitchListTile(
+                            key: const Key('moving-background'),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Moving fire and chain'),
+                            value: on,
+                            onChanged: (on) =>
+                                unawaited(controller.moveBackground(on)),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -101,19 +107,16 @@ class AppearanceScreen extends StatelessWidget {
   }
 }
 
-String _themeDetail(AppTheme theme) => switch (theme) {
-  AppTheme.lavender => 'Lavender, all drawn by hand, sounds',
-  AppTheme.arcadeMax => 'Pixel titles, fire, a power ball, sounds',
-  AppTheme.calm => 'No lines, no motion, silent',
-  AppTheme.bouncy => 'Round and see-through, moving balls, sounds',
-};
+bool _hasMovingBackground(Look look) =>
+    look.backdrop == BackdropLook.fire || look.barEdge == BarEdgeLook.chain;
 
 /// One choice of [values], a row each, the [chosen] one ticked.
-class _Choices<T extends Enum> extends StatelessWidget {
+class _Choices<T> extends StatelessWidget {
   const _Choices({
     super.key,
     required this.values,
     required this.chosen,
+    required this.name,
     required this.label,
     required this.picture,
     required this.onChosen,
@@ -122,6 +125,9 @@ class _Choices<T extends Enum> extends StatelessWidget {
 
   final List<T> values;
   final T chosen;
+
+  /// What the row of a value is found by.
+  final String Function(T) name;
   final String Function(T) label;
   final String Function(T)? detail;
   final Widget Function(T) picture;
@@ -137,7 +143,7 @@ class _Choices<T extends Enum> extends StatelessWidget {
             inMutuallyExclusiveGroup: true,
             checked: value == chosen,
             child: ListTile(
-              key: Key('${(key! as ValueKey<String>).value}-${value.name}'),
+              key: Key('${(key! as ValueKey<String>).value}-${name(value)}'),
               leading: BallPop(of: value == chosen, child: picture(value)),
               title: Text(label(value)),
               subtitle: switch (detail) {
@@ -174,11 +180,11 @@ class _ThemeSwatch extends StatelessWidget {
       border: tokens.border,
       width: tokens.lineWidth,
       rough: tokens.rough,
-      radius: tokens.lineless ? 22 : null,
+      radius: tokens.look.boxes.drawsLines ? null : 22,
       seed: 31,
     ),
     child: DecoratedBox(
-      decoration: tokens.bouncy
+      decoration: tokens.look.boxes == BoxLook.round
           ? ballDecoration(ballColors.first)
           : sketchBox(
               fill: tokens.button,

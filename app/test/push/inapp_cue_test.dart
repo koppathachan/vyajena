@@ -54,7 +54,7 @@ Future<Harness> start({bool sound = true, bool caughtUp = true}) async {
     backgroundDelay: delay,
     catchUpQuiet: delay,
     badgeDelay: delay,
-    sounds: () async => sound ? ThemeSounds.arcade : ThemeSounds.none,
+    sounds: () async => sound ? const ThemeSounds('lavender') : ThemeSounds.none,
     senderName: (u) async => 'Alice',
     isChatOpen: (id) => h.open.contains(id),
     onCue: (cue, {required sound}) => h.cues.add((cue, sound)),

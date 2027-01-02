@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
+import 'app/arcade/app_theme.dart';
 import 'app/theme_mode.dart';
 import 'app/background_task.dart';
 import 'app/temp_media.dart';
@@ -24,6 +25,7 @@ Future<void> main() async {
   final network = Connectivity().onConnectivityChanged.map(
     (results) => results.any((r) => r != ConnectivityResult.none),
   );
+  await AppTheme.load();
   final keptLook = await const DeviceThemeModeStore().kept();
   runApp(
     VyajenaApp(

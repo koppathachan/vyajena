@@ -2,17 +2,20 @@
 // (change `channels-tab-and-cards`). A card is a picture message drawn as a
 // polaroid: picture, caption and the link's host on the front; note, date and
 // sender on the back. A tap turns it over, and the round button on the picture
-// opens the link outside the app. The card looks the same in every theme, like
-// the piece of paper it stands for. The picture is loaded through the core;
-// nothing here contacts the linked site.
+// opens the link outside the app. What it is drawn as comes from the theme
+// (`card_style.dart`). The picture is loaded through the core; nothing here
+// contacts the linked site.
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../app/arcade/motion.dart';
+import '../app/arcade/push_button.dart';
+import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'card_style.dart';
 import 'image_bubble.dart' show mediaExpiredText;
 import 'links.dart';
 
@@ -38,71 +41,6 @@ String cardBackDefault({String? caption, CardLinkView? link}) {
   return lines.isEmpty ? cardNoNoteText : lines.join('\n');
 }
 
-/// A card's width, and its least height.
-const polaroidWidth = 240.0;
-const _minHeight = 308.0;
-
-const _paper = Color(0xFFFBF8EC);
-const _ink = Color(0xFF1A1A1A);
-const _printed = Color(0xFF5B5480);
-const _heading = Color(0xFF1E3A6B);
-const _rule = Color(0xFF26215C);
-const _signature = Color(0xFF534AB7);
-const _tape = Color(0xB0DCC88C);
-const _ruledLine = 28.0;
-
-TextStyle _handwriting(double size, double line, double weight) => TextStyle(
-  fontFamily: 'Caveat',
-  fontSize: size,
-  height: line / size,
-  fontVariations: [FontVariation('wght', weight)],
-  color: _ink,
-);
-
-/// How a caption is written on the front.
-final polaroidCaptionStyle = _handwriting(24, 26, 600);
-
-/// How a note is written on the back, on its ruled lines.
-final polaroidNoteStyle = _handwriting(21, _ruledLine, 500);
-
-/// The card's printed colour, which sets hints and defaults apart from what
-/// someone wrote.
-const polaroidPrinted = _printed;
-
-/// The colour of a cursor on the card's paper.
-const polaroidCursor = _signature;
-
-/// The paper of either side.
-class _Paper extends StatelessWidget {
-  const _Paper({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: polaroidWidth,
-    constraints: const BoxConstraints(minHeight: _minHeight),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: _paper,
-      borderRadius: BorderRadius.circular(2),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x33000000),
-          offset: Offset(0, 8),
-          blurRadius: 16,
-        ),
-        BoxShadow(
-          color: Color(0x33000000),
-          offset: Offset(0, 2),
-          blurRadius: 5,
-        ),
-      ],
-    ),
-    child: child,
-  );
-}
-
 /// The front of a card: [picture], its caption and the link's host.
 /// [captionField] stands in for the caption while the card is being made.
 class PolaroidFront extends StatelessWidget {
@@ -122,22 +60,35 @@ class PolaroidFront extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final host = this.host;
+    final style = CardStyle.of(context);
+    final frame = style.frame;
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.topCenter,
       children: [
-        _Paper(
+        CardBody(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AspectRatio(aspectRatio: 1, child: ClipRect(child: picture)),
+              AspectRatio(
+                aspectRatio: 1,
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    border: frame == null
+                        ? null
+                        : Border.all(color: frame, width: 2),
+                  ),
+                  child: ClipRect(child: picture),
+                ),
+              ),
               const SizedBox(height: 10),
               captionField ??
                   Text(
                     caption ?? '',
                     textAlign: TextAlign.center,
-                    style: polaroidCaptionStyle,
+                    style: style.caption,
                   ),
               if (host != null) ...[
                 const SizedBox(height: 3),
@@ -147,26 +98,24 @@ class PolaroidFront extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: asTyped(
-                    context,
-                    const TextStyle(fontSize: 13, color: _printed),
-                  ),
+                  style: asTyped(context, style.host),
                 ),
               ],
             ],
           ),
         ),
-        Positioned(
-          top: -11,
-          child: Transform.rotate(
-            angle: -2 * math.pi / 180,
-            child: const SizedBox(
-              width: 78,
-              height: 22,
-              child: ColoredBox(color: _tape),
+        if (context.look.card == CardLook.polaroid)
+          Positioned(
+            top: -11,
+            child: Transform.rotate(
+              angle: -2 * math.pi / 180,
+              child: const SizedBox(
+                width: 78,
+                height: 22,
+                child: ColoredBox(color: Color(0xB0DCC88C)),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -194,25 +143,25 @@ class PolaroidBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = MediaQuery.textScalerOf(context).scale(_ruledLine);
+    final line = MediaQuery.textScalerOf(context).scale(cardRuledLine);
     final note = this.note;
-    final style = polaroidNoteStyle.copyWith(
-      color: note == null ? _printed : null,
-    );
-    const heading = TextStyle(fontSize: 13, color: _heading);
-    return _Paper(
+    final look = CardStyle.of(context);
+    final style = look.note.copyWith(color: note == null ? look.printed : null);
+    final heading = look.heading;
+    final lines = _RuledLines(line, heading.color!);
+    return CardBody(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: _rule, width: 1.5)),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: look.rule, width: 1.5)),
             ),
             child: Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
-                  const Text('Note', style: heading),
+                  Text('Note', style: heading),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -234,7 +183,7 @@ class PolaroidBack extends StatelessWidget {
                 ? LayoutBuilder(
                     builder: (context, space) => SingleChildScrollView(
                       child: CustomPaint(
-                        painter: _RuledLines(line),
+                        painter: lines,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
                             minHeight: space.maxHeight,
@@ -253,11 +202,11 @@ class PolaroidBack extends StatelessWidget {
                       ),
                     ),
                   )
-                : CustomPaint(painter: _RuledLines(line), child: noteField),
+                : CustomPaint(painter: lines, child: noteField),
           ),
           const SizedBox(height: 4),
           Transform.rotate(
-            angle: -3 * math.pi / 180,
+            angle: -3 * look.slant * math.pi / 180,
             alignment: Alignment.centerRight,
             child: Text(
               sender,
@@ -265,7 +214,7 @@ class PolaroidBack extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _handwriting(22, 24, 600).copyWith(color: _signature),
+              style: look.sender,
             ),
           ),
         ],
@@ -275,20 +224,22 @@ class PolaroidBack extends StatelessWidget {
 }
 
 class _RuledLines extends CustomPainter {
-  const _RuledLines(this.line);
+  const _RuledLines(this.line, this.color);
 
   final double line;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = _heading.withValues(alpha: 0.19);
+    final paint = Paint()..color = color.withValues(alpha: 0.19);
     for (var y = line - 1; y < size.height; y += line) {
       canvas.drawRect(Rect.fromLTWH(0, y, size.width, 1), paint);
     }
   }
 
   @override
-  bool shouldRepaint(_RuledLines old) => line != old.line;
+  bool shouldRepaint(_RuledLines old) =>
+      line != old.line || color != old.color;
 }
 
 /// The two sides of a card, turning over when [turned] changes.
@@ -373,7 +324,7 @@ class _PolaroidTurnState extends State<PolaroidTurn>
             if (!back && widget.button != null)
               Positioned(
                 top: 90,
-                left: polaroidWidth / 2 - 30,
+                left: cardWidth / 2 - 30,
                 child: widget.button!,
               ),
           ],
@@ -441,7 +392,12 @@ class _PolaroidCardState extends State<PolaroidCard> {
       // Room for the tape and for the corners a tilt pushes out.
       padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
       child: Transform.rotate(
-        angle: widget.card.tiltMillidegrees / 1000 * math.pi / 180,
+        angle:
+            CardStyle.of(context).slant *
+            widget.card.tiltMillidegrees /
+            1000 *
+            math.pi /
+            180,
         child: Semantics(
           container: true,
           explicitChildNodes: true,
@@ -500,29 +456,39 @@ class CardLinkButton extends StatelessWidget {
     label: link.plays ? 'Play on ${link.host}' : 'Open ${link.host}',
     onTap: () => _open(context),
     excludeSemantics: true,
-    child: SizedBox.square(
-      dimension: 60,
-      child: Material(
-        key: const Key('card-open'),
-        color: const Color(0xCC14112B),
-        shape: const CircleBorder(
-          side: BorderSide(color: Colors.white, width: 2),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _open(context),
-          child: Icon(
-            link.plays ? Icons.play_arrow_rounded : Icons.open_in_new,
-            color: Colors.white,
-            size: link.plays ? 38 : 26,
+    child: switch (context.look.card) {
+      CardLook.polaroid => SizedBox.square(
+        dimension: 60,
+        child: Material(
+          key: const Key('card-open'),
+          color: const Color(0xCC14112B),
+          shape: const CircleBorder(
+            side: BorderSide(color: Colors.white, width: 2),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _open(context),
+            child: Icon(
+              link.plays ? Icons.play_arrow_rounded : Icons.open_in_new,
+              color: Colors.white,
+              size: link.plays ? 38 : 26,
+            ),
           ),
         ),
       ),
-    ),
+      CardLook.cartridge => PushButton(
+        key: const Key('card-open'),
+        picture: link.plays ? PixelPicture.play : PixelPicture.open,
+        color: yellowButton,
+        semanticLabel: '',
+        onPressed: () => _open(context),
+        size: 60,
+      ),
+    },
   );
 }
 
-/// The polaroid of image message [messageId]. Its picture is downloaded as soon
+/// The card of image message [messageId]. Its picture is downloaded as soon
 /// as it is shown, since a tap turns the card over.
 class CardBubble extends StatefulWidget {
   const CardBubble({
@@ -587,7 +553,7 @@ class _CardBubbleState extends State<CardBubble> {
       fit: StackFit.expand,
       children: [
         if (bytes == null)
-          const ColoredBox(color: Color(0xFFD9D3BF))
+          ColoredBox(color: CardStyle.of(context).empty)
         else
           Image.memory(
             bytes,
@@ -596,7 +562,7 @@ class _CardBubbleState extends State<CardBubble> {
             filterQuality: FilterQuality.medium,
             cacheWidth: _picture == null
                 ? null
-                : (polaroidWidth * 2 * MediaQuery.devicePixelRatioOf(context))
+                : (cardWidth * 2 * MediaQuery.devicePixelRatioOf(context))
                       .round(),
             gaplessPlayback: true,
           ),

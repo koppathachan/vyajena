@@ -9,8 +9,8 @@ import 'fire.dart';
 import 'motion.dart';
 import 'tokens.dart';
 
-/// How long the whole shot takes.
-const Duration powerBallDuration = Duration(milliseconds: 900);
+/// How long the whole shot takes unless the pack says otherwise.
+const Duration powerBallDuration = Duration(milliseconds: 600);
 
 /// When in the shot the ball leaves the button and when it lands.
 const double powerBallFlies = 0.35;
@@ -51,12 +51,12 @@ class _PowerBallState extends State<PowerBall>
     super.didChangeDependencies();
     if (_shown) return;
     _shown = true;
-    if (!widget.fresh || !context.arcade.cabinet || reducedMotion(context)) {
+    if (!widget.fresh || context.look.sent != SentLook.powerBall || reducedMotion(context)) {
       return;
     }
     final shot = _shot = AnimationController(
       vsync: this,
-      duration: powerBallDuration,
+      duration: context.look.sentTime ?? powerBallDuration,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _fire(shot));
   }

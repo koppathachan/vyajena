@@ -388,11 +388,11 @@ class _StickerTextScreenState extends State<_StickerTextScreen> {
                       child: Container(
                         width: 24,
                         height: 24,
-                        decoration: context.arcade.lineless
+                        decoration: !context.look.boxes.drawsLines
                             ? BoxDecoration(
                                 color: color.color,
                                 shape: BoxShape.circle,
-                                border: context.arcade.calm != null
+                                border: context.arcade.fills != null
                                     ? null
                                     : Border.all(
                                         color: Theme.of(
@@ -450,12 +450,12 @@ class _Choice extends StatelessWidget {
           height: 48,
           margin: const EdgeInsets.symmetric(horizontal: 2),
           alignment: Alignment.center,
-          decoration: context.arcade.calm != null
+          decoration: context.arcade.fills != null
               ? BoxDecoration(
                   color: chosen
                       ? Theme.of(context).colorScheme.primary
                       : context.arcade.glass,
-                  borderRadius: BorderRadius.circular(calmRadius),
+                  borderRadius: BorderRadius.circular(context.arcade.radius!),
                 )
               : sketchBox(
                   border: chosen
@@ -465,7 +465,7 @@ class _Choice extends StatelessWidget {
                   rough: context.arcade.rough,
                   seed: 51,
                 ),
-          child: context.arcade.calm != null && chosen
+          child: context.arcade.fills != null && chosen
               ? DefaultTextStyle.merge(
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onPrimary,

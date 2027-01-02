@@ -144,6 +144,32 @@ android {
     }
 }
 
+/** Each theme's receive sound as a resource, which a notification channel needs (theme-packs). */
+abstract class ThemeSounds : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sounds: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val raw = output.get().dir("raw").asFile
+        raw.deleteRecursively()
+        for (sound in sounds) {
+            sound.copyTo(File(raw, "theme_${sound.parentFile.name.lowercase()}.wav"))
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val sounds = tasks.register<ThemeSounds>("${variant.name}ThemeSounds") {
+        sounds.from(fileTree("../../assets/themes") { include("*/receive.wav") })
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(sounds, ThemeSounds::output)
+}
+
 // app-release: Release signing keys stay with the owner. Any release task of
 // this app needs the upload key; without it the build stops here instead of
 // signing with the debug key. Debug and profile builds never need it.

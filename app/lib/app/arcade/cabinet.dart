@@ -1,4 +1,4 @@
-// app-ui: Arcade look. What only Arcade Max draws: the bars of a cabinet's
+// app-ui: Arcade look. The bars of a cabinet's
 // screen, a strong colour for each person, and counters with two digits.
 import 'package:flutter/material.dart';
 
@@ -69,7 +69,7 @@ class CabinetBarBorder extends ShapeBorder {
   int get hashCode => Object.hash(color, scan, width, top);
 }
 
-/// The bar edge of Arcade Max in [t]'s colours.
+/// The bar of a cabinet's screen in [t]'s colours.
 CabinetBarBorder cabinetBar(ArcadeTokens t, {bool top = false}) =>
     CabinetBarBorder(
       color: t.border,
@@ -78,22 +78,25 @@ CabinetBarBorder cabinetBar(ArcadeTokens t, {bool top = false}) =>
       top: top,
     );
 
-/// The strong colour Arcade Max gives the person named by [seed], the same one
-/// every time; null in the other themes.
+/// The strong colour the pack gives the person named by [seed], the same one
+/// every time; null in a pack without them.
 Color? personColor(ArcadeTokens t, String seed) => switch (t.people) {
   final List<Color> people => people[sketchSeed(seed) % people.length],
   null => null,
 };
 
-/// A counter: at least two digits under Arcade Max, the plain number to a
-/// screen reader.
+/// A counter with at least the pack's digits, the plain number to a screen
+/// reader.
 class CountText extends StatelessWidget {
   const CountText(this.count, {super.key});
 
   final int count;
 
   @override
-  Widget build(BuildContext context) => context.arcade.cabinet
-      ? Text('$count'.padLeft(2, '0'), semanticsLabel: '$count')
-      : Text('$count');
+  Widget build(BuildContext context) {
+    final shown = '$count'.padLeft(context.look.counterDigits, '0');
+    return shown == '$count'
+        ? Text(shown)
+        : Text(shown, semanticsLabel: '$count');
+  }
 }

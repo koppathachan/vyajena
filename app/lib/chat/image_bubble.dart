@@ -7,7 +7,7 @@
 // never larger than its own pixels and does not open full screen (app-ui: Play a
 // video sticker). Every sticker is drawn smaller than a photo (app-ui: Sticker size
 // in the chat). One with sound is heard on a tap (app-ui: Hear a video sticker).
-// Under Calm a video sticker plays only when it is tapped (app-ui: Calm stillness).
+// In a pack in which nothing moves by itself a video sticker plays only when it is tapped (app-ui: Calm stillness).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
@@ -302,7 +302,7 @@ class _ImageBubbleState extends State<ImageBubble> {
     final plays = _picture != null && _videoSticker;
     final kind = plays ? 'Video sticker' : 'Sticker';
     final sounds = widget.sounds;
-    if (plays && context.arcade.calm != null) {
+    if (plays && !context.look.movesByItself) {
       return SizedBox.fromSize(
         size: size,
         child: TappedSticker(

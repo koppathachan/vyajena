@@ -1,6 +1,6 @@
 // app-ui: Arcade motion. Stepped entrance and float, both static under the
-// system's reduce-motion setting. In the message list only Arcade Max slides,
-// and only a message that has just come.
+// system's reduce-motion setting. In the message list
+// only a message that has just come slides, if the pack asks for it.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -13,8 +13,8 @@ import 'tokens.dart';
 bool reducedMotion(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-/// Whether the phone itself asks for reduced motion, also under Calm, where
-/// [reducedMotion] is always on.
+/// Whether the phone itself asks for reduced motion, also in a pack in which
+/// nothing moves by itself, where [reducedMotion] is always on.
 bool phoneReducesMotion(BuildContext context) =>
     MediaQueryData.fromView(View.of(context)).disableAnimations;
 
@@ -35,6 +35,7 @@ class ArcadeEntrance extends StatefulWidget {
     this.index = 0,
     this.maxIndex = 6,
     this.id,
+    this.rows,
     required this.child,
   });
 
@@ -44,6 +45,9 @@ class ArcadeEntrance extends StatefulWidget {
   /// with it. Null for no cap.
   final int? maxIndex;
   final Object? id;
+
+  /// How it comes in, if not as the pack's rows do.
+  final RowLook? rows;
   final Widget child;
 
   @override
@@ -62,11 +66,12 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null || reducedMotion(context)) return;
-    if (context.arcade.bouncy) {
+    final rows = widget.rows ?? context.look.rows;
+    if (rows == RowLook.bounce) {
       _ballEnters ??= widget.id == null || _entered.add(widget.id!);
       return;
     }
-    if (_ballEnters != null) return;
+    if (rows == RowLook.none || _ballEnters != null) return;
     if (widget.id != null && !_entered.add(widget.id!)) return;
     final cap = widget.maxIndex;
     final delay =
@@ -93,7 +98,7 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
 
   @override
   Widget build(BuildContext context) {
-    if (context.arcade.bouncy) {
+    if ((widget.rows ?? context.look.rows) == RowLook.bounce) {
       return BallRow(
         index: widget.index,
         enter: _ballEnters ?? true,
@@ -117,7 +122,7 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
 }
 
 /// Slides [child], a message, up into place like an [ArcadeEntrance] if it is
-/// [fresh] when first shown, under Arcade Max only.
+/// [fresh] when first shown, in a pack whose received messages slide.
 class MessageSlide extends StatefulWidget {
   const MessageSlide({super.key, required this.fresh, required this.child});
 
@@ -135,17 +140,22 @@ class _MessageSlideState extends State<MessageSlide> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _slides ??=
-        widget.fresh && context.arcade.cabinet && !reducedMotion(context);
+        widget.fresh &&
+        context.look.received == ReceivedLook.slide &&
+        !reducedMotion(context);
   }
 
   @override
   Widget build(BuildContext context) =>
-      _slides! ? ArcadeEntrance(child: widget.child) : widget.child;
+      _slides!
+      ? ArcadeEntrance(rows: RowLook.slide, child: widget.child)
+      : widget.child;
 }
 
-/// Bobs [child] up and down like a sprite, and a [round] one in a small circle
-/// under Arcade Max, where the others keep their place: whole-pixel jumps at a few frames a second (never a smooth
-/// glide), one 3s loop. [phase] (0..1) shifts where in
+/// Moves [child] as the pack's icons do: up and down like a sprite, or a [round]
+/// one in a small circle where the others burn and keep their place. In
+/// whole-pixel jumps at a few frames a second (never a smooth glide), one 3s
+/// loop. [phase] (0..1) shifts where in
 /// the loop it starts, so a column of bobbing icons never moves in step.
 /// Static under reduce-motion, so a test that pumps until settled is not held
 /// up.
@@ -165,10 +175,10 @@ class ArcadeFloat extends StatefulWidget {
   /// Where in the loop it starts (0..1).
   final double phase;
 
-  /// Under Bouncy Balls, whether it keeps hopping (an unread chat).
+  /// Among icons that pop, whether it keeps hopping (an unread chat).
   final bool hopping;
 
-  /// Whether it goes round under Arcade Max.
+  /// Whether it goes round among icons that burn.
   final bool round;
   final Widget child;
 
@@ -186,7 +196,7 @@ const List<double> floatFrames = [0, 0, 0.5, 1, 1, 1, 0.5, 0];
 int floatFrameAt(double t, double phase) =>
     (((t + phase) % 1) * floatFrames.length).floor() % floatFrames.length;
 
-/// How many places an icon stands at on its way round under Arcade Max.
+/// How many places an icon stands at on its way round.
 const int circleFrames = 12;
 
 /// Where an icon stands in [frame] of its circle, [radius] from its own place,
@@ -208,14 +218,17 @@ class _ArcadeFloatState extends State<ArcadeFloat>
 
   int _frame = 0;
 
-  int _frameNow() => context.arcade.cabinet
+  int _frameNow() => context.look.icons == IconLook.burn
       ? ((_controller.value + widget.phase) % 1 * circleFrames).floor()
       : floatFrameAt(_controller.value, widget.phase);
 
   bool get _still =>
       reducedMotion(context) ||
-      !context.arcade.bobs ||
-      (context.arcade.cabinet && !widget.round);
+      switch (context.look.icons) {
+        IconLook.bob => false,
+        IconLook.burn => !widget.round,
+        IconLook.still || IconLook.pop => true,
+      };
 
   /// Rebuilds only when the frame changes (a few times a second), not on
   /// every tick.
@@ -244,7 +257,7 @@ class _ArcadeFloatState extends State<ArcadeFloat>
 
   @override
   Widget build(BuildContext context) {
-    if (context.arcade.bouncy) {
+    if (context.look.icons == IconLook.pop) {
       return BouncingBall(
         hopping: widget.hopping,
         phase: widget.phase,
@@ -254,7 +267,7 @@ class _ArcadeFloatState extends State<ArcadeFloat>
     // Whole logical pixels only: a sprite jumps, it does not glide.
     final offset = _still
         ? Offset.zero
-        : context.arcade.cabinet
+        : context.look.icons == IconLook.burn
         ? circleOffset(_frame, widget.distance)
         : Offset(
             0,

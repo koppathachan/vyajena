@@ -126,6 +126,26 @@ enum PixelPicture {
     '########',
     '########',
     '########',
+  ]),
+  play([
+    '##......',
+    '####....',
+    '######..',
+    '########',
+    '########',
+    '######..',
+    '####....',
+    '##......',
+  ]),
+  open([
+    '...#####',
+    '......##',
+    '##...#.#',
+    '#...#..#',
+    '#..#...#',
+    '#.......',
+    '#.....#.',
+    '#######.',
   ]);
 
   const PixelPicture(this.rows);
@@ -342,7 +362,7 @@ class PushButtonPainter extends CustomPainter {
       old.moves != moves;
 }
 
-/// The round action over a page: a push button under Arcade Max, the theme's
+/// The round action over a page: a push button, or the theme's
 /// floating button elsewhere.
 class PageAction extends StatelessWidget {
   const PageAction({
@@ -366,7 +386,7 @@ class PageAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.arcade.cabinet) {
+    if (context.look.actions == ActionLook.pushButton) {
       return Tooltip(
         message: tooltip,
         excludeFromSemantics: true,

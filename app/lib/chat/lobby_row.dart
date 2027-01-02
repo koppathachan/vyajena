@@ -31,8 +31,10 @@ class LobbyHashTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final calm = context.arcade.calm;
-    if (context.arcade.cabinet) {
+    final fills = context.arcade.fills;
+    final round = context.look.boxes == BoxLook.round;
+    if (context.arcade.people != null ||
+        context.look.icons == IconLook.burn) {
       return NameAvatar(
         key: const Key('lobby-hash-tile'),
         name: '#',
@@ -47,9 +49,9 @@ class LobbyHashTile extends StatelessWidget {
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
-      decoration: calm != null
-          ? BoxDecoration(shape: BoxShape.circle, color: calm.avatar)
-          : context.arcade.bouncy
+      decoration: fills != null
+          ? BoxDecoration(shape: BoxShape.circle, color: fills.avatar)
+          : round
           ? ballDecoration(lobbyTileColor)
           : sketchBox(
               rough: context.arcade.rough,
@@ -66,12 +68,12 @@ class LobbyHashTile extends StatelessWidget {
           fontFamily: labelFont(context.arcade),
           fontFamilyFallback: bodyFontFallback,
           shadows: const <Shadow>[],
-          fontSize: radius * (calm != null ? 1 : 1.3),
-          fontWeight: calm != null ? FontWeight.w600 : null,
+          fontSize: radius * (fills != null ? 1 : 1.3),
+          fontWeight: fills != null ? FontWeight.w600 : null,
           height: 1,
-          color: calm != null
+          color: fills != null
               ? context.arcade.text
-              : context.arcade.bouncy
+              : round
               ? ballInk
               : Colors.white,
         ),

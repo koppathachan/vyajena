@@ -432,6 +432,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Widget? _trailing(ChatSummary chat) {
     final scheme = Theme.of(context).colorScheme;
+    final counter = context.look.counter;
     final at = chat.lastMessageAtMs;
     final marks = <Widget>[
       if (chat.unseenMentions > 0)
@@ -445,11 +446,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
           of: chat.unread,
           child: Badge(
             key: ValueKey('chat-unread-${chat.chatId}'),
-            backgroundColor: context.arcade.cabinet ? Colors.transparent : null,
-            textColor: context.arcade.cabinet ? scheme.primary : null,
-            textStyle: context.arcade.cabinet
-                ? const TextStyle(fontFamily: pixelFont, fontSize: 12)
-                : null,
+            backgroundColor: counter == null ? null : Colors.transparent,
+            textColor: counter == null ? null : scheme.primary,
+            textStyle: counter == null
+                ? null
+                : TextStyle(
+                    fontFamily: labelFont(context.arcade),
+                    fontSize: counter,
+                  ),
             label: CountText(chat.unread),
           ),
         ),
@@ -535,7 +539,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     };
     if (about == null) return previewLine;
     // Calm stillness: the line does not change by turns.
-    if (previewLine != null && context.arcade.calm != null) return previewLine;
+    if (previewLine != null && !context.look.movesByItself) return previewLine;
     final aboutLine = Text(
       about,
       key: ValueKey('chat-about-${chat.chatId}'),
@@ -555,7 +559,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// Calm: an unread chat's name is bold, the others are plain; the other
   /// themes keep their own weight.
-  static FontWeight? _nameWeight(CalmFills? calm, bool unread) => calm == null
+  static FontWeight? _nameWeight(Fills? fills, bool unread) => fills == null
       ? null
       : unread
       ? FontWeight.w700
@@ -563,14 +567,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// One row. Closed chats are greyed; a closed DM can be swiped away.
   Widget _row(ChatSummary chat) {
-    final bouncy = context.arcade.bouncy;
-    final calm = context.arcade.calm;
-    final unread = calm != null && chat.unread > 0;
-    final rowRadius = bouncy
-        ? ballRowRadius
-        : calm != null
-        ? calmRowAvatarRadius
-        : compactAvatarRadius;
+    final fills = context.arcade.fills;
+    final unread = fills != null && chat.unread > 0;
+    final rowRadius = context.look.avatar;
     final disabled = Theme.of(context).disabledColor;
     final (
       Key key,
@@ -650,15 +649,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final row = ListTile(
       key: key,
       leading: leading,
-      tileColor: unread ? calm.row : null,
-      contentPadding: calm != null
+      tileColor: unread ? fills.row : null,
+      contentPadding: fills != null
           ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
           : null,
       enabled: true,
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
-      minTileHeight: bouncy ? ballRowHeight : null,
+      minTileHeight: context.look.rowHeight,
       title: InlineTitle(
         name: title,
         nameStyle: closed
@@ -666,9 +665,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
             : lobby
             ? TextStyle(
                 fontStyle: FontStyle.italic,
-                fontWeight: _nameWeight(calm, unread),
+                fontWeight: _nameWeight(fills, unread),
               )
-            : TextStyle(fontWeight: _nameWeight(calm, unread)),
+            : TextStyle(fontWeight: _nameWeight(fills, unread)),
         leading: [
           if (showMuteMarker) ...[
             Icon(
@@ -688,7 +687,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ? _leaveSheet(chat)
           : _muteSheet(chat),
     );
-    final tile = calm == null
+    final tile = fills == null
         ? row
         : Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -27,7 +27,6 @@ import 'lifecycle.dart';
 import 'routes.dart';
 import 'share_intake.dart';
 import 'shell_app_bar.dart';
-import 'arcade/app_theme.dart';
 import 'arcade/tokens.dart';
 import '../chat/game_sounds.dart';
 import '../chat/send_sound.dart';
@@ -304,7 +303,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
                           ).clamp(maxScaleFactor: maxTextScale),
                           // Calm stillness: Calm counts as reduced motion.
                           disableAnimations:
-                              _theme.theme.value == AppTheme.calm ||
+                              !_theme.theme.value.light.look.movesByItself ||
                               MediaQuery.disableAnimationsOf(context),
                         ),
                         // app-ui: Update nudge. The blocking "please update"

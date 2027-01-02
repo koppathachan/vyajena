@@ -8,9 +8,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart'
     show PreferredLaunchMode, UrlLauncherPlatform;
+import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/app_theme.dart';
+import 'package:vyajena/app/arcade/fire.dart';
 import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/theme.dart';
+import 'package:vyajena/app/theme_mode.dart';
+import 'package:vyajena/chat/card_style.dart';
 import 'package:vyajena/chat/chat_preview.dart';
 import 'package:vyajena/chat/new_card_screen.dart';
 import 'package:vyajena/chat/polaroid.dart';
@@ -18,6 +22,7 @@ import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 import 'dms_test.dart' show aliceInGroup;
 import 'links_test.dart' show FakeLauncher;
 
@@ -254,6 +259,93 @@ void main() {
     core.receiveImage(bob, card: card(tilt: -1500));
     await settle(tester);
     expect(angle(), closeTo(-1.5, 0.01));
+  });
+
+  group('Cartridge card', () {
+    Future<FakeCoreService> openMax(WidgetTester tester) async {
+      reduceMotion(tester);
+      final core = aliceInGroup();
+      await tester.pumpWidget(
+        VyajenaApp(
+          core: core,
+          themeStore: MemoryThemeModeStore(ThemeMode.dark, Themes.arcadeMax),
+        ),
+      );
+      await core.open();
+      await settle(tester);
+      await tap(tester, find.byKey(const ValueKey('chat-main')));
+      return core;
+    }
+
+    final cartridge = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is CartridgePainter,
+    );
+
+    // spec: app-ui/cartridge-card
+    testWidgets('it stands upright, turns over and opens its link', (
+      tester,
+    ) async {
+      final core = await openMax(tester);
+      core.receiveImage(
+        bob,
+        caption: 'Sunset drive',
+        card: card(note: 'Play it loud', tilt: 2500),
+      );
+      await settle(tester);
+      expect(cartridge, findsWidgets);
+      final box = tester.renderObject<RenderBox>(polaroid);
+      expect(
+        box.localToGlobal(const Offset(100, 0)).dy,
+        box.localToGlobal(Offset.zero).dy,
+      );
+      final caption = tester.widget<Text>(find.text('Sunset drive'));
+      expect(caption.style!.fontFamily, pixelFont);
+      await tap(tester, openButton);
+      expect(launcher.launched.single.url, song);
+      await flip(tester);
+      expect(find.text('Play it loud'), findsOneWidget);
+    });
+
+    // spec: app-ui/cartridge-card
+    testWidgets('the name and the time beside it have an outline, no plate', (
+      tester,
+    ) async {
+      final core = await openMax(tester);
+      final message = core.receiveImage(bob, card: card());
+      await settle(tester);
+      final time = find.byKey(ValueKey('time-${message.id}'));
+      expect(tester.widget<Text>(time).style!.shadows, hasLength(8));
+      expect(
+        find.ancestor(of: time, matching: find.byType(FirePlate)),
+        findsNothing,
+      );
+    });
+
+    // spec: app-ui/cartridge-card
+    testWidgets('the other themes keep the polaroid', (tester) async {
+      final core = await openApp(tester, aliceInGroup());
+      core.receiveImage(bob, card: card());
+      await settle(tester);
+      expect(cartridge, findsNothing);
+    });
+
+    // spec: app-ui/cartridge-card
+    testWidgets('the largest text overflows nothing', (tester) async {
+      phone(tester, const Size(320, 1000));
+      tester.platformDispatcher.textScaleFactorTestValue = 3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final core = await openMax(tester);
+      core.receiveImage(
+        bob,
+        caption: 'a long caption ' * 4,
+        card: card(note: 'a long note ' * 16),
+      );
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await flip(tester);
+      expect(note, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // spec: polaroid-cards/a-card-flips-and-opens-its-link

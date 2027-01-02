@@ -95,8 +95,8 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
     child: Material(
-      elevation: context.arcade.calm != null ? 0 : 6,
-      shape: context.arcade.lineless
+      elevation: context.arcade.fills != null ? 0 : 6,
+      shape: !context.look.boxes.drawsLines
           ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
           : ArcadeBorder(
               color: context.arcade.border,
@@ -106,7 +106,7 @@ class _Banner extends StatelessWidget {
             ),
       color: Theme.of(context).colorScheme.inverseSurface,
       child: InkWell(
-        customBorder: context.arcade.lineless
+        customBorder: !context.look.boxes.drawsLines
             ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
             : null,
         onTap: onTap,

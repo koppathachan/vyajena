@@ -1,10 +1,10 @@
-Arcade sound assets — provenance and licence
+Sounds of the themes — provenance and licence
 =============================================
 
 The repository is public. Every sound here is CC0 / public domain or original
 self-generated work. No attribution-required, share-alike or copyrighted audio.
 
-send.wav
+lavender/send.wav, arcadeMax/send.wav (the same sound)
   PLACEHOLDER (self-generated, CC0). A short 8-bit square-wave blip produced by a
   pure-Python stdlib synth (see the arcade-sounds change notes), then pitched
   down 7 semitones and lowered 8 dB (design D8). To be replaced
@@ -13,13 +13,13 @@ send.wav
   (https://creativecommons.org/publicdomain/zero/1.0/). That file is CC0 and
   needs no attribution; this line records its origin only.
 
-recv.wav
+lavender/receive.wav, arcadeMax/receive.wav (the same sound)
   Self-generated, CC0. "recv_pingping": two short square-wave blips at ~135 Hz
   (C#3) — the measured fundamental of the send sound — produced by the same
   Python synth so send and receive share a register. To be regenerated from the
   final send sound's own waveform so the timbres match exactly.
 
-bouncy_send.wav, bouncy_recv.wav
+bouncy/send.wav, bouncy/receive.wav
   Self-generated, CC0. A ball bouncing once and three times, made by the
   pure-Python synth tools/sounds/bouncy.py (no samples).
 

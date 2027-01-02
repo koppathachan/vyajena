@@ -10,14 +10,13 @@ import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/fire.dart';
 import 'package:vyajena/app/arcade/power_ball.dart';
-import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/theme_mode.dart';
-import 'package:vyajena/chat/message_tile.dart';
 
 import '../chat/message_runs_test.dart' show msg;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import 'look_test.dart' show contrast;
+import '../support/themes.dart';
 
 Future<void> _openChat(
   WidgetTester tester,
@@ -65,7 +64,7 @@ Finder _card(String text) =>
     find.ancestor(of: find.text(text), matching: find.byType(Card));
 
 void main() {
-  const max = ArcadeTokens.arcadeMax;
+  final max = Themes.arcadeMax.dark;
 
   group('Arcade fire', () {
     // spec: app-ui/arcade-fire
@@ -136,7 +135,7 @@ void main() {
         'the chat is closed', (tester) async {
       final core = FakeCoreService(storedUser: alice)
         ..messages = [msg(1, 'hello')];
-      await _openChat(tester, core, AppTheme.arcadeMax);
+      await _openChat(tester, core, Themes.arcadeMax);
       expect(_fires(tester).map((p) => p.strength), contains(chatFire));
       expect(_fires(tester).any((p) => p.moves), isTrue);
       expect(fire.moving, isTrue);
@@ -155,7 +154,7 @@ void main() {
       reduceMotion(tester);
       final core = FakeCoreService(storedUser: alice)
         ..messages = [msg(1, 'hello')];
-      await _openChat(tester, core, AppTheme.arcadeMax);
+      await _openChat(tester, core, Themes.arcadeMax);
       expect(_fires(tester), isNotEmpty);
       expect(_fires(tester).any((p) => p.moves), isFalse);
       expect(fire.moving, isFalse);
@@ -165,7 +164,7 @@ void main() {
     testWidgets('no other theme has it', (tester) async {
       reduceMotion(tester);
       for (final theme in AppTheme.values) {
-        if (theme == AppTheme.arcadeMax) continue;
+        if (theme == Themes.arcadeMax) continue;
         final core = FakeCoreService(storedUser: alice)
           ..messages = [msg(1, 'hello')];
         await _openChat(tester, core, theme);
@@ -178,7 +177,7 @@ void main() {
     testWidgets('Appearance turns it off, only under Arcade Max, and it stays '
         'off', (tester) async {
       final core = FakeCoreService(storedUser: alice);
-      final store = MemoryThemeModeStore(ThemeMode.light, AppTheme.arcadeMax);
+      final store = MemoryThemeModeStore(ThemeMode.light, Themes.arcadeMax);
       await tester.pumpWidget(VyajenaApp(core: core, themeStore: store));
       await core.open();
       await settle(tester);
@@ -214,19 +213,19 @@ void main() {
         'gone', (tester) async {
       final core = FakeCoreService(storedUser: alice)
         ..messages = [msg(1, 'hello')];
-      await _openChat(tester, core, AppTheme.arcadeMax);
+      await _openChat(tester, core, Themes.arcadeMax);
       await _send(tester, 'Ready?');
       await tester.pump(const Duration(milliseconds: 20));
       expect(_balls(), findsOneWidget);
       expect(_opacity(tester, 'Ready?'), 0);
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 330));
       final ball =
           tester.widget<CustomPaint>(_balls()).painter! as PowerBallPainter;
       expect(ball.to, tester.getCenter(_card('Ready?').first));
       expect(_opacity(tester, 'Ready?'), 0);
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 130));
       expect(_opacity(tester, 'Ready?'), 1);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 130));
       await tester.pump();
       expect(_balls(), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -254,11 +253,11 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
 
-      await none(AppTheme.arcadeMax, own: false);
-      await none(AppTheme.calm, own: true);
-      await none(AppTheme.lavender, own: true);
+      await none(Themes.arcadeMax, own: false);
+      await none(Themes.calm, own: true);
+      await none(Themes.lavender, own: true);
       reduceMotion(tester);
-      await none(AppTheme.arcadeMax, own: true);
+      await none(Themes.arcadeMax, own: true);
     });
 
     // spec: app-ui/arcade-power-ball
@@ -267,7 +266,7 @@ void main() {
     ) async {
       final core = FakeCoreService(storedUser: alice)
         ..messages = [msg(1, 'hello')];
-      await _openChat(tester, core, AppTheme.arcadeMax);
+      await _openChat(tester, core, Themes.arcadeMax);
       await _send(tester, 'Ready?');
       await tester.pump(const Duration(milliseconds: 50));
       expect(_balls(), findsOneWidget);
@@ -285,7 +284,7 @@ void main() {
     reduceMotion(tester);
     final core = FakeCoreService(storedUser: alice)
       ..messages = [msg(1, 'mine', own: true)];
-    await _openChat(tester, core, AppTheme.arcadeMax);
+    await _openChat(tester, core, Themes.arcadeMax);
     final card = tester.widget<Card>(_card('mine').first);
     final line = card.shape! as ArcadeBorder;
     expect(line.color, max.border);
@@ -293,89 +292,41 @@ void main() {
     expect(contrast(line.color, card.color!), greaterThanOrEqualTo(2.5));
   });
 
-  group('One box for texts in a row', () {
-    FakeCoreService three() => FakeCoreService(storedUser: alice)
-      ..messages = [
-        msg(1, 'one', at: 1000),
-        msg(2, 'a longer second text', at: 2000),
-        msg(3, 'three', at: 3000),
-        msg(4, 'mine', own: true, at: 4000),
-      ];
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('three texts share one hand-drawn box, the next sender has '
-        'another', (tester) async {
-      reduceMotion(tester);
-      await _openChat(tester, three(), AppTheme.lavender);
-      final box = find.byKey(const ValueKey('joined-1'));
-      for (final text in ['one', 'a longer second text', 'three']) {
-        expect(find.descendant(of: box, matching: find.text(text)), findsOne);
-        expect(_card(text), findsOneWidget);
-        expect(tester.getTopLeft(find.text(text)).dx,
-            tester.getTopLeft(find.text('one')).dx);
-      }
-      expect(find.descendant(of: box, matching: find.text('mine')), findsNothing);
-      final line = tester.widget<Card>(box).shape! as ArcadeBorder;
-      expect(line.rough, greaterThan(0));
-      expect(find.byKey(const ValueKey('time-3')), findsOneWidget);
-      expect(find.byKey(const ValueKey('time-1')), findsNothing);
-    });
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('a long pause and a mention of me start a box of their own', (
-      tester,
-    ) async {
-      reduceMotion(tester);
+  // spec: app-ui/compact-message-runs
+  testWidgets('each text of a run has a box of its own, in every theme', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    for (final theme in AppTheme.values) {
       final core = FakeCoreService(storedUser: alice)
-        ..messages = [
-          msg(1, 'one', at: 1000),
-          msg(2, 'two', at: 1000 + runGapMs + 1),
-          msg(3, 'hey you', at: 1000 + runGapMs + 2, mentionsMe: true),
-          msg(4, 'four', at: 1000 + runGapMs + 3),
-        ];
-      await _openChat(tester, core, AppTheme.lavender);
-      expect(find.byType(JoinedTexts), findsNothing);
-      final line =
-          tester.widget<Card>(_card('hey you').first).shape! as ArcadeBorder;
-      expect(line.color, ArcadeTokens.lavenderLight.mention);
-    });
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('each text is still held and swiped on its own', (
-      tester,
-    ) async {
-      reduceMotion(tester);
-      await _openChat(tester, three(), AppTheme.lavender);
-      // Too short a swipe does nothing, as on any message.
-      await tester.timedDrag(
-        find.text('one'),
-        const Offset(50, 0),
-        const Duration(seconds: 1),
+        ..messages = [msg(1, 'one', at: 1000), msg(2, 'two', at: 2000)];
+      await _openChat(tester, core, theme);
+      expect(
+        _card('one').evaluate().single,
+        isNot(_card('two').evaluate().single),
+        reason: theme.name,
       );
-      await settle(tester);
-      expect(find.byKey(const Key('reply-bar')), findsNothing);
-      await tester.timedDrag(
-        find.text('a longer second text'),
-        const Offset(150, 0),
-        const Duration(seconds: 1),
-      );
-      await settle(tester);
-      expect(find.byKey(const Key('reply-bar')), findsOneWidget);
-      await tester.longPress(find.text('three'));
-      await settle(tester);
-      expect(find.text('Reply'), findsWidgets);
-    });
+    }
+  });
 
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('the other themes keep a box for each text', (tester) async {
-      reduceMotion(tester);
-      for (final theme in AppTheme.values) {
-        if (theme == AppTheme.lavender) continue;
-        await _openChat(tester, three(), theme);
-        expect(find.byType(JoinedTexts), findsNothing, reason: theme.name);
-        expect(_card('one').evaluate().single,
-            isNot(_card('three').evaluate().single));
-      }
-    });
+  // spec: app-ui/compact-message-runs
+  testWidgets('a swipe to reply under A Lavender dream moves the whole box', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    final core = FakeCoreService(storedUser: alice)
+      ..messages = [msg(1, 'one', at: 1000), msg(2, 'two', at: 2000)];
+    await _openChat(tester, core, Themes.lavender);
+    final one = tester.getTopLeft(_card('one'));
+    final two = tester.getTopLeft(_card('two'));
+    final drag = await tester.startGesture(tester.getCenter(find.text('two')));
+    await drag.moveBy(const Offset(40, 0));
+    await drag.moveBy(const Offset(110, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(_card('two')).dx, greaterThan(two.dx + 50));
+    expect(tester.getTopLeft(_card('one')), one);
+    await drag.up();
+    await settle(tester);
+    expect(find.byKey(const Key('reply-bar')), findsOneWidget);
   });
 }

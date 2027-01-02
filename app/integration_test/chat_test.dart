@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vyajena/app/app.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/core/rust_core_service.dart';
 import 'package:vyajena/src/rust/frb_generated.dart';
 
@@ -68,6 +69,7 @@ void main() {
     }
 
     await RustLib.init();
+    await AppTheme.load();
     final core = RustCoreService();
     await tester.pumpWidget(VyajenaApp(core: core));
     await core.open();

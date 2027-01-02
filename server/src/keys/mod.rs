@@ -481,11 +481,13 @@ impl Keys for KeysService {
                     Err(status) => return Ok(Err(status)),
                 };
                 // The group the device says it is stuck out of: a DM or named group
-                // it names, or the lobby when the `group_id` is empty (an older
-                // core, or a lobby-stuck device) — change `dm-welcome-recovery`.
-                let lobby = request.group_id.is_empty();
+                // it names, or the lobby when the `group_id` is empty or the lobby's
+                // own (group-membership: A re-add request costs no lobby leaf).
+                let lobby_id = messaging::group_row(&tx)?.map(|(gid, _)| gid);
+                let lobby =
+                    request.group_id.is_empty() || lobby_id.as_ref() == Some(&request.group_id);
                 let target: Option<(Vec<u8>, bool)> = if lobby {
-                    messaging::group_row(&tx)?.map(|(gid, _)| (gid, false))
+                    lobby_id.map(|gid| (gid, false))
                 } else {
                     group::GroupState::load(&tx, &request.group_id)?
                         .map(|state| (request.group_id.clone(), state.kind().is_dm()))

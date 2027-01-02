@@ -24,11 +24,10 @@ AppBar shellAppBar(
           ? null
           : Text(
               userText(user),
-              overflow: context.arcade.bouncy ? TextOverflow.ellipsis : null,
+              overflow: context.look.thinBar ? TextOverflow.ellipsis : null,
               style: asTyped(context, Theme.of(context).textTheme.bodySmall),
             );
-      // Bouncy Balls look: one line, for the thin bar.
-      return context.arcade.bouncy
+      return context.look.thinBar
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
@@ -57,9 +56,9 @@ AppBar shellAppBar(
   ],
 );
 
-/// Arcade Max: the user's pet walks in the room beside the [title].
+/// The user's pet walks in the room beside the [title].
 Widget _besidePet(BuildContext context, CoreService core, Widget title) =>
-    !context.arcade.cabinet
+    !context.look.petsWalk
     ? title
     : LayoutBuilder(
         builder: (context, room) => Row(
