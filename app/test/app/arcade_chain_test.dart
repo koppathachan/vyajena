@@ -17,6 +17,7 @@ import 'package:vyajena/app/theme_mode.dart';
 import '../chat/message_runs_test.dart' show msg;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 
 Iterable<ChainPainter> _chains(WidgetTester tester) => tester
     .widgetList<CustomPaint>(find.byType(CustomPaint))
@@ -111,7 +112,7 @@ void main() {
       for (final theme in AppTheme.values) {
         await _page(tester, theme);
         await tester.pump(const Duration(milliseconds: 300));
-        final max = theme == AppTheme.arcadeMax;
+        final max = theme == Themes.arcadeMax;
         expect(_chains(tester), hasLength(max ? 1 : 0), reason: theme.name);
         expect(wind.moving, max, reason: theme.name);
         if (max) {
@@ -140,7 +141,7 @@ void main() {
       await tester.pumpWidget(
         VyajenaApp(
           core: core,
-          themeStore: MemoryThemeModeStore(ThemeMode.dark, AppTheme.arcadeMax),
+          themeStore: MemoryThemeModeStore(ThemeMode.dark, Themes.arcadeMax),
         ),
       );
       await core.open();
@@ -160,7 +161,7 @@ void main() {
 
     // spec: app-ui/arcade-chain
     testWidgets('it hangs still under reduce motion', (tester) async {
-      await _page(tester, AppTheme.arcadeMax, still: true);
+      await _page(tester, Themes.arcadeMax, still: true);
       expect(_chains(tester).single.moves, isFalse);
       expect(wind.moving, isFalse);
     });
@@ -188,7 +189,7 @@ void main() {
     testWidgets('a circle under Arcade Max, up and down under Lavender', (
       tester,
     ) async {
-      for (final theme in [AppTheme.arcadeMax, AppTheme.lavender]) {
+      for (final theme in [Themes.arcadeMax, Themes.lavender]) {
         await tester.pumpWidget(
           MaterialApp(
             key: UniqueKey(),
@@ -206,7 +207,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
           seen.add(tester.getTopLeft(find.byKey(const Key('icon'))));
         }
-        final max = theme == AppTheme.arcadeMax;
+        final max = theme == Themes.arcadeMax;
         expect(
           seen.map((o) => o.dx).toSet().length,
           max ? greaterThan(4) : 1,
@@ -229,7 +230,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(
           _lift(tester, 'Round two?'),
-          theme == AppTheme.arcadeMax ? greaterThan(0) : 0,
+          theme == Themes.arcadeMax ? greaterThan(0) : 0,
           reason: theme.name,
         );
         for (var i = 0; i < 12; i++) {
@@ -244,10 +245,10 @@ void main() {
   // spec: app-ui/arcade-chain
   testWidgets('the switch stops chain and fire together', (tester) async {
     final controller = ThemeModeController(
-      MemoryThemeModeStore(ThemeMode.light, AppTheme.arcadeMax),
+      MemoryThemeModeStore(ThemeMode.light, Themes.arcadeMax),
     );
     addTearDown(controller.dispose);
-    await _page(tester, AppTheme.arcadeMax, controller: controller);
+    await _page(tester, Themes.arcadeMax, controller: controller);
     expect(wind.moving, isTrue);
     await controller.moveBackground(false);
     await tester.pump();

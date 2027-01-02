@@ -249,7 +249,7 @@ class MethodChannelPush implements PushPlatformApi {
   Future<void> clearConversation(int chatId) =>
       _channel.invokeMethod<void>('clearConversation', chatId);
 
-  /// What crosses the channel: the words and ids only (and the sound's name).
+  /// What crosses the channel: the words and ids only (and whose sound plays).
   static Map<String, Object?> _encode(
     RenderedNotifications n, {
     ThemeSounds sound = ThemeSounds.none,
@@ -261,7 +261,7 @@ class MethodChannelPush implements PushPlatformApi {
     'combined': n.combined,
     'badge': n.badge,
     'singleChatId': n.singleChatId,
-    'sound': sound.name,
+    'sound': sound.theme,
   };
 
   @override
@@ -311,7 +311,7 @@ class MethodChannelPush implements PushPlatformApi {
 
   @override
   Future<void> saveNotificationSound(ThemeSounds sound) =>
-      _channel.invokeMethod<void>('saveNotificationSound', sound.name);
+      _channel.invokeMethod<void>('saveNotificationSound', sound.theme);
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

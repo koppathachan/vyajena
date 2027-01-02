@@ -22,7 +22,7 @@ double contrast(Color a, Color b) {
 /// The page behind the chat, and under Bouncy Balls the page under each ball.
 List<Color> pages(ArcadeTokens t) => [
   t.bg,
-  if (t.bouncy)
+  if (t.look.backdrop == BackdropLook.balls)
     for (final ball in ballColors)
       Color.alphaBlend(ball.withValues(alpha: ballOpacity(t.brightness)), t.bg),
 ];

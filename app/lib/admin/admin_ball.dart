@@ -22,7 +22,7 @@ class AdminBall extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) => !context.arcade.bouncy
+  Widget build(BuildContext context) => context.look.actions != ActionLook.ball
       ? Icon(icon)
       : BouncingBall(
           phase: floatPhase(id),

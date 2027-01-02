@@ -66,7 +66,7 @@ class _TabState extends State<_Tab> {
   Widget build(BuildContext context) {
     final t = context.arcade;
     final _Tab(:tab, :chosen, :onTap) = widget;
-    final focus = calmFocusColors(t, chosen ? t.button : null);
+    final focus = filledFocusColors(t, chosen ? t.button : null);
     final fill = _focused
         ? focus.fill
         : chosen

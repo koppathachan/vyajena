@@ -143,10 +143,10 @@ class _HomeShellState extends State<HomeShell> {
         Positioned(right: -1, bottom: -1, child: _ownPresence()),
       ],
     );
-    // Calm: the chosen tab's fill is the accent, on which neither the pet nor
+    // Filled tabs: the chosen tab's fill is the accent, on which neither the pet nor
     // the red dash shows, so they keep a disc of the page behind them.
     Widget avatar({required bool selected}) =>
-        selected && context.arcade.calm != null
+        selected && context.look.tabs == TabsLook.filled
         ? DecoratedBox(
             decoration: ShapeDecoration(
               shape: const CircleBorder(),
@@ -192,21 +192,25 @@ class _HomeShellState extends State<HomeShell> {
       ),
       ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
     ];
-    if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
+    final look = context.look;
+    if (look.tabs == TabsLook.balls) return _ballShell(tabs, tab, pages, avatar);
     final body = IndexedStack(
       index: tab.index,
       children: [
-        // Arcade Max: what moves on a page that is not shown stands still. The
+        // Over a moving backdrop a page that is not shown stands still. The
         // pages keep their place in the tree, and so their state, when the
         // theme changes.
         for (final (i, page) in pages.indexed)
           TickerMode(
-            enabled: !context.arcade.cabinet || i == tab.index,
-            child: page,
+            enabled: !look.seeThrough || i == tab.index,
+            child: BallPage(
+              visit: _visits[ShellTab.values[i]] ?? 0,
+              child: page,
+            ),
           ),
       ],
     );
-    if (context.arcade.calm != null) {
+    if (look.tabs == TabsLook.filled) {
       return Scaffold(
         body: body,
         bottomNavigationBar: CalmTabBar(
@@ -217,7 +221,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
-    if (context.arcade.cabinet) {
+    if (look.tabs == TabsLook.pushButtons) {
       return Scaffold(
         body: body,
         bottomNavigationBar: ArcadeTabBar(
@@ -310,7 +314,7 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  /// A tab of Arcade Max's bar. Its Profile button has a picture of a person: the
+  /// A tab of the bar with push buttons. Its Profile button has a picture of a person: the
   /// pet walks in the top bar.
   ArcadeTab _arcadeTab(ShellTab tab) => switch (tab) {
     ShellTab.chats => const ArcadeTab(

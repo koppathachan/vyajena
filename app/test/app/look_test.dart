@@ -4,13 +4,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
-import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/steps.dart';
 import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/theme.dart';
 
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 
 /// WCAG contrast ratio of two opaque colours.
 double contrast(Color a, Color b) {
@@ -21,7 +21,7 @@ double contrast(Color a, Color b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-ThemeData _max(Brightness b) => themeFor(AppTheme.arcadeMax, b);
+ThemeData _max(Brightness b) => themeFor(Themes.arcadeMax, b);
 
 void main() {
   // spec: app-ui/a-lavender-dream-look
@@ -134,11 +134,11 @@ void main() {
   test('text and controls meet WCAG AA contrast on their fills', () {
     // Every theme's palettes (app-ui: Theme choice).
     for (final t in [
-      ArcadeTokens.lavenderLight,
-      ArcadeTokens.lavenderDark,
-      ArcadeTokens.arcadeMax,
-      ArcadeTokens.calmLight,
-      ArcadeTokens.calmDark,
+      Themes.lavender.light,
+      Themes.lavender.dark,
+      Themes.arcadeMax.dark,
+      Themes.calm.light,
+      Themes.calm.dark,
     ]) {
       final pairs = <String, double>{
         'text on bg': contrast(t.text, t.bg),
@@ -182,13 +182,13 @@ void main() {
     expect(app.themeMode, ThemeMode.system);
     final context = tester.element(find.byType(HomeScreen));
     expect(Theme.of(context).colorScheme, darkTheme.colorScheme);
-    expect(context.arcade, ArcadeTokens.lavenderDark);
+    expect(context.arcade, Themes.lavender.dark);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await tester.pumpAndSettle();
     final light = tester.element(find.byType(HomeScreen));
     expect(Theme.of(light).colorScheme, lightTheme.colorScheme);
-    expect(light.arcade, ArcadeTokens.lavenderLight);
+    expect(light.arcade, Themes.lavender.light);
   });
 
   // spec: app-ui/arcade-motion

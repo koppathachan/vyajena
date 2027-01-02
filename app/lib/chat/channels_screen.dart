@@ -180,7 +180,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   }
 
   /// Bouncy Balls look: the `#` on a ball of the channel's own colour.
-  Widget _tag(BuildContext context, String seed) => !context.arcade.bouncy
+  Widget _tag(BuildContext context, String seed) =>
+      context.look.boxes != BoxLook.round
       ? const Icon(Icons.tag)
       : BouncingBall(
           phase: floatPhase(seed),

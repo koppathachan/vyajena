@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
 import '../chat/game_card.dart' show gameHex, playerColor;
+import '../chat/game_sign.dart';
 import '../core/core_service.dart';
 import 'vyrds_board_screen.dart';
 import 'vyrds_games.dart';
@@ -40,26 +41,11 @@ class VyrdsChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final yourTurn = !game.refereeWaiting && (game.standing?.yourTurn ?? false);
-    return ActionChip(
-      key: Key('vyrds-chip-${gameHex(game.id)}'),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      avatar: Icon(
-        vyrdsMark,
-        size: 15,
-        color: yourTurn ? scheme.onPrimary : scheme.primary,
-      ),
-      backgroundColor: yourTurn ? scheme.primary : null,
-      labelStyle: asTyped(
-        context,
-        text.labelMedium?.copyWith(color: yourTurn ? scheme.onPrimary : null),
-      ),
-      label: Text(vyrdsStatus(game)),
+    return GameEntry(
+      keyed: Key('vyrds-chip-${gameHex(game.id)}'),
+      icon: vyrdsMark,
+      label: vyrdsStatus(game),
+      lit: !game.refereeWaiting && (game.standing?.yourTurn ?? false),
       onPressed: () =>
           openVyrdsBoard(context, core, games.chatId, game.id, games.names),
     );

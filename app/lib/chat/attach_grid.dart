@@ -36,7 +36,7 @@ class AttachTile extends StatelessWidget {
   Widget _icon(BuildContext context) {
     final t = context.arcade;
     final scheme = Theme.of(context).colorScheme;
-    if (t.bouncy) {
+    if (t.look.boxes == BoxLook.round) {
       return Container(
         width: _iconBox,
         height: _iconBox,

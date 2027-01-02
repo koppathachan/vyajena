@@ -286,10 +286,10 @@ class _StickerLoopState extends State<StickerLoop>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Calm stops what moves by itself, not the preview the user is making.
-    _still = context.arcade.calm != null
-        ? phoneReducesMotion(context)
-        : reducedMotion(context);
+    // Such a pack stops what moves by itself, not the preview the user is making.
+    _still = context.look.movesByItself
+        ? reducedMotion(context)
+        : phoneReducesMotion(context);
     _play();
   }
 

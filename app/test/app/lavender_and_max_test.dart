@@ -10,7 +10,6 @@ import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/cabinet.dart';
 import 'package:vyajena/app/arcade/sketch.dart';
-import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/game_card.dart';
@@ -21,8 +20,9 @@ import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import 'look_test.dart' show contrast;
+import '../support/themes.dart';
 
-const _newThemes = [AppTheme.lavender, AppTheme.arcadeMax];
+final _newThemes = [Themes.lavender, Themes.arcadeMax];
 
 Future<FakeCoreService> _open(
   WidgetTester tester,
@@ -125,10 +125,10 @@ void main() {
             'theme-mode': 'dark',
           });
           final look = await const DeviceThemeModeStore().kept();
-          expect(look.theme, AppTheme.lavender, reason: '$kept');
+          expect(look.theme, Themes.lavender, reason: '$kept');
           expect(look.mode, ThemeMode.dark, reason: 'the mode stays');
           // arcade-sounds: the wake without the app reads the same.
-          expect(await notificationSounds(), ThemeSounds.arcade);
+          expect(await notificationSounds(), Themes.lavender.sounds);
         }
       },
     );
@@ -136,7 +136,7 @@ void main() {
     // spec: app-ui/theme-choice
     test('Calm, Bouncy Balls and the new themes come back as picked', () async {
       SharedPreferences.setMockInitialValues({'app-theme': 'calm'});
-      expect(await const DeviceThemeModeStore().loadTheme(), AppTheme.calm);
+      expect(await const DeviceThemeModeStore().loadTheme(), Themes.calm);
       for (final theme in AppTheme.values) {
         await const DeviceThemeModeStore().saveTheme(theme);
         expect(await const DeviceThemeModeStore().loadTheme(), theme);
@@ -154,7 +154,7 @@ void main() {
     testWidgets('no screen shows the pixel font; titles are handwritten', (
       tester,
     ) async {
-      await _open(tester, AppTheme.lavender);
+      await _open(tester, Themes.lavender);
       expect(_fonts(tester), contains(handFont));
       expect(_fonts(tester), isNot(contains(pixelFont)));
       await tap(tester, find.byKey(const ValueKey('chat-main')));
@@ -234,7 +234,7 @@ void main() {
     // spec: app-ui/hand-drawn-lines
     testWidgets('the Pipopipette board is drawn by hand, and the last move '
         'lies on its line', (tester) async {
-      final (board, move) = await _drawBoard(tester, AppTheme.lavender);
+      final (board, move) = await _drawBoard(tester, Themes.lavender);
       expect(board.lines, isEmpty);
       expect(move.lines, isEmpty);
       expect(move.paths, isNotEmpty);
@@ -250,9 +250,9 @@ void main() {
     // spec: app-ui/hand-drawn-lines
     testWidgets('the other themes rule the Pipopipette board', (tester) async {
       for (final theme in [
-        AppTheme.arcadeMax,
-        AppTheme.calm,
-        AppTheme.bouncy,
+        Themes.arcadeMax,
+        Themes.calm,
+        Themes.bouncy,
       ]) {
         final (board, move) = await _drawBoard(tester, theme);
         expect(board.paths, isEmpty, reason: theme.name);
@@ -264,7 +264,7 @@ void main() {
 
   // spec: app-ui/theme-choice
   test('the phone\'s bars follow the two themes, without a strip', () {
-    for (final theme in [AppTheme.lavender, AppTheme.arcadeMax]) {
+    for (final theme in [Themes.lavender, Themes.arcadeMax]) {
       for (final b in Brightness.values) {
         final data = themeFor(theme, b);
         final bars = data.appBarTheme.systemOverlayStyle!;
@@ -284,7 +284,7 @@ void main() {
     test('the bars have still scan lines, and only the bottom one a rule', () {
       const bar = Rect.fromLTWH(0, 0, 200, 56);
       for (final top in [false, true]) {
-        final shape = cabinetBar(ArcadeTokens.arcadeMax, top: top);
+        final shape = cabinetBar(Themes.arcadeMax.dark, top: top);
         final drawn = _Strokes();
         shape.paint(drawn, bar);
         expect(
@@ -302,7 +302,7 @@ void main() {
 
     // spec: app-ui/arcade-look
     test('the scan lines leave titles readable', () {
-      for (final t in [ArcadeTokens.arcadeMax]) {
+      for (final t in [Themes.arcadeMax.dark]) {
         final line = Color.alphaBlend(cabinetBar(t).scan, t.card);
         for (final ink in [t.heading, t.text, t.muted]) {
           expect(contrast(ink, line), greaterThanOrEqualTo(4.5));
@@ -314,7 +314,7 @@ void main() {
     test(
       'a person has one strong colour, readable as a name and an avatar',
       () {
-        for (final t in [ArcadeTokens.arcadeMax]) {
+        for (final t in [Themes.arcadeMax.dark]) {
           expect(t.people!.toSet(), hasLength(5));
           for (final color in t.people!) {
             expect(contrast(color, t.card), greaterThanOrEqualTo(4.5));
@@ -326,7 +326,7 @@ void main() {
           }, hasLength(5));
         }
         for (final theme in AppTheme.values) {
-          if (theme == AppTheme.arcadeMax) continue;
+          if (theme == Themes.arcadeMax) continue;
           expect(personColor(theme.light, 'bob'), isNull);
         }
       },
@@ -337,10 +337,10 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await _open(tester, AppTheme.arcadeMax);
+      await _open(tester, Themes.arcadeMax);
       expect(find.text('02'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('02')), findsNothing);
-      await _open(tester, AppTheme.lavender);
+      await _open(tester, Themes.lavender);
       expect(find.text('02'), findsNothing);
       expect(find.text('2'), findsOneWidget);
       semantics.dispose();
@@ -350,7 +350,7 @@ void main() {
     testWidgets(
       'is always dark, and Appearance says so in place of the choice',
       (tester) async {
-        await _open(tester, AppTheme.arcadeMax);
+        await _open(tester, Themes.arcadeMax);
         await tap(tester, find.byKey(const Key('tab-profile')));
         await openAppearance(tester);
         final context = tester.element(find.byKey(const Key('always-dark')));
@@ -367,7 +367,7 @@ void main() {
     testWidgets('nothing is set askew', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: themeFor(AppTheme.arcadeMax, Brightness.dark),
+          theme: themeFor(Themes.arcadeMax, Brightness.dark),
           home: const Askew(seed: 3, child: SizedBox(key: Key('tile'))),
         ),
       );

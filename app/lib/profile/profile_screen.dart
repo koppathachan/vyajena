@@ -335,7 +335,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               initialValue: user == null ? '' : userText(user),
               readOnly: true,
               enabled: false,
-              style: context.arcade.calm != null
+              style: context.arcade.fills != null
                   ? TextStyle(color: context.arcade.disabled)
                   : null,
               decoration: const InputDecoration(

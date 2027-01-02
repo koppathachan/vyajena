@@ -12,6 +12,7 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import 'channels_test.dart' show channel, openChannels;
 import 'dms_test.dart' show aliceInGroup;
+import '../support/themes.dart';
 
 const _none = 100;
 const _unread = 101;
@@ -120,7 +121,7 @@ void main() {
 
   // spec: app-ui/bouncy-balls-look
   testWidgets('marks leave a Bouncy Balls row 50 points high', (tester) async {
-    await _open(tester, AppTheme.bouncy, 1);
+    await _open(tester, Themes.bouncy, 1);
     for (final id in [_none, _unread, _mentions, _dm]) {
       expect(tester.getSize(_row(id)).height, ballRowHeight, reason: '$id');
     }

@@ -14,7 +14,7 @@ class PageBackdrop extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => context.arcade.cabinet
+  Widget build(BuildContext context) => context.look.backdrop == BackdropLook.fire
       ? FireBackdrop(strength: pageFire, child: child)
       : BallBackdrop(child: child);
 }

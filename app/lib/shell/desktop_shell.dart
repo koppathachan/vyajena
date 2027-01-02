@@ -264,10 +264,10 @@ class _DesktopShellState extends State<DesktopShell> {
           const SketchVerticalDivider(seed: 1),
           // The list pane: a fixed-width column that stays visible.
           SizedBox(width: 340, child: _list(rail)),
-          // Calm draws no line, so the two panes stand apart by a wider gap.
+          // Filled boxes draw no line, so the two panes stand apart by a wider gap.
           SketchVerticalDivider(
             seed: 2,
-            width: context.arcade.calm != null ? 24 : 1,
+            width: context.arcade.fills != null ? 24 : 1,
           ),
           // The detail pane: the open conversation, updated in place.
           Expanded(child: _detail()),

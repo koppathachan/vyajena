@@ -34,6 +34,7 @@ import 'game_card.dart';
 import 'image_bubble.dart';
 import 'links.dart';
 import 'mentions.dart';
+import 'card_style.dart';
 import 'polaroid.dart';
 import 'reactions.dart';
 import 'time_text.dart';
@@ -205,7 +206,6 @@ class MessageTile extends StatelessWidget {
     this.showSender = true,
     this.firstInRun = true,
     this.lastInRun = true,
-    this.joined = false,
   });
 
   final ChatMessage message;
@@ -215,10 +215,6 @@ class MessageTile extends StatelessWidget {
   /// A lone message is both (app-ui: Compact message runs).
   final bool firstInRun;
   final bool lastInRun;
-
-  /// Whether it lies in the one box of its run's texts ([JoinedTexts]) and so
-  /// draws none.
-  final bool joined;
 
   /// Whether another user's bubble names its sender: in the lobby and named
   /// groups only, never in a DM (app-shell: Conversation screen).
@@ -672,7 +668,7 @@ class MessageTile extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: context.arcade.lineless
+        decoration: !context.look.boxes.drawsLines
             ? BoxDecoration(
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
@@ -809,11 +805,11 @@ class MessageTile extends StatelessWidget {
         ),
         colorScheme: scheme.copyWith(
           onSurface: onBubble,
-          onSurfaceVariant: arcade.calm != null
+          onSurfaceVariant: arcade.fills != null
               ? arcade.muted
               : onBubble.withValues(alpha: 0.8),
           primary: bubbleOwn ? onBubble : scheme.primary,
-          surfaceContainerHighest: arcade.calm == null
+          surfaceContainerHighest: arcade.fills == null
               ? onBubble.withValues(alpha: 0.12)
               : bubbleOwn || message.mentionsMe
               ? arcade.bg
@@ -834,10 +830,17 @@ class MessageTile extends StatelessWidget {
   // body. A MainAxisSize.max Row forwards its intrinsic width, so the bubble
   // widens to keep both on the line; the status is Flexible so a long failure
   // reason wraps rather than overflowing the bubble.
-  Widget _meta(BuildContext context, int? sentMs, SendState? status) {
+  Widget _meta(
+    BuildContext context,
+    int? sentMs,
+    SendState? status, {
+    bool onPage = false,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final color = scheme.onSurfaceVariant;
     final text = Theme.of(context).textTheme;
+    TextStyle? drawn(TextStyle? style) =>
+        onPage ? overFire(context, style) : style;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -846,28 +849,30 @@ class MessageTile extends StatelessWidget {
           Text(
             clockText(context, sentMs),
             key: ValueKey('time-${message.id}'),
-            style: text.labelSmall?.copyWith(color: color),
+            style: drawn(text.labelSmall?.copyWith(color: color)),
           ),
         if (sentMs != null && lastInRun && status != null)
           const SizedBox(width: 6),
-        if (status is SendState_Failed && context.arcade.calm != null)
+        if (status is SendState_Failed && context.arcade.fills != null)
           Flexible(child: _failedMark(context, status))
         else if (status != null && (lastInRun || status is! SendState_Accepted))
           Flexible(
             child: Text(
               statusText(status),
-              style: status is SendState_Failed
-                  // A failure stays in the bubble's own text
-                  // colour (the error red is unreadable on the
-                  // yellow and purple fills) and goes bold.
-                  ? asTyped(
-                      context,
-                      text.labelSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    )
-                  : text.labelSmall?.copyWith(color: color),
+              style: drawn(
+                status is SendState_Failed
+                    // A failure stays in the bubble's own text
+                    // colour (the error red is unreadable on the
+                    // yellow and purple fills) and goes bold.
+                    ? asTyped(
+                        context,
+                        text.labelSmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : text.labelSmall?.copyWith(color: color),
+              ),
             ),
           ),
       ],
@@ -883,7 +888,7 @@ class MessageTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: scheme.error,
-        borderRadius: BorderRadius.circular(calmRadius),
+        borderRadius: BorderRadius.circular(context.arcade.radius!),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -913,9 +918,9 @@ class MessageTile extends StatelessWidget {
     _ => null,
   };
 
-  /// A polaroid card: no bubble around it, so its tilt and paper show
+  /// A card: no bubble around it, so its tilt and its own shape show
   /// (polaroid-cards: A card flips and opens its link).
-  Widget _polaroid(BuildContext context, ImageView image, CardView card) {
+  Widget _cardRow(BuildContext context, ImageView image, CardView card) {
     final core = this.core;
     if (core == null) return const Text(cardQuote);
     final own = message.ownUser;
@@ -927,16 +932,17 @@ class MessageTile extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: SizedBox(
-          width: polaroidWidth + 28,
+          width: cardWidth + 28,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!own && showSender && firstInRun)
-                FirePlate(
-                  child: Text(
-                    sender,
-                    style: asTyped(
+                Text(
+                  sender,
+                  style: overFire(
+                    context,
+                    asTyped(
                       context,
                       theme.textTheme.labelMedium?.copyWith(
                         color: _senderColor(context),
@@ -957,7 +963,7 @@ class MessageTile extends StatelessWidget {
                         DateTime.fromMillisecondsSinceEpoch(sentMs),
                       ),
               ),
-              FirePlate(child: _meta(context, sentMs, status)),
+              _meta(context, sentMs, status, onPage: true),
             ],
           ),
         ),
@@ -1051,15 +1057,7 @@ class MessageTile extends StatelessWidget {
     final bottom = lastInRun ? 2.0 + shadow : 1.0;
     const turn = 0.0;
     final row = switch (_card) {
-      (final image, final card) => _polaroid(context, image, card),
-      null when joined => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [content, if (showMeta) _meta(context, sentMs, status)],
-        ),
-      ),
+      (final image, final card) => _cardRow(context, image, card),
       null => Align(
         alignment: bubbleOwn ? Alignment.centerRight : Alignment.centerLeft,
         child: _turned(
@@ -1069,11 +1067,11 @@ class MessageTile extends StatelessWidget {
             child: Card(
               color: sticker
                   ? Colors.transparent
-                  : arcade.bouncy && message.mentionsMe
+                  : arcade.look.boxes == BoxLook.round && message.mentionsMe
                   // No lines, so a mention tints the bubble (design D6).
                   ? arcade.mention.withValues(alpha: 0.18)
-                  : arcade.calm != null && message.mentionsMe && !bubbleOwn
-                  ? arcade.calm!.mention
+                  : arcade.fills != null && message.mentionsMe && !bubbleOwn
+                  ? arcade.fills!.mention
                   : bubbleOwn
                   ? arcade.bubbleMine
                   : arcade.bubbleTheirs,
@@ -1100,12 +1098,14 @@ class MessageTile extends StatelessWidget {
                 bottom,
               ),
               child: Padding(
-                // Calm: no bubble round another's message, so no padding that
+                // Filled boxes: no bubble round another's message, so no padding that
                 // would set it in from its quote and sender.
                 padding:
-                    arcade.calm != null && !bubbleOwn && !message.mentionsMe
+                    arcade.fills != null &&
+                        !bubbleOwn &&
+                        !message.mentionsMe
                     ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4)
-                    : arcade.lineless && !sticker
+                    : !arcade.look.boxes.drawsLines && !sticker
                     ? const EdgeInsets.fromLTRB(13, 7, 13, 6)
                     : const EdgeInsets.fromLTRB(10, 6, 10, 5),
                 child: IntrinsicWidth(
@@ -1181,10 +1181,10 @@ class MessageTile extends StatelessWidget {
     }
     // Swipe right to reply: the row slides, then springs back (it is never
     // dismissed).
-    Widget swipe(double threshold) => Dismissible(
+    return Dismissible(
       key: ValueKey('swipe-${message.id}'),
       direction: DismissDirection.startToEnd,
-      dismissThresholds: {DismissDirection.startToEnd: threshold},
+      dismissThresholds: {DismissDirection.startToEnd: _replySwipe},
       confirmDismiss: (_) async {
         startReply();
         return false;
@@ -1202,107 +1202,11 @@ class MessageTile extends StatelessWidget {
         child: bubble,
       ),
     );
-    return joined ? _JoinedSwipe(builder: swipe) : swipe(_replySwipe);
   }
 }
 
 /// How much of the screen's width a swipe to reply must cover.
 const double _replySwipe = 0.12;
-
-/// A swipe over a text in a shared box, which is narrower than the screen: it
-/// must go as far as over any other message.
-class _JoinedSwipe extends StatefulWidget {
-  const _JoinedSwipe({required this.builder});
-
-  /// Builds the swiped row, given the part of its width to cover.
-  final Widget Function(double threshold) builder;
-
-  @override
-  State<_JoinedSwipe> createState() => _JoinedSwipeState();
-}
-
-class _JoinedSwipeState extends State<_JoinedSwipe> {
-  double _threshold = _replySwipe;
-
-  void _measure(PointerDownEvent event) {
-    final reach = MediaQuery.sizeOf(context).width * _replySwipe;
-    setState(
-      () => _threshold = (reach / context.size!.width).clamp(_replySwipe, 0.9),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Listener(onPointerDown: _measure, child: widget.builder(_threshold));
-}
-
-/// How many texts one box holds at most; a list builds a box whole.
-const int maxJoinedTexts = 40;
-
-/// The one box of the texts a person sent in a row (app-ui: One box for texts in
-/// a row). Each of the [children] stays a message of its own.
-class JoinedTexts extends StatelessWidget {
-  const JoinedTexts({
-    super.key,
-    required this.id,
-    required this.own,
-    required this.firstInRun,
-    required this.lastInRun,
-    required this.children,
-  });
-
-  /// The first message's id, which the box takes its wobble from.
-  final int id;
-  final bool own;
-
-  /// Whether the run begins and ends in this box; a picture may lie before or
-  /// after it.
-  final bool firstInRun;
-  final bool lastInRun;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.arcade;
-    final shadow = lastInRun ? bubbleShadow * t.shadowScale : 0.0;
-    return Align(
-      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Card(
-          key: ValueKey('joined-$id'),
-          color: own ? t.bubbleMine : t.bubbleTheirs,
-          elevation: 0,
-          shape: ArcadeBorder(
-            color: t.border,
-            width: t.lineWidth,
-            shadow: shadow,
-            shadowColor: t.shadow,
-            seed: sketchSeed('bubble-$id'),
-            rough: t.rough,
-            radius: t.radius,
-          ),
-          margin: EdgeInsets.fromLTRB(
-            own ? 12 : 10,
-            firstInRun ? 4 : 1,
-            own ? 10 : 12,
-            lastInRun ? 2 + shadow : 1,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 4, 0, 3),
-            child: IntrinsicWidth(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Message text: plain when it has neither mentions nor links, else rich with
 /// mentions drawn and URLs tappable (app-ui: Links in messages). Owns the

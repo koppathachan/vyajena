@@ -9,8 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:vyajena/app/arcade/sketch.dart';
 import 'package:vyajena/app/app.dart';
-import 'package:vyajena/app/arcade/app_theme.dart';
-import 'package:vyajena/app/arcade/tokens.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/dm_screen.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -21,6 +19,7 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_push.dart';
 import 'app_shell_test.dart' show aliceWithEverything;
+import '../support/themes.dart';
 
 /// A widget test that runs with the platform forced to macOS. The override must
 /// be cleared before the body returns (the framework's end-of-test invariant
@@ -270,7 +269,7 @@ void main() {
     await tester.pumpWidget(
       VyajenaApp(
         core: core,
-        themeStore: MemoryThemeModeStore(ThemeMode.light, AppTheme.calm),
+        themeStore: MemoryThemeModeStore(ThemeMode.light, Themes.calm),
       ),
     );
     await core.open();
@@ -278,7 +277,7 @@ void main() {
     final rail = tester.element(find.byKey(const Key('desktop-rail')));
     expect(
       NavigationRailTheme.of(rail).backgroundColor,
-      ArcadeTokens.calmLight.calm!.row,
+      Themes.calm.light.fills!.row,
     );
     expect(DividerTheme.of(rail).color!.a, 0);
     expect(

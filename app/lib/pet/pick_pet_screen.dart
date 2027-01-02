@@ -110,14 +110,14 @@ class _PickPetScreenState extends State<PickPetScreen> {
                       onTap: () => setState(() => _species = species),
                       child: Card(
                         color:
-                            context.arcade.calm != null && species == _species
+                            context.arcade.fills != null && species == _species
                             ? Theme.of(context).colorScheme.primary
                             : null,
-                        shape: context.arcade.calm != null
+                        shape: context.arcade.fills != null
                             ? RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(calmRadius),
+                                borderRadius: BorderRadius.circular(context.arcade.radius!),
                               )
-                            : context.arcade.bouncy
+                            : context.look.boxes == BoxLook.round
                             ? RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                                 side: BorderSide(

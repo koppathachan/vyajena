@@ -29,16 +29,16 @@ Decoration presenceDotDecoration(
   required int seed,
 }) {
   final scheme = Theme.of(context).colorScheme;
-  final calm = context.arcade.calm;
-  if (calm != null) {
+  final fills = context.arcade.fills;
+  if (fills != null) {
     // Calm states without lines: a round dot or a flat dash, not only a colour.
     return ShapeDecoration(
       shape: online ? const CircleBorder() : const FlatDashBorder(),
-      color: online ? calm.online : scheme.error,
+      color: online ? fills.online : scheme.error,
     );
   }
   final fill = online ? presenceOnlineColor : scheme.error;
-  if (context.arcade.bouncy) {
+  if (context.look.boxes == BoxLook.round) {
     return BoxDecoration(
       shape: BoxShape.circle,
       color: fill,
@@ -97,12 +97,11 @@ String monogram(String name) {
   return '?';
 }
 
-/// The fill of an avatar tile of [hue]. A Lavender dream keeps to the hues near
-/// lavender, from blue to rose.
+/// The fill of an avatar tile of [hue], within the hues the pack keeps to.
 Color _tileColor(BuildContext context, double hue, double lightness) =>
     HSLColor.fromAHSL(
       1,
-      context.arcade.handwritten ? 215 + hue / 3 : hue,
+      (context.look.hueFrom + hue * context.look.hueSpan / 360) % 360,
       0.35,
       lightness,
     ).toColor();
@@ -137,7 +136,7 @@ class NameAvatar extends StatelessWidget {
   /// Greyed out (a closed chat).
   final bool muted;
 
-  /// Whether flames burn in it under Arcade Max (an icon in a list).
+  /// Whether flames burn in it in a pack whose icons burn (an icon in a list).
   final bool burns;
 
   @override
@@ -147,7 +146,10 @@ class NameAvatar extends StatelessWidget {
     final base = _tileColor(context, hue, 0.42);
     final background = muted ? scheme.surfaceContainerHighest : base;
     final foreground = muted ? scheme.onSurfaceVariant : Colors.white;
-    if (context.arcade.bouncy) {
+    if (burns && !muted && context.look.icons == IconLook.burn) {
+      return _burningTile(context);
+    }
+    if (context.look.boxes == BoxLook.round) {
       return _ball(
         context,
         ballColorFor(seed ?? name),
@@ -156,8 +158,8 @@ class NameAvatar extends StatelessWidget {
             : _letter(context, muted ? foreground : ballInk),
       );
     }
-    final calm = context.arcade.calm;
-    if (calm != null) {
+    final fills = context.arcade.fills;
+    if (fills != null) {
       final ink = muted ? scheme.onSurfaceVariant : context.arcade.text;
       return Container(
         width: radius * 2,
@@ -165,7 +167,7 @@ class NameAvatar extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: muted ? scheme.surfaceContainerHighest : calm.avatar,
+          color: muted ? scheme.surfaceContainerHighest : fills.avatar,
         ),
         child: icon != null
             ? Icon(icon, size: radius, color: ink)
@@ -194,38 +196,42 @@ class NameAvatar extends StatelessWidget {
     );
   }
 
+  /// A tile on a dark screen with a lit line in the colour [person].
+  Decoration _litBox(ArcadeTokens t, Color person) => sketchBox(
+    rough: t.rough,
+    fill: t.card,
+    border: person,
+    width: t.lineWidth,
+  );
+
+  /// Flames behind the mark (app-ui: Arcade fire).
+  Widget _burningTile(BuildContext context) {
+    final t = context.arcade;
+    return DecoratedBox(
+      decoration: _litBox(t, personColor(t, seed ?? name) ?? t.border),
+      child: BurningIcon(
+        size: radius * 2,
+        seed: sketchSeed(seed ?? name),
+        inset: t.lineWidth,
+        child: icon != null
+            ? Icon(
+                icon,
+                size: radius,
+                color: Colors.white,
+                shadows: markOutline,
+              )
+            : _letter(context, Colors.white, shadows: markOutline),
+      ),
+    );
+  }
+
   /// Arcade look: lit lines on a dark screen.
   Widget _cabinetTile(BuildContext context, Color person) {
-    final t = context.arcade;
-    final box = sketchBox(
-      rough: t.rough,
-      fill: t.card,
-      border: person,
-      width: t.lineWidth,
-    );
-    if (burns) {
-      return DecoratedBox(
-        decoration: box,
-        child: BurningIcon(
-          size: radius * 2,
-          seed: sketchSeed(seed ?? name),
-          inset: t.lineWidth,
-          child: icon != null
-              ? Icon(
-                  icon,
-                  size: radius,
-                  color: Colors.white,
-                  shadows: markOutline,
-                )
-              : _letter(context, Colors.white, shadows: markOutline),
-        ),
-      );
-    }
     return Container(
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
-      decoration: box,
+      decoration: _litBox(context.arcade, person),
       child: icon != null
           ? Icon(icon, size: radius, color: person)
           : _letter(context, person),
@@ -246,7 +252,7 @@ class NameAvatar extends StatelessWidget {
       shadows: shadows,
       letterSpacing: 0,
       fontSize: radius * 0.9,
-      fontWeight: context.arcade.bouncy ? FontWeight.w500 : FontWeight.w700,
+      fontWeight: context.look.body.boldest,
       color: color,
     ),
   );
@@ -282,7 +288,7 @@ class GroupAvatar extends StatelessWidget {
   final double radius;
   final bool muted;
 
-  /// Whether flames burn in it under Arcade Max.
+  /// Whether flames burn in it in a pack whose icons burn.
   final bool burns;
 
   @override
@@ -293,9 +299,9 @@ class GroupAvatar extends StatelessWidget {
     final back = muted
         ? scheme.surfaceContainerHighest
         : _tileColor(context, (hue + 120) % 360, 0.5);
-    // Calm: two fills of one colour would run together, so one circle; the
+    // Filled boxes: two fills of one colour would run together, so one circle; the
     // people glyph sets it apart from a person's letter.
-    if (context.arcade.calm != null) {
+    if (context.arcade.fills != null) {
       return NameAvatar(
         key: const Key('group-avatar'),
         name: name,
@@ -318,7 +324,7 @@ class GroupAvatar extends StatelessWidget {
             child: Container(
               width: inner,
               height: inner,
-              decoration: !context.arcade.bouncy
+              decoration: context.look.boxes != BoxLook.round
                   ? sketchBox(
                       rough: context.arcade.rough,
                       fill: back,
@@ -386,7 +392,7 @@ class PresenceAvatar extends StatefulWidget {
   /// row keeps the bottom-right corner for its ADMIN tag).
   final bool dotOnTop;
 
-  /// Whether flames burn in it under Arcade Max.
+  /// Whether flames burn in it in a pack whose icons burn.
   final bool burns;
 
   @override

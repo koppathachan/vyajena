@@ -95,8 +95,12 @@ class WalkingPet extends StatelessWidget {
 /// How large the pet in the top bar is.
 const double barPetSize = 40;
 
-/// The user's own pet in the room a top bar leaves beside its title. A pet that
-/// is not well stands there in its state; nothing without a pet or the room.
+/// How fast an unwell pet walks, beside a well one.
+const double unwellPace = 0.5;
+
+/// The user's own pet in the room a top bar leaves beside its title. One that is
+/// not well walks slowly in its state, a dead one lies there; nothing without a
+/// pet or the room.
 class BarPet extends StatelessWidget {
   const BarPet({super.key, required this.core});
 
@@ -108,12 +112,13 @@ class BarPet extends StatelessWidget {
     if (view == null || view.status == PetStatus.none || view.species == null) {
       return const SizedBox.shrink();
     }
-    final well =
-        view.status == PetStatus.alive &&
-        switch (view.animation) {
-          null || PetAnimation.idle || PetAnimation.happy => true,
-          _ => false,
-        };
+    final well = switch (view.animation) {
+      null ||
+      PetAnimation.idle ||
+      PetAnimation.happy ||
+      PetAnimation.sleeping => true,
+      _ => false,
+    };
     Widget picture() => PetPicture(
       core: core,
       spriteKey: const Key('bar-pet'),
@@ -124,11 +129,11 @@ class BarPet extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, room) => room.maxWidth < barPetSize
             ? const SizedBox.shrink()
-            : well
+            : view.status == PetStatus.alive
             ? WalkingPet(
                 width: room.maxWidth,
                 size: barPetSize,
-                speed: 24,
+                speed: well ? 24 : 24 * unwellPace,
                 pet: (_) => picture(),
               )
             : Align(

@@ -75,12 +75,12 @@ class JustAudioVoice implements SoundVoice {
   Future<void> dispose() => _player.dispose();
 }
 
-/// The phone's speaker on a bundled sound (`send.wav` by default). Plays
+/// The phone's speaker on the bundled sound [asset]. Plays
 /// rotate over a few voices, so quick sends in a row each get their own blip
 /// instead of cutting into, or being dropped by, the one still playing.
 class DeviceSendSound implements SendSound {
   DeviceSendSound({
-    String asset = 'assets/sounds/send.wav',
+    required String asset,
     int voices = 3,
     SoundVoice Function()? voice,
   }) : _voices = List.generate(voices, (_) => (voice ?? JustAudioVoice.new)()) {

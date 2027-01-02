@@ -419,7 +419,7 @@ class _ComposerState extends State<Composer> {
       key: const Key('reply-bar'),
       margin: const EdgeInsets.fromLTRB(12, 4, 8, 0),
       padding: const EdgeInsets.only(left: 8),
-      decoration: context.arcade.lineless
+      decoration: !context.look.boxes.drawsLines
           ? BoxDecoration(
               color: context.arcade.bar,
               borderRadius: BorderRadius.circular(context.arcade.radius!),
@@ -1211,12 +1211,12 @@ class _ComposerState extends State<Composer> {
         child: Container(
           width: 56,
           height: 56,
-          decoration: context.arcade.calm != null
+          decoration: context.arcade.fills != null
               ? BoxDecoration(
                   color: context.arcade.glass,
-                  borderRadius: BorderRadius.circular(calmRadius),
+                  borderRadius: BorderRadius.circular(context.arcade.radius!),
                 )
-              : context.arcade.bouncy
+              : context.look.boxes == BoxLook.round
               ? BoxDecoration(border: Border.all(color: scheme.outline))
               : sketchBox(
                   border: scheme.outline,
@@ -1430,8 +1430,10 @@ class _ComposerState extends State<Composer> {
                       ? 'Add a caption'
                       : 'Message',
                   border: const OutlineInputBorder(),
-                  fillColor: context.arcade.bouncy ? context.arcade.bar : null,
-                  contentPadding: context.arcade.lineless
+                  fillColor: context.look.boxes == BoxLook.round
+                      ? context.arcade.bar
+                      : null,
+                  contentPadding: !context.look.boxes.drawsLines
                       ? const EdgeInsets.symmetric(horizontal: 17, vertical: 13)
                       : null,
                   isDense: true,
@@ -1451,7 +1453,7 @@ class _ComposerState extends State<Composer> {
             child: (_micShown && !removed) || _recording
             ? _micButton(context, removed)
             : Padding(
-              padding: EdgeInsets.only(bottom: context.arcade.askew ? 5 : 0),
+              padding: EdgeInsets.only(bottom: context.look.askew ? 5 : 0),
               child: Askew(
                 seed: 3,
                 degrees: 3,
@@ -1494,12 +1496,14 @@ class _ComposerState extends State<Composer> {
           // that sets nothing askew lines it up with the field.
           width: _composerButtonSize(context.arcade),
           height: _composerButtonSize(context.arcade),
-          margin: context.arcade.askew
+          margin: context.look.askew
               ? const EdgeInsets.only(bottom: 7, right: 3)
               : EdgeInsets.zero,
           decoration: sketchBox(
             rough: context.arcade.rough,
-            radius: context.arcade.lineless ? composerButtonBallSize / 2 : null,
+            radius: context.look.boxes.drawsLines
+                ? null
+                : composerButtonBallSize / 2,
             border: scheme.outline,
             fill: active
                 ? (_willCancel ? scheme.error : scheme.primary)
@@ -1644,7 +1648,7 @@ class _ComposerState extends State<Composer> {
 const double composerButtonBallSize = 46;
 
 double _composerButtonSize(ArcadeTokens t) =>
-    t.askew ? 36 : composerButtonBallSize;
+    t.look.askew ? 36 : composerButtonBallSize;
 
 /// The send button's look: the accent fill with the accent's own text colour
 /// (never the white of plain icons), a
@@ -1669,10 +1673,12 @@ ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
       shadowColor: scheme.shadow,
       seed: seed,
       rough: context.arcade.rough,
-      radius: context.arcade.lineless ? composerButtonBallSize / 2 : null,
+      radius: context.look.boxes.drawsLines
+                ? null
+                : composerButtonBallSize / 2,
     ),
   );
-  if (context.arcade.calm == null) return style;
+  if (context.arcade.fills == null) return style;
   final colors = iconButtonColors(
     context.arcade,
     fill: scheme.primary,

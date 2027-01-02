@@ -4,7 +4,7 @@ A bubble's "bloop" is a short tone that slides up while it dies away. Sending
 is two bloops; receiving is a ball bouncing to rest, each bounce a bloop that
 comes sooner, higher and quieter than the one before.
 
-usage: bouncy.py OUTPUT_DIR
+usage: bouncy.py app/assets/themes/bouncy
 """
 
 import array
@@ -45,14 +45,14 @@ def main(output):
     send = [0.0] * int(0.3 * RATE)
     bloop(send, 0, 380, 820, 1)
     bloop(send, 0.11, 560, 1150, 0.6, decay=0.035)
-    save(Path(output) / "bouncy_send.wav", send, -26)
+    save(Path(output) / "send.wav", send, -26)
 
     receive = [0.0] * int(0.95 * RATE)
     at, gap, pitch, level = 0.0, 0.25, 1.0, 1.0
     for _ in range(6):
         bloop(receive, at, 360 * pitch, 800 * pitch, level)
         at, gap, pitch, level = at + gap, gap * 0.68, pitch * 1.09, level * 0.72
-    save(Path(output) / "bouncy_recv.wav", receive, -4.8)
+    save(Path(output) / "receive.wav", receive, -4.8)
 
 
 if __name__ == "__main__":

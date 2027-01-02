@@ -17,12 +17,6 @@ const compactRowDensity = VisualDensity(vertical: -2);
 /// The least vertical padding of a compact row's tile.
 const compactRowPadding = 2.0;
 
-/// The radius of a compact row's avatar (smaller than a default list avatar).
-const compactAvatarRadius = 18.0;
-
-/// The same under Calm, whose text is larger.
-const calmRowAvatarRadius = 20.0;
-
 /// A name with [subtitle] on its own line beneath it — the conventional
 /// chat-list row. The name is one line, ellipsised; the subtitle (which caps
 /// itself at one or two lines) sits under it, muted. A name alone (no
@@ -69,7 +63,7 @@ class InlineTitle extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             // A dense row would shrink the name to 13.
-            style: context.arcade.lineless
+            style: !context.look.boxes.drawsLines
                 ? asTyped(
                     context,
                     Theme.of(context).textTheme.titleSmall?.merge(nameStyle),

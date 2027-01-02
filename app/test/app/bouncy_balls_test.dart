@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/admin/admin_ball.dart';
 import 'package:vyajena/app/app.dart';
-import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/balls.dart';
 import 'package:vyajena/app/arcade/motion.dart';
@@ -23,6 +22,7 @@ import '../chat/groups_test.dart' show adminWithGroups;
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/themes.dart';
 
 double _contrast(Color a, Color b) {
   final (x, y) = (a.computeLuminance(), b.computeLuminance());
@@ -60,7 +60,7 @@ Future<FakeCoreService> _open(
   await tester.pumpWidget(
     VyajenaApp(
       core: fake,
-      themeStore: MemoryThemeModeStore(ThemeMode.system, AppTheme.bouncy),
+      themeStore: MemoryThemeModeStore(ThemeMode.system, Themes.bouncy),
     ),
   );
   await fake.open();
@@ -84,7 +84,7 @@ double _height(WidgetTester tester, Finder row) {
 }
 
 void main() {
-  final themes = [ArcadeTokens.bouncyLight, ArcadeTokens.bouncyDark];
+  final themes = [Themes.bouncy.light, Themes.bouncy.dark];
 
   // spec: app-ui/bouncy-balls-look
   // spec: app-ui/theme-choice
@@ -142,12 +142,12 @@ void main() {
   // spec: app-ui/bouncy-balls-look
   test('nothing is ruled, boxes are round, and menus are opaque', () {
     for (final brightness in Brightness.values) {
-      final theme = themeFor(AppTheme.bouncy, brightness);
+      final theme = themeFor(Themes.bouncy, brightness);
       expect(theme.dividerTheme.color, Colors.transparent);
-      expect((theme.cardTheme.shape! as ArcadeBorder).radius, ballRadius);
+      expect((theme.cardTheme.shape! as ArcadeBorder).radius, 19);
       expect(
         (theme.inputDecorationTheme.border! as SketchInputBorder).radius,
-        ballRadius,
+        19,
       );
       for (final fill in [
         theme.popupMenuTheme.color!,
@@ -160,9 +160,9 @@ void main() {
       expect(theme.cardTheme.color!.a, lessThan(1));
       expect(theme.scaffoldBackgroundColor.a, 0);
     }
-    for (final other in [AppTheme.lavender, AppTheme.arcadeMax, AppTheme.calm]) {
+    for (final other in [Themes.lavender, Themes.arcadeMax, Themes.calm]) {
       final t = other.light;
-      expect(t.radius, other == AppTheme.calm ? calmRadius : isNull);
+      expect(t.radius, other == Themes.calm ? 16 : isNull);
       expect(t.glass, t.card);
       expect(themeFor(other, Brightness.light).cardTheme.color, t.card);
     }
@@ -178,7 +178,7 @@ void main() {
       tester.widget<Text>(find.text('Weekend')).style!.fontFamily,
       ballTextFont,
     );
-    final theme = themeFor(AppTheme.bouncy, Brightness.light);
+    final theme = themeFor(Themes.bouncy, Brightness.light);
     expect(theme.textTheme.bodyMedium!.fontFamily, ballFont);
     expect(File('assets/fonts/BallCaps-OFL.txt').existsSync(), isTrue);
 
@@ -515,6 +515,7 @@ void main() {
     addTearDown(drop.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        theme: themeFor(Themes.bouncy, Brightness.light),
         home: Material(
           child: BallEntrance(
             drop: drop,

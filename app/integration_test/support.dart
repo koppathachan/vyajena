@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/chat/picture_picker.dart';
 import 'package:vyajena/core/rust_core_service.dart';
 import 'package:vyajena/src/rust/frb_generated.dart';
@@ -165,6 +166,7 @@ Future<RustCoreService> joinFresh(WidgetTester tester) async {
     entry.deleteSync(recursive: true);
   }
   await RustLib.init();
+  await AppTheme.load();
   final core = RustCoreService();
   await tester.pumpWidget(VyajenaApp(core: core, pictures: const TestPicker()));
   await core.open();

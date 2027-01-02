@@ -3,7 +3,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/chat/image_bubble.dart';
 import 'package:vyajena/chat/sticker_preview.dart';
@@ -15,6 +14,7 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_voice.dart';
 import 'sticker_sound_test.dart' show animated;
+import '../support/themes.dart';
 
 final _play = find.byIcon(Icons.play_arrow);
 final _bubble = find.byType(ImageBubble);
@@ -35,7 +35,7 @@ class _Chat {
     if (sound) core.soundFiles[1] = 'sound-1.opus';
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeFor(AppTheme.calm, Brightness.light),
+        theme: themeFor(Themes.calm, Brightness.light),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,

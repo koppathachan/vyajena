@@ -391,7 +391,7 @@ class UnderBallTabBar extends StatelessWidget {
 
 /// [padding] with room at the end for what floats over the list.
 EdgeInsets clearOfBar(BuildContext context, EdgeInsets padding) =>
-    context.arcade.bouncy
+    context.look.tabs == TabsLook.balls
     ? padding.copyWith(
         bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
       )

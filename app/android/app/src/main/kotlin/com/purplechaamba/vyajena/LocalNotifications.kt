@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 /**
  * The local notifications built from the core's metadata-only summary
@@ -30,15 +31,15 @@ object LocalNotifications {
     const val CHANNEL = "messages"
 
     /**
-     * arcade-sounds: a second message channel carrying the arcade receive sound.
-     * A channel's sound is immutable after creation, so the custom sound needs
-     * its own channel; the theme picks between this, [CHANNEL_BOUNCY] and
-     * [CHANNEL] (the default sound, on the Calm theme) per notification.
+     * arcade-sounds: starts the id of the message channel that carries the sound
+     * of a theme. A channel's sound is immutable after creation, so each theme
+     * with sounds has its own, and only the chosen one's exists. Without a sound
+     * messages use [CHANNEL].
      */
-    const val CHANNEL_ARCADE = "messages_arcade"
+    private const val THEME_CHANNEL = "theme_"
 
-    /** arcade-sounds: the Bouncy Balls theme's channel. */
-    const val CHANNEL_BOUNCY = "messages_bouncy"
+    /** The sound channels of older versions, by the sound they saved. */
+    private val OLD_CHANNELS = mapOf("arcade" to "messages_arcade", "bouncy" to "messages_bouncy")
 
     /** game-push: the referee's game pushes ("Your turn in Room"). */
     const val CHANNEL_GAMES = "games"
@@ -80,12 +81,6 @@ object LocalNotifications {
             NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH),
         )
         manager.createNotificationChannel(
-            soundChannel(context, CHANNEL_ARCADE, "Messages (arcade sound)", "arcade_recv"),
-        )
-        manager.createNotificationChannel(
-            soundChannel(context, CHANNEL_BOUNCY, "Messages (bouncy sound)", "bouncy_recv"),
-        )
-        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_GAMES, "Games", NotificationManager.IMPORTANCE_HIGH),
         )
         manager.createNotificationChannel(
@@ -98,53 +93,82 @@ object LocalNotifications {
     }
 
     /**
-     * arcade-sounds: a sound-bearing channel. Same importance/visibility as the
-     * default one, with a bundled receive sound set at creation (the only time a
-     * channel's sound can be set).
+     * arcade-sounds: makes [id], the channel with the sound [id] of the theme's
+     * folder (set at creation, the only time it can be), in place of the one
+     * before it, whose importance it keeps: who silenced that stays silenced.
      */
     @RequiresApi(Build.VERSION_CODES.O)
-    private fun soundChannel(context: Context, id: String, name: String, sound: String) =
-        NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(
-                Uri.parse("android.resource://${context.packageName}/raw/$sound"),
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .build(),
-            )
+    private fun makeThemeChannel(context: Context, manager: NotificationManager, id: String) {
+        if (manager.getNotificationChannel(id) != null) return
+        val before = manager.notificationChannels.filter {
+            it.id.startsWith(THEME_CHANNEL) || it.id in OLD_CHANNELS.values
         }
+        val last = before.find { it.id == OLD_CHANNELS[savedSound(context)] } ?: before.firstOrNull()
+        manager.createNotificationChannel(
+            NotificationChannel(
+                id,
+                "Messages (theme sound)",
+                last?.importance ?: NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(
+                    Uri.parse("android.resource://${context.packageName}/raw/$id"),
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build(),
+                )
+            },
+        )
+        before.forEach { manager.deleteNotificationChannel(it.id) }
+    }
 
     private const val PREFS = "vyajena-notifications"
     private const val KEY_SOUND = "theme-sound"
+    private const val NO_SOUND = "none"
 
     /** What versions with one sound saved: whether it was the Arcade one. */
     private const val KEY_ARCADE_SOUND = "arcade-sound"
 
     /**
-     * arcade-sounds: Sounds follow the theme. Keeps the theme's sound
-     * (saved by Dart on start and on every theme change), so [showPending],
+     * arcade-sounds: Sounds follow the theme. Keeps the theme whose sound plays, or
+     * null for the phone's own (saved by Dart on start and on every theme change), so [showPending],
      * which alerts before any Dart runs, plays the same sound as the
      * notifications that replace it.
      */
-    fun saveSound(context: Context, sound: String) {
+    fun saveSound(context: Context, theme: String?) {
+        // So that what an older version kept is moved by its own name.
+        savedChannel(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_SOUND, sound)
+            .putString(KEY_SOUND, theme ?: NO_SOUND)
             .remove(KEY_ARCADE_SOUND)
             .apply()
+        channelFor(context, theme)
     }
 
-    private fun channelFor(sound: String?): String = when (sound) {
-        "arcade" -> CHANNEL_ARCADE
-        "bouncy" -> CHANNEL_BOUNCY
-        else -> CHANNEL
+    /**
+     * The channel for the sound of [theme]: its own if the app has that sound,
+     * else [CHANNEL]. `arcade` is what older versions saved for the sound that
+     * is now in the default theme's folder.
+     */
+    private fun channelFor(context: Context, theme: String?): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || theme == null) return CHANNEL
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return CHANNEL
+        val id = THEME_CHANNEL + (if (theme == "arcade") "lavender" else theme).lowercase(Locale.ROOT)
+        if (context.resources.getIdentifier(id, "raw", context.packageName) == 0) return CHANNEL
+        makeThemeChannel(context, manager, id)
+        return id
     }
 
-    private fun savedChannel(context: Context): String {
+    private fun savedSound(context: Context): String? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val before = if (prefs.getBoolean(KEY_ARCADE_SOUND, false)) "arcade" else null
-        return channelFor(prefs.getString(KEY_SOUND, before))
+        return prefs.getString(
+            KEY_SOUND,
+            if (prefs.getBoolean(KEY_ARCADE_SOUND, false)) "arcade" else null,
+        )
     }
+
+    private fun savedChannel(context: Context): String = channelFor(context, savedSound(context))
 
     /** The id of the notification for [key]: stable, so a repeat replaces it. */
     private fun idOf(key: String): Int = 2 + (key.hashCode() and 0x3fffffff)
@@ -343,7 +367,7 @@ object LocalNotifications {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
-        val channel = channelFor(sound)
+        val channel = channelFor(context, sound)
         val ours = manager.activeNotifications.filter { it.packageName == context.packageName }
         // FCM's own notifications use id 0 with a tag; the pending one has none.
         val quiet = ours.any { it.id == PENDING_ID && it.tag == null }

@@ -14,6 +14,7 @@ Future<ThemeSounds> notificationSounds([
   ThemeModeStore store = const DeviceThemeModeStore(),
 ]) async {
   try {
+    await AppTheme.load();
     return (await store.loadTheme()).sounds;
   } catch (_) {
     return ThemeSounds.none;
@@ -123,8 +124,8 @@ class DeviceThemeModeStore extends ThemeModeStore {
 class MemoryThemeModeStore extends ThemeModeStore {
   MemoryThemeModeStore([
     this.mode = ThemeMode.system,
-    this.theme = AppTheme.standard,
-  ]);
+    AppTheme? theme,
+  ]) : theme = theme ?? AppTheme.standard;
 
   ThemeMode mode;
   AppTheme theme;
@@ -161,7 +162,7 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
   /// The chosen theme (app-ui: Theme choice).
   final ValueNotifier<AppTheme> theme;
 
-  /// Whether Arcade Max's background moves (app-ui: Arcade fire).
+  /// Whether the fire and the chain move (app-ui: Arcade fire).
   final ValueNotifier<bool> movingBackground;
 
   /// arcade-sounds: the sounds that play right now (the theme's).

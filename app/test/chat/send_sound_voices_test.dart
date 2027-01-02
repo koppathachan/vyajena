@@ -28,6 +28,7 @@ void main() {
   test('quick sends in a row each replay a different voice', () async {
     final voices = <FakeVoice>[];
     final sound = DeviceSendSound(
+      asset: 'send.wav',
       voice: () {
         final v = FakeVoice();
         voices.add(v);
@@ -36,7 +37,7 @@ void main() {
     );
     await sound.loaded;
     expect(voices, hasLength(3));
-    expect(voices.map((v) => v.asset).toSet(), {'assets/sounds/send.wav'});
+    expect(voices.map((v) => v.asset).toSet(), {'send.wav'});
 
     sound.playSend();
     sound.playSend();
@@ -55,7 +56,7 @@ void main() {
       var made = 0;
       final voices = <FakeVoice>[];
       final sound = DeviceSendSound(
-        asset: 'assets/sounds/recv.wav',
+        asset: 'receive.wav',
         voices: 2,
         voice: () {
           final v = FakeVoice(failLoad: made++ == 0);

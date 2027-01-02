@@ -22,14 +22,11 @@ const int linkHeight = 7;
 /// How far above the lower edge of the bar the pegs begin.
 const double chainAbove = 20;
 
-/// The height of Arcade Max's top bar: a title and the user under it, above the
-/// chain.
-const double chainBarHeight = 88;
-
-/// Under Arcade Max, the room a list leaves above its first row, clear of the
+/// With the chain, the room a list leaves above its first row, clear of the
 /// chain; null (a list's own padding) elsewhere.
 EdgeInsets? underChain(BuildContext context) =>
-    context.arcade.cabinet ? const EdgeInsets.only(top: 8) : null;
+    context.look.barEdge == BarEdgeLook.chain
+    ? const EdgeInsets.only(top: 8) : null;
 
 /// A link seen from the front: `h` is lit, `#` is not.
 const List<String> _link = [
@@ -70,14 +67,13 @@ double chainDrop(double u, double blow) {
   return chainSag * (1 + 0.15 * blow) * 4 * v * (1 - v);
 }
 
-/// The chain at the lower edge of a top bar under Arcade Max; nothing under the
-/// other themes. It hangs still under reduce motion and when the user turned
+/// The chain at the lower edge of a top bar; nothing in a pack without it. It hangs still under reduce motion and when the user turned
 /// the moving background off.
 class HeaderChain extends StatelessWidget {
   const HeaderChain({super.key});
 
   @override
-  Widget build(BuildContext context) => context.arcade.cabinet
+  Widget build(BuildContext context) => context.look.barEdge == BarEdgeLook.chain
       ? MayMove(
           builder: (context, moves) => RepaintBoundary(
             child: CustomPaint(

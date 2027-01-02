@@ -1,7 +1,7 @@
 // app-ui: Bouncy Balls look and Bouncy Balls motion. The balls that drift
 // behind every page, the glossy ball an avatar is drawn as, and the drop, hop
-// and bounce of a ball. All of it stands still under reduce motion, and none
-// of it is used by the other themes.
+// and bounce of a ball. All of it stands still under reduce motion, and each
+// part shows only in a pack that names it.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -22,11 +22,8 @@ const List<Color> ballColors = [
 /// The ink of a letter or icon on a ball.
 const Color ballInk = Color(0xFF221A2B);
 
-/// The height of a page's top bar.
-const double ballTopBarHeight = 40;
-
-/// The height of a chat row with one line under its name, and its ball's
-/// radius.
+/// The height of a chat row with one line under its name, and the radius of a
+/// ball in it.
 const double ballRowHeight = 50;
 const double ballRowRadius = 19;
 
@@ -186,7 +183,7 @@ class BallBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.arcade;
-    if (!t.bouncy) return child;
+    if (t.look.backdrop != BackdropLook.balls) return child;
     final moves = ballsMayMove(context);
     return Stack(
       fit: StackFit.passthrough,
@@ -430,7 +427,7 @@ class _BallRowState extends State<BallRow> with SingleTickerProviderStateMixin {
     final first = _visit == null;
     _visit = visit;
     if (visit == 0 ||
-        !context.arcade.bouncy ||
+        context.look.rows != RowLook.bounce ||
         reducedMotion(context) ||
         (first && !widget.enter)) {
       return;
@@ -457,7 +454,9 @@ class _BallRowState extends State<BallRow> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.arcade.bouncy || reducedMotion(context)) return widget.child;
+    if (context.look.rows != RowLook.bounce || reducedMotion(context)) {
+      return widget.child;
+    }
     return BallEntrance(
       drop: _drop,
       child: AnimatedBuilder(
@@ -517,10 +516,14 @@ class _BouncingBallState extends State<BouncingBall>
 
   Animation<double>? _drop;
 
+  bool get _bounces =>
+      context.look.icons == IconLook.pop && !reducedMotion(context);
+
   void _update() {
     final landed = _drop?.isCompleted ?? true;
-    _idle.on = !widget.hopping && landed && ballsMayMove(context);
-    if (widget.hopping && landed && !reducedMotion(context)) {
+    _idle.on =
+        !widget.hopping && landed && _bounces && ballsMayMove(context);
+    if (widget.hopping && landed && _bounces) {
       if (!_hop.isAnimating) _hop.repeat();
     } else {
       _hop
@@ -566,7 +569,7 @@ class _BouncingBallState extends State<BouncingBall>
 
   @override
   Widget build(BuildContext context) {
-    if (reducedMotion(context)) return widget.child;
+    if (!_bounces) return widget.child;
     return Listener(
       onPointerDown: (_) => _bounce.forward(from: 0),
       child: AnimatedBuilder(
@@ -618,7 +621,7 @@ class _BallPopState extends State<BallPop> with SingleTickerProviderStateMixin {
   void didUpdateWidget(BallPop old) {
     super.didUpdateWidget(old);
     if (widget.of != old.of &&
-        context.arcade.bouncy &&
+        context.look.icons == IconLook.pop &&
         !reducedMotion(context)) {
       _pop.forward(from: 0);
     }
@@ -632,7 +635,9 @@ class _BallPopState extends State<BallPop> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.arcade.bouncy || reducedMotion(context)) return widget.child;
+    if (context.look.icons != IconLook.pop || reducedMotion(context)) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _pop,
       child: widget.child,
@@ -693,7 +698,10 @@ class _BubbleBounceState extends State<BubbleBounce>
     super.didChangeDependencies();
     if (_shown) return;
     _shown = true;
-    if (!widget.fresh || !context.arcade.bouncy || reducedMotion(context)) {
+    final bounces = widget.own
+        ? context.look.sent == SentLook.bounce
+        : context.look.received == ReceivedLook.bounce;
+    if (!widget.fresh || !bounces || reducedMotion(context)) {
       return;
     }
     _bounce = AnimationController(vsync: this, duration: ballBubbleDuration)
