@@ -16,6 +16,7 @@
 - [x] 3.4 The other widgets in `chat/`, `shell/`, `pet/`, `profile/`, `push/`
 - [x] 3.5 `members/` and `admin/`
 - [x] 3.6 The old flags and the theme enum are gone; the test that keeps them out
+- [x] 3.7 Sounds in each pack's folder, also for notifications on iPhone and Android (D9)
 
 ## 4. Checks
 - [x] 4.1 Pictures equal to those of 1.1 in every theme

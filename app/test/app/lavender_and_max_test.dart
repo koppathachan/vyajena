@@ -128,7 +128,7 @@ void main() {
           expect(look.theme, Themes.lavender, reason: '$kept');
           expect(look.mode, ThemeMode.dark, reason: 'the mode stays');
           // arcade-sounds: the wake without the app reads the same.
-          expect(await notificationSounds(), ThemeSounds.arcade);
+          expect(await notificationSounds(), Themes.lavender.sounds);
         }
       },
     );

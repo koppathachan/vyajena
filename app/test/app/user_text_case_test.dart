@@ -228,7 +228,7 @@ void main() {
         host: 'example.com',
       ),
     );
-    expect(_fonts(tester, 'Our Trip'), {polaroidCaptionStyle.fontFamily});
+    expect(_fonts(tester, 'Our Trip'), {handFont});
     _expectTyped(tester, ['example.com']);
   });
 

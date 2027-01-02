@@ -64,6 +64,15 @@ enum SentLook { none, powerBall, bounce }
 /// How a message of someone else comes in.
 enum ReceivedLook { none, slide, bounce }
 
+/// The card of a picture, a song or a video.
+enum CardLook {
+  /// A photo on white paper, taped on at a tilt.
+  polaroid,
+
+  /// A game cartridge in squares, upright.
+  cartridge,
+}
+
 /// What text is written in.
 enum FacePlace {
   title,
@@ -169,8 +178,8 @@ class Look {
     required this.rows,
     required this.sent,
     required this.received,
+    required this.card,
     required this.askew,
-    required this.joinsTexts,
     required this.petsWalk,
     required this.movesByItself,
     required this.lineWidth,
@@ -199,13 +208,10 @@ class Look {
   final RowLook rows;
   final SentLook sent;
   final ReceivedLook received;
+  final CardLook card;
 
   /// Whether icons and buttons are set a little askew.
   final bool askew;
-
-  /// Whether texts one person sends in a row share one box (app-ui: One box for
-  /// texts in a row).
-  final bool joinsTexts;
 
   /// Whether pets walk in the top bar and beside their people.
   final bool petsWalk;

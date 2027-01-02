@@ -16,6 +16,7 @@ import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'links.dart';
 import 'picture_picker.dart';
+import 'card_style.dart';
 import 'polaroid.dart';
 
 /// What the screen says under the link.
@@ -324,8 +325,9 @@ class _NewCardScreenState extends State<NewCardScreen> {
     }
   }
 
-  /// A field written straight onto the card's paper, which looks the same in
-  /// every theme.
+  CardStyle get _style => CardStyle.of(context);
+
+  /// A field written straight onto the card.
   InputDecoration _onPaper(String hint, TextStyle style) => InputDecoration(
     border: InputBorder.none,
     enabledBorder: InputBorder.none,
@@ -335,7 +337,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
     contentPadding: EdgeInsets.zero,
     hintText: hint,
     hintMaxLines: 8,
-    hintStyle: style.copyWith(color: polaroidPrinted),
+    hintStyle: style.copyWith(color: _style.printed),
   );
 
   /// How much of [max] is used, once little is left.
@@ -344,7 +346,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
     if (!focused || max - used > 10) return null;
     return Text(
       '$used/$max',
-      style: const TextStyle(fontSize: 11, color: polaroidPrinted),
+      style: TextStyle(fontSize: 11, color: _style.printed),
     );
   }
 
@@ -357,8 +359,8 @@ class _NewCardScreenState extends State<NewCardScreen> {
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
       textAlign: TextAlign.center,
-      style: polaroidCaptionStyle,
-      cursorColor: polaroidCursor,
+      style: _style.caption,
+      cursorColor: _style.cursor,
       maxLength: maxCardCaptionChars,
       maxLengthEnforcement: MaxLengthEnforcement.none,
       buildCounter:
@@ -369,7 +371,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
         const _CodePointLimit(maxCardCaptionChars),
       ],
       textCapitalization: TextCapitalization.sentences,
-      decoration: _onPaper('Write a caption', polaroidCaptionStyle),
+      decoration: _onPaper('Write a caption', _style.caption),
     ),
   );
 
@@ -383,12 +385,12 @@ class _NewCardScreenState extends State<NewCardScreen> {
         expands: true,
         maxLines: null,
         textAlignVertical: TextAlignVertical.top,
-        style: polaroidNoteStyle,
+        style: _style.note,
         strutStyle: StrutStyle.fromTextStyle(
-          polaroidNoteStyle,
+          _style.note,
           forceStrutHeight: true,
         ),
-        cursorColor: polaroidCursor,
+        cursorColor: _style.cursor,
         maxLength: maxCardNoteChars,
         maxLengthEnforcement: MaxLengthEnforcement.none,
         buildCounter:
@@ -398,7 +400,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
         textCapitalization: TextCapitalization.sentences,
         decoration: _onPaper(
           cardBackDefault(caption: _caption.text, link: _cardLink),
-          polaroidNoteStyle,
+          _style.note,
         ),
       ),
     ),
@@ -411,14 +413,10 @@ class _NewCardScreenState extends State<NewCardScreen> {
       children: [
         if (picture == null)
           ColoredBox(
-            color: const Color(0xFFD9D3BF),
+            color: _style.empty,
             // The link button stands in the same place.
             child: _cardLink == null
-                ? const Icon(
-                    Icons.image_outlined,
-                    size: 48,
-                    color: polaroidPrinted,
-                  )
+                ? Icon(Icons.image_outlined, size: 48, color: _style.printed)
                 : null,
           )
         else
@@ -429,8 +427,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
             filterQuality: FilterQuality.medium,
             gaplessPlayback: true,
             excludeFromSemantics: true,
-            errorBuilder: (_, _, _) =>
-                const ColoredBox(color: Color(0xFFD9D3BF)),
+            errorBuilder: (_, _, _) => ColoredBox(color: _style.empty),
           ),
         if (_loading)
           const Center(

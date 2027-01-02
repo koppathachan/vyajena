@@ -11,7 +11,6 @@ import 'package:vyajena/app/arcade/arcade_border.dart';
 import 'package:vyajena/app/arcade/fire.dart';
 import 'package:vyajena/app/arcade/power_ball.dart';
 import 'package:vyajena/app/theme_mode.dart';
-import 'package:vyajena/chat/message_tile.dart';
 
 import '../chat/message_runs_test.dart' show msg;
 import '../support/app.dart';
@@ -219,14 +218,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       expect(_balls(), findsOneWidget);
       expect(_opacity(tester, 'Ready?'), 0);
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 330));
       final ball =
           tester.widget<CustomPaint>(_balls()).painter! as PowerBallPainter;
       expect(ball.to, tester.getCenter(_card('Ready?').first));
       expect(_opacity(tester, 'Ready?'), 0);
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 130));
       expect(_opacity(tester, 'Ready?'), 1);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 130));
       await tester.pump();
       expect(_balls(), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -293,89 +292,41 @@ void main() {
     expect(contrast(line.color, card.color!), greaterThanOrEqualTo(2.5));
   });
 
-  group('One box for texts in a row', () {
-    FakeCoreService three() => FakeCoreService(storedUser: alice)
-      ..messages = [
-        msg(1, 'one', at: 1000),
-        msg(2, 'a longer second text', at: 2000),
-        msg(3, 'three', at: 3000),
-        msg(4, 'mine', own: true, at: 4000),
-      ];
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('three texts share one hand-drawn box, the next sender has '
-        'another', (tester) async {
-      reduceMotion(tester);
-      await _openChat(tester, three(), Themes.lavender);
-      final box = find.byKey(const ValueKey('joined-1'));
-      for (final text in ['one', 'a longer second text', 'three']) {
-        expect(find.descendant(of: box, matching: find.text(text)), findsOne);
-        expect(_card(text), findsOneWidget);
-        expect(tester.getTopLeft(find.text(text)).dx,
-            tester.getTopLeft(find.text('one')).dx);
-      }
-      expect(find.descendant(of: box, matching: find.text('mine')), findsNothing);
-      final line = tester.widget<Card>(box).shape! as ArcadeBorder;
-      expect(line.rough, greaterThan(0));
-      expect(find.byKey(const ValueKey('time-3')), findsOneWidget);
-      expect(find.byKey(const ValueKey('time-1')), findsNothing);
-    });
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('a long pause and a mention of me start a box of their own', (
-      tester,
-    ) async {
-      reduceMotion(tester);
+  // spec: app-ui/compact-message-runs
+  testWidgets('each text of a run has a box of its own, in every theme', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    for (final theme in AppTheme.values) {
       final core = FakeCoreService(storedUser: alice)
-        ..messages = [
-          msg(1, 'one', at: 1000),
-          msg(2, 'two', at: 1000 + runGapMs + 1),
-          msg(3, 'hey you', at: 1000 + runGapMs + 2, mentionsMe: true),
-          msg(4, 'four', at: 1000 + runGapMs + 3),
-        ];
-      await _openChat(tester, core, Themes.lavender);
-      expect(find.byType(JoinedTexts), findsNothing);
-      final line =
-          tester.widget<Card>(_card('hey you').first).shape! as ArcadeBorder;
-      expect(line.color, Themes.lavender.light.mention);
-    });
-
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('each text is still held and swiped on its own', (
-      tester,
-    ) async {
-      reduceMotion(tester);
-      await _openChat(tester, three(), Themes.lavender);
-      // Too short a swipe does nothing, as on any message.
-      await tester.timedDrag(
-        find.text('one'),
-        const Offset(50, 0),
-        const Duration(seconds: 1),
+        ..messages = [msg(1, 'one', at: 1000), msg(2, 'two', at: 2000)];
+      await _openChat(tester, core, theme);
+      expect(
+        _card('one').evaluate().single,
+        isNot(_card('two').evaluate().single),
+        reason: theme.name,
       );
-      await settle(tester);
-      expect(find.byKey(const Key('reply-bar')), findsNothing);
-      await tester.timedDrag(
-        find.text('a longer second text'),
-        const Offset(150, 0),
-        const Duration(seconds: 1),
-      );
-      await settle(tester);
-      expect(find.byKey(const Key('reply-bar')), findsOneWidget);
-      await tester.longPress(find.text('three'));
-      await settle(tester);
-      expect(find.text('Reply'), findsWidgets);
-    });
+    }
+  });
 
-    // spec: app-ui/one-box-for-texts-in-a-row
-    testWidgets('the other themes keep a box for each text', (tester) async {
-      reduceMotion(tester);
-      for (final theme in AppTheme.values) {
-        if (theme == Themes.lavender) continue;
-        await _openChat(tester, three(), theme);
-        expect(find.byType(JoinedTexts), findsNothing, reason: theme.name);
-        expect(_card('one').evaluate().single,
-            isNot(_card('three').evaluate().single));
-      }
-    });
+  // spec: app-ui/compact-message-runs
+  testWidgets('a swipe to reply under A Lavender dream moves the whole box', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    final core = FakeCoreService(storedUser: alice)
+      ..messages = [msg(1, 'one', at: 1000), msg(2, 'two', at: 2000)];
+    await _openChat(tester, core, Themes.lavender);
+    final one = tester.getTopLeft(_card('one'));
+    final two = tester.getTopLeft(_card('two'));
+    final drag = await tester.startGesture(tester.getCenter(find.text('two')));
+    await drag.moveBy(const Offset(40, 0));
+    await drag.moveBy(const Offset(110, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(_card('two')).dx, greaterThan(two.dx + 50));
+    expect(tester.getTopLeft(_card('one')), one);
+    await drag.up();
+    await settle(tester);
+    expect(find.byKey(const Key('reply-bar')), findsOneWidget);
   });
 }

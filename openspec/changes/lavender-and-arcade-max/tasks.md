@@ -13,7 +13,7 @@
 - [x] 2.4 Avatar hues
 - [x] 2.5 Strokes thicker in places, rules a little tilted, the same on every repaint
 - [x] 2.6 Cream page in light
-- [x] 2.7 One box for texts in a row
+- [x] 2.7 One box for texts in a row (taken back, D16)
 
 ## 3. Arcade Max
 - [x] 3.1 2px ruled lines, still scan lines on the bars, chosen tab in the accent
@@ -39,3 +39,8 @@
 - [x] 5.1 `openspec validate --strict`, `flutter analyze`, `flutter test`
 - [x] 5.2 Screenshots of every theme from a simulator, shown to the owner
 - [ ] 5.3 The owner's look at it on a phone
+
+## 6. Changes after 1.22.0 (owner, 2027-01-02)
+- [x] 6.1 A bubble for each message again (D16)
+- [x] 6.2 Cartridge card (D18)
+- [x] 6.3 Power ball within 600ms (D19)

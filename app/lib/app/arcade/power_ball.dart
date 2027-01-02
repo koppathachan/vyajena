@@ -10,7 +10,7 @@ import 'motion.dart';
 import 'tokens.dart';
 
 /// How long the whole shot takes unless the pack says otherwise.
-const Duration powerBallDuration = Duration(milliseconds: 900);
+const Duration powerBallDuration = Duration(milliseconds: 600);
 
 /// When in the shot the ball leaves the button and when it lands.
 const double powerBallFlies = 0.35;

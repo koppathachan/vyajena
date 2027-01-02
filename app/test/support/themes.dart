@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/theme_pack.dart';
 
+/// Whether the app ships [file].
+bool bundled(String file) => File(file).existsSync();
+
 /// Offers the packs the app ships, without an asset bundle or a wait.
 void offerBundledThemes() => AppTheme.offer(
   File(packListFile).readAsStringSync(),
   (id) => File(packFile(id)).readAsStringSync(),
+  bundled,
 );
 
 /// The four bundled themes.

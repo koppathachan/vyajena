@@ -55,11 +55,12 @@ Future<void> _sendText(WidgetTester tester, String text) async {
 
 void main() {
   group('sounds follow the theme', () {
-    test('Lavender and Arcade Max share a pair, Bouncy Balls has its own, '
-        'Calm none', () {
-      expect(Themes.lavender.sounds, ThemeSounds.arcade);
-      expect(Themes.arcadeMax.sounds, ThemeSounds.arcade);
-      expect(Themes.bouncy.sounds, ThemeSounds.bouncy);
+    test('each theme brings its own pair, Calm none', () {
+      for (final theme in [Themes.lavender, Themes.arcadeMax, Themes.bouncy]) {
+        final folder = 'assets/themes/${theme.name}';
+        expect(theme.sounds.send, '$folder/send.wav');
+        expect(theme.sounds.receive, '$folder/receive.wav');
+      }
       expect(Themes.calm.sounds, ThemeSounds.none);
       expect(ThemeSounds.none.send, isNull);
       expect(ThemeSounds.none.receive, isNull);
@@ -72,7 +73,7 @@ void main() {
       await controller.restore();
       expect(controller.sounds, ThemeSounds.none);
       await controller.chooseTheme(Themes.arcadeMax);
-      expect(controller.sounds, ThemeSounds.arcade);
+      expect(controller.sounds, Themes.arcadeMax.sounds);
       controller.dispose();
     });
 
@@ -85,7 +86,7 @@ void main() {
       );
       expect(
         await notificationSounds(MemoryThemeModeStore()),
-        ThemeSounds.arcade,
+        Themes.lavender.sounds,
       );
     });
 
@@ -127,7 +128,7 @@ void main() {
       );
       await core.open();
       await settle(tester);
-      expect(push.savedSounds.last, ThemeSounds.bouncy);
+      expect(push.savedSounds.last, Themes.bouncy.sounds);
       await tap(tester, find.byKey(const ValueKey('chat-main')));
       await _sendText(tester, 'hi');
       expect(sound.plays, 1);
@@ -146,11 +147,11 @@ void main() {
         );
         await core.open();
         await settle(tester);
-        expect(push.savedSounds, [ThemeSounds.arcade]);
+        expect(push.savedSounds, [Themes.lavender.sounds]);
         final context = tester.element(find.byType(MaterialApp));
         await ThemeModeScope.maybeOf(context)!.chooseTheme(Themes.calm);
         await settle(tester);
-        expect(push.savedSounds, [ThemeSounds.arcade, ThemeSounds.none]);
+        expect(push.savedSounds, [Themes.lavender.sounds, ThemeSounds.none]);
       },
     );
   });

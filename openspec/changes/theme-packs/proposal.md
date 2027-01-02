@@ -9,7 +9,7 @@ those places again.
 
 ## What Changes
 
-- A theme becomes a **theme pack**: a folder with one data file and its fonts, sounds and pictures. It holds
+- A theme becomes a **theme pack**: a folder with one data file and its sounds. It holds
   colours, sizes and, for each place of the app, the name of the **part** that draws it.
 - The **parts** (fire, chain, push buttons, balls, hand-drawn lines, power ball and so on) stay in the app, each under
   a neutral name. Any pack can use any part. No widget asks which theme is on.
@@ -36,6 +36,7 @@ None. `app-ui` and `arcade-sounds` keep describing how the four themes look and 
 
 - `app/assets/themes/` (new), `app/lib/app/` (the tokens, the theme, the kept choice and the parts), and every
   widget that asks for a theme today, among them some in `members/`, `shell/`, `chat/` and `admin/`.
-- No `.proto` file, no core, server or native code. Nothing is sent, and no connection is opened.
+- No `.proto` file, no core or server code. Native code only for the notification's sound (D9). Nothing is sent, and no connection is opened.
 - Open decisions it resolves: a theme is data, parts are code (owner, 2027-01-02).
-- The cartridge card and the faster power ball for Arcade Max come after this, as a new part and a number in a pack.
+- The cartridge card and the faster power ball for Arcade Max are the first use of it: a new part and a number in a
+  pack (`lavender-and-arcade-max` D18, D19). They and the separate bubbles in A Lavender dream (D16 there) are the only changes one sees.

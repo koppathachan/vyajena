@@ -128,10 +128,17 @@ the largest title stays clear of it.
 An own message comes by power ball, a received one slides in, both under Arcade Max only. The owner saw sliding
 boxes and pen lines that redraw themselves for Lavender as well, and wants its boxes still.
 
-## D16. One box for texts in a row (owner, 2027-01-01)
-Lavender only. `Irregular boxes` and `Compact message runs` said that every message has its own bubble, and now
-point here. A mention keeps its own box because the colour of the box is what shows it. The cap of 40 keeps a list row
-from growing without end.
+## D16. No shared box for texts in a row (owner, 2027-01-02)
+1.22.0 put the texts of a run into one box under A Lavender dream. A swipe to reply then pulled a text out of the
+box, which looked odd. So each message has its own bubble again, in every theme.
 
 ## D17. The line of an own message
 It was blue on blue and hardly visible in Arcade Max. All boxes now have the same orange line.
+
+## D18. Cartridge card (owner, 2027-01-02)
+The paper polaroid did not fit Arcade Max, and the plates behind the name and the time beside it looked like blue strips. The
+owner chose a game cartridge from three drafts (a cabinet screen, a cartridge, the paper without strips). It stands
+upright, because its squares would blur when turned. The name and the time get a dark line round their letters.
+
+## D19. A faster power ball (owner, 2027-01-02)
+600ms in place of 900ms, a number in the theme's pack.

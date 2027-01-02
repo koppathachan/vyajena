@@ -38,6 +38,7 @@ void _offer({Set<String> off = const {}, Map<String, String> more = const {}}) {
       for (final id in more.keys) {'id': id, 'on': true},
     ]),
     (id) => more[id] ?? _pack(id),
+    bundled,
   );
 }
 
@@ -164,11 +165,13 @@ void main() {
         'rows': RowLook.values,
         'sent': SentLook.values,
         'received': ReceivedLook.values,
+        'card': CardLook.values,
       };
       for (final from in ['lavender', 'arcadeMax', 'calm', 'bouncy']) {
         for (var step = 0; step < 4; step++) {
           final pack = _pack(from, (p) {
             p['id'] = 'mix';
+            p['sounds'] = false;
             for (final (i, MapEntry(:key, :value)) in parts.entries.indexed) {
               p['parts'][key] = value[(step + i) % value.length].name;
             }
@@ -220,25 +223,29 @@ void main() {
       final l = t.dark.look;
       return [
         l.boxes, l.backdrop, l.barEdge, l.tabs, l.actions, //
-        l.icons, l.rows, l.sent, l.received,
+        l.icons, l.rows, l.sent, l.received, l.card,
       ].map((p) => p.name).join(' ');
     }
 
     expect(
-      {for (final t in AppTheme.values) t.name: (t.sounds.name, parts(t))},
+      {for (final t in AppTheme.values) t.name: (t.sounds.theme, parts(t))},
       {
         'lavender': (
-          'arcade',
-          'sketch none sketch bar material bob slide none none',
+          'lavender',
+          'sketch none sketch bar material bob slide none none polaroid',
         ),
         'arcadeMax': (
-          'arcade',
-          'ruled fire chain pushButtons pushButton burn slide powerBall slide',
+          'arcadeMax',
+          'ruled fire chain pushButtons pushButton burn slide powerBall slide '
+              'cartridge',
         ),
-        'calm': ('none', 'filled none none filled material still none none none'),
+        'calm': (
+          null,
+          'filled none none filled material still none none none polaroid',
+        ),
         'bouncy': (
           'bouncy',
-          'round balls none balls ball pop bounce bounce bounce',
+          'round balls none balls ball pop bounce bounce bounce polaroid',
         ),
       },
     );
@@ -279,9 +286,9 @@ void main() {
 
     // spec: theme-packs/a-pack-can-be-turned-off
     test('a notification plays the sound of the default', () async {
-      expect(await notificationSounds(), ThemeSounds.bouncy);
+      expect(await notificationSounds(), const ThemeSounds('bouncy'));
       _offer(off: {'bouncy'});
-      expect(await notificationSounds(), ThemeSounds.arcade);
+      expect(await notificationSounds(), const ThemeSounds('lavender'));
     });
 
     // spec: theme-packs/a-pack-can-be-turned-off
@@ -306,7 +313,7 @@ void main() {
         (p) => p['faces']['title']['family'] = 'Papyrus',
         'no font Papyrus',
       ),
-      'an unknown sound set': (
+      'sounds by a name': (
         (p) => p['sounds'] = 'meow',
         'sounds cannot be meow',
       ),
@@ -371,6 +378,12 @@ void main() {
         ),
         throwsA(isA<PackError>()),
       );
+    });
+
+    // spec: theme-packs/a-pack-is-checked-before-it-is-offered
+    test('a pack whose folder has no sounds is left out', () {
+      _offer(more: {'calm': _pack('calm', (p) => p['sounds'] = true)});
+      expect(_names, isNot(contains('calm')));
     });
 
     // spec: theme-packs/a-pack-is-checked-before-it-is-offered

@@ -183,11 +183,11 @@ SHALL sit 2px apart inside a run and 8px apart between runs, 10px from the
 screen edge, without tilt, with 10x6 padding; the hard shadow SHALL be drawn on
 the last bubble of a run only. A notice, a report or the new-messages divider
 SHALL end a run. Each message SHALL stay on its own for reply, copy,
-forward, delete, report and swipe-to-reply. Under A Lavender dream the texts of a run share one box
-(`One box for texts in a row`).
+forward, delete, report and swipe-to-reply. Each message SHALL have a bubble of its own in
+every theme, and a swipe SHALL move that whole bubble.
 
 #### Scenario: Three messages in a row
-- **WHEN** Bob sends three messages within a minute, in any theme but A Lavender dream
+- **WHEN** Bob sends three messages within a minute, in any theme
 - **THEN** the first names Bob, only the third shows the time, and they are 2px
   apart
 
@@ -218,28 +218,10 @@ pet" heading: the pet and its name speak for themselves. The app enforces this.
 
 ## ADDED Requirements
 
-### Requirement: One box for texts in a row
-Under A Lavender dream the texts of a run, and the traces of deleted messages in it, SHALL share one
-hand-drawn box, at most 40 in one. A text that mentions this user, a picture, a voice message, a video, a
-sticker and a game SHALL keep a box of their own. Each text in a shared box SHALL keep its own long press, double tap,
-swipe, tick and place for a screen reader. The other themes SHALL keep a box for each message.
-
-#### Scenario: Three texts
-- **WHEN** Bob sends three texts within a minute and Alice uses A Lavender dream
-- **THEN** they lie in one box, with his name once and the time once
-
-#### Scenario: Reply to the second
-- **WHEN** Alice swipes the second of them
-- **THEN** only that text moves, and her reply quotes it
-
-#### Scenario: A mention
-- **WHEN** the second text mentions Alice
-- **THEN** it has a box of its own in the mention colour
-
 ### Requirement: Arcade fire
 Under Arcade Max a fire of 3px squares SHALL burn at the bottom of the page: at 70% behind the messages of a chat,
 and at 15% behind the other pages, whose texts lie on it. Text that lies on the page of a chat SHALL have a
-plate in the card colour. Text SHALL keep a contrast of 4.5:1 over the fire, and no part of the fire SHALL flash. The
+plate in the card colour, and the name and the time beside a card a dark line round their letters instead. Text SHALL keep a contrast of 4.5:1 over the fire, and no part of the fire SHALL flash. The
 fire SHALL stand still under reduce motion, while the app is in the background, and when the user turns
 off `Moving fire and chain` on the Appearance screen, a choice kept on this device.
 
@@ -267,7 +249,7 @@ touches. It SHALL hang still, without the running light, when the fire stands st
 
 ### Requirement: Arcade power ball
 Under Arcade Max a message the user sends from the open chat SHALL come as a power ball: it charges at the send button,
-flies to the message's place and bursts there, within 900ms, and the message shows when it lands. A screen
+flies to the message's place and bursts there, within 600ms, and the message shows when it lands. A screen
 reader SHALL have the message at once. There SHALL be none under reduce motion, in another theme, or for a message
 from someone else.
 
@@ -278,6 +260,25 @@ from someone else.
 #### Scenario: Leaving at once
 - **WHEN** Alice leaves the chat while the ball flies
 - **THEN** the ball is gone and the message is sent as usual
+
+### Requirement: Cartridge card
+Under Arcade Max a card (polaroid-cards) SHALL be drawn as a game cartridge in squares: a grip at the top, a
+label with the picture, the caption and the link's host, and gold contacts at the foot, upright and without tape.
+Its back SHALL be the same cartridge with the note, the date and the sender, and the link's button a push button.
+The New card screen SHALL show the same. What a card holds, its turn, its button and its words for a screen reader
+SHALL NOT differ from a polaroid. The other themes SHALL keep the polaroid.
+
+#### Scenario: A song
+- **WHEN** Bob posts a card with a song link and Alice uses Arcade Max
+- **THEN** she sees an upright cartridge with the picture on its label, and its push button opens the link
+
+#### Scenario: The same card in another theme
+- **WHEN** Alice changes to A Lavender dream
+- **THEN** the same card is a polaroid, at its own tilt
+
+#### Scenario: Over the fire
+- **WHEN** the card lies over the fire
+- **THEN** Bob's name and the time beside it have no strip behind them and are readable
 
 ### Requirement: A Lavender dream look
 Under A Lavender dream the app SHALL use lavender colours: in light a cream page of `#FBF4E4` with deep violet

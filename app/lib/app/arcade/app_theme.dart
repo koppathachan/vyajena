@@ -2,27 +2,38 @@
 // pack (theme-packs): a look and its colours together (never chosen
 // separately), in a light and a dark palette that the Auto/Light/Dark choice
 // picks between.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'theme_pack.dart';
 import 'tokens.dart';
 
-/// arcade-sounds: Sounds follow the theme. The sounds a theme plays; [name] is
-/// what the phone keeps for a notification shown without the app, and what a
-/// pack calls them.
-enum ThemeSounds {
+/// arcade-sounds: Sounds follow the theme. The two sounds in the folder of the
+/// pack [theme], which the phone also keeps by that name for a notification
+/// shown without the app.
+@immutable
+class ThemeSounds {
+  const ThemeSounds(String this.theme);
+
+  const ThemeSounds._none() : theme = null;
+
   /// Silent in the app; notifications use the phone's own sound.
-  none,
-  arcade(send: 'assets/sounds/send.wav', receive: 'assets/sounds/recv.wav'),
-  bouncy(
-    send: 'assets/sounds/bouncy_send.wav',
-    receive: 'assets/sounds/bouncy_recv.wav',
-  );
+  static const ThemeSounds none = ThemeSounds._none();
 
-  const ThemeSounds({this.send, this.receive});
+  final String? theme;
 
-  final String? send;
-  final String? receive;
+  bool get silent => theme == null;
+
+  String? get send => silent ? null : packSoundFile(theme!, 'send');
+
+  String? get receive => silent ? null : packSoundFile(theme!, 'receive');
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeSounds && other.theme == theme;
+
+  @override
+  int get hashCode => theme.hashCode;
 }
 
 /// The phone keeps a theme by its [name]. `arcade` was the name of a former
@@ -75,16 +86,25 @@ class AppTheme {
     final packs = {
       for (final id in packsOn(list)) id: await from.loadString(packFile(id)),
     };
-    offer(list, (id) => packs[id]!);
+    final assets = (await AssetManifest.loadFromAssetBundle(from)).listAssets();
+    offer(list, (id) => packs[id]!, assets.contains);
   }
 
   /// Offers the packs of [list] that are on and pass their checks; [read] gives
-  /// the text of one pack's file.
-  static void offer(String list, String Function(String id) read) {
+  /// the text of one pack's file, and [has] whether the app has a file.
+  static void offer(
+    String list,
+    String Function(String id) read,
+    bool Function(String file) has,
+  ) {
     final offered = <AppTheme>[];
     for (final id in packsOn(list)) {
       try {
-        offered.add(readPack(id, read(id)));
+        final theme = readPack(id, read(id));
+        for (final file in [?theme.sounds.send, ?theme.sounds.receive]) {
+          if (!has(file)) throw PackError(id, 'there is no $file');
+        }
+        offered.add(theme);
       } on PackError {
         if (id == standardName) rethrow;
       }

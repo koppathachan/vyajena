@@ -200,3 +200,25 @@ class FirePlate extends StatelessWidget {
         )
       : child;
 }
+
+/// [style] for a small text that lies on the page beside a picture of its own,
+/// with a dark line round its letters where a strong fire may burn behind it;
+/// [style] as it is elsewhere.
+TextStyle? overFire(BuildContext context, TextStyle? style) =>
+    context.look.backdrop == BackdropLook.fire
+    ? style?.copyWith(shadows: _outline)
+    : style;
+
+const Color _outlineInk = Color(0xFF05071C);
+
+/// A line one point wide round small letters.
+const List<Shadow> _outline = [
+  Shadow(color: _outlineInk, offset: Offset(-1, -1)),
+  Shadow(color: _outlineInk, offset: Offset(0, -1)),
+  Shadow(color: _outlineInk, offset: Offset(1, -1)),
+  Shadow(color: _outlineInk, offset: Offset(-1, 0)),
+  Shadow(color: _outlineInk, offset: Offset(1, 0)),
+  Shadow(color: _outlineInk, offset: Offset(-1, 1)),
+  Shadow(color: _outlineInk, offset: Offset(0, 1)),
+  Shadow(color: _outlineInk, offset: Offset(1, 1)),
+];

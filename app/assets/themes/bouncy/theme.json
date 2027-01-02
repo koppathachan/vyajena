@@ -3,7 +3,7 @@
   "id": "bouncy",
   "name": "Bouncy Balls",
   "description": "Round and see-through, moving balls, sounds",
-  "sounds": "bouncy",
+  "sounds": true,
   "parts": {
     "boxes": "round",
     "backdrop": "balls",
@@ -13,9 +13,10 @@
     "icons": "pop",
     "rows": "bounce",
     "sent": "bounce",
-    "received": "bounce"
+    "received": "bounce",
+    "card": "polaroid"
   },
-  "switches": {"askew": false, "joinsTexts": false, "petsWalk": false, "movesByItself": true},
+  "switches": {"askew": false, "petsWalk": false, "movesByItself": true},
   "sizes": {"lineWidth": 1, "radius": 19, "barHeight": 40, "rowHeight": 50, "avatar": 19},
   "faces": {
     "title": {"family": "BallCaps", "height": 1.35, "spacingEm": 0.03, "boldest": 500},

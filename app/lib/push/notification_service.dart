@@ -500,7 +500,7 @@ class NotificationService {
       final now = DateTime.now();
       final last = _lastCueSound;
       final quietEnough = last == null || now.difference(last) >= kCueSoundGap;
-      final sound = quietEnough && await sounds() != ThemeSounds.none;
+      final sound = quietEnough && !(await sounds()).silent;
       if (sound) _lastCueSound = now;
       onCue!(
         InAppCue(chatId: chat, sender: sender, text: line.text),

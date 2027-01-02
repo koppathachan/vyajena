@@ -2,12 +2,17 @@
 
 ### Requirement: A theme is a pack of data
 Each theme SHALL be a pack: a data file with its id, name, short description, format number, light and dark colours,
-text styles, sizes, and the fonts, the sound set and the parts it uses, each by the name of one the app has. A pack SHALL NOT
+text styles, sizes, and the fonts and the parts it uses, each by the name of one the app has. Its sounds SHALL lie in
+its own folder, also the one a notification plays, and SHALL NOT be shared with another pack. A pack SHALL NOT
 hold code. A pack with one set of colours SHALL be always light or always dark. The app enforces this.
 
 #### Scenario: A new mix
 - **WHEN** a pack is added that names the parts `fire` and `balls` for two places and has colours of its own
 - **THEN** Alice finds it on the Appearance screen and the app draws it, with no change to any screen's code
+
+#### Scenario: Sounds of its own
+- **WHEN** the folder of Arcade Max is taken out of the app
+- **THEN** its sounds are gone with it, and A Lavender dream still plays its own
 
 #### Scenario: The four themes
 - **WHEN** Alice opens the Appearance screen
@@ -27,7 +32,7 @@ which theme is chosen. Every part SHALL be usable by every pack. The app enforce
 - **THEN** a test fails and names the file
 
 ### Requirement: The four themes look the same as before
-Moving the themes into packs SHALL NOT change how any of them looks, moves or sounds. The app enforces this.
+Moving the themes into packs SHALL NOT by itself change how any of them looks, moves or sounds. The app enforces this.
 
 #### Scenario: Bouncy Balls after the update
 - **WHEN** Alice uses Bouncy Balls and updates the app
@@ -52,7 +57,7 @@ they have not picked another one meanwhile. The app enforces this.
 
 ### Requirement: A pack is checked before it is offered
 The app SHALL check a pack before offering it and SHALL leave it out whole when a required value is missing or out of range, a
-part, font or sound set is not there, a name in it is unknown, its format is newer than the app knows, or a text and its background have a
+part, font or sound file is not there, a name in it is unknown, its format is newer than the app knows, or a text and its background have a
 contrast under 4.5:1. The app SHALL then work as if that pack were off. The app enforces this.
 
 #### Scenario: A part this version does not have

@@ -20,6 +20,9 @@ const String packListFile = 'assets/themes/packs.json';
 
 String packFile(String id) => 'assets/themes/$id/theme.json';
 
+/// The sound [name] of pack [id]: `send` or `receive`.
+String packSoundFile(String id, String name) => 'assets/themes/$id/$name.wav';
+
 /// The fonts a pack can name: those the app ships, and the phone's monospace.
 const Set<String> packFonts = {
   pixelFont,
@@ -73,7 +76,7 @@ AppTheme readPack(String id, String json) {
   if (pack.text('id') != id) throw PackError(id, 'it has another id');
   final label = pack.text('name');
   final description = pack.text('description');
-  final sounds = pack.part('sounds', ThemeSounds.values);
+  final sounds = pack.flag('sounds') ? ThemeSounds(id) : ThemeSounds.none;
   final look = _look(pack);
   final light = pack.maybeFields('light');
   final dark = pack.maybeFields('dark');
@@ -114,8 +117,8 @@ Look _look(_Fields pack) {
     rows: parts.part('rows', RowLook.values),
     sent: parts.part('sent', SentLook.values),
     received: parts.part('received', ReceivedLook.values),
+    card: parts.part('card', CardLook.values),
     askew: switches.flag('askew'),
-    joinsTexts: switches.flag('joinsTexts'),
     petsWalk: switches.flag('petsWalk'),
     movesByItself: switches.flag('movesByItself'),
     lineWidth: lineWidth,

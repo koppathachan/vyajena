@@ -31,36 +31,40 @@ import 'package:vyajena/app/arcade/app_theme.dart';
 }
 
 void main() {
-  for (final sounds in ThemeSounds.values) {
-    if (sounds.send case final send?) {
-      sounds == ThemeSounds.bouncy
-          ? _soft(send, peak: -26, pitch: 1200)
-          : _soft(send);
-    }
+  for (final MapEntry(key: theme, value: (:peak, :pitch)) in {
+    'lavender': (peak: -30.0, pitch: 450.0),
+    'arcadeMax': (peak: -30.0, pitch: 450.0),
+    'bouncy': (peak: -26.0, pitch: 1200.0),
+  }.entries) {
+    _soft(ThemeSounds(theme).send!, peak: peak, pitch: pitch);
   }
 
   // spec: arcade-sounds/incoming-message-notification-sound
-  test('every theme sound ships for iOS (both targets) and Android', () {
-    final project = File(
-      'ios/Runner.xcodeproj/project.pbxproj',
-    ).readAsStringSync();
-    for (final sounds in ThemeSounds.values) {
-      final receive = sounds.receive;
-      if (receive == null) continue;
-      final name = '${sounds.name}_recv';
-      expect(
-        File('android/app/src/main/res/raw/$name.wav').readAsBytesSync(),
-        File(receive).readAsBytesSync(),
-      );
-      for (final target in ['Runner', 'NotificationService']) {
-        expect(File('ios/$target/$name.caf').existsSync(), isTrue);
-      }
-      expect('$name.caf in Resources */,'.allMatches(project), hasLength(2));
+  test('iOS and Android take each receive sound from the theme\'s folder', () {
+    String read(String path) => File(path).readAsStringSync();
+    expect(
+      read('ios/Runner/AppDelegate.swift'),
+      contains(r'forAsset: "assets/themes/\($0)/receive.wav"'),
+    );
+    // Compiled into the app and its notification extension.
+    expect(
+      'ThemeSound.swift in Sources */,'.allMatches(
+        read('ios/Runner.xcodeproj/project.pbxproj'),
+      ),
+      hasLength(2),
+    );
+    final gradle = read('android/app/build.gradle.kts');
+    expect(gradle, contains('fileTree("../../assets/themes")'));
+    expect(gradle, contains('include("*/receive.wav")'));
+    expect(gradle, contains(r'theme_${sound.parentFile.name.lowercase()}.wav'));
+    for (final theme in AppTheme.values) {
+      final receive = theme.sounds.receive;
+      if (receive != null) expect(File(receive).existsSync(), isTrue);
     }
   });
 }
 
-void _soft(String asset, {double peak = -30, double pitch = 450}) {
+void _soft(String asset, {required double peak, required double pitch}) {
   test('$asset is soft (peak <= $peak dBFS) and low (<= $pitch Hz)', () {
     final (samples, rate) = _pcm(File(asset).readAsBytesSync());
     final loudest = samples.fold<int>(0, (m, s) => max(m, s.abs()));

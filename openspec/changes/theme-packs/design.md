@@ -32,13 +32,12 @@ the code today; it may grow while the themes are moved, and then this table is u
 | `rows` | slide, none, bounce | slide | slide | none | bounce |
 | `sent` | none, powerBall, bounce | none | powerBall | none | bounce |
 | `received` | none, slide, bounce | none | slide | none | bounce |
+| `card` | polaroid, cartridge | polaroid | cartridge | polaroid | polaroid |
 
-On or off: `askew`, `joinsTexts`, `petsWalk`, `movesByItself`. Numbers: corner radius, line width, bar height, shadow, the
+On or off: `askew`, `petsWalk`, `movesByItself`. Numbers: corner radius, line width, bar height, shadow, the
 least digits of a counter, and how long a sent message's motion takes. Fonts: title, label, body and what people wrote, and a
 table of text styles that name a font, a size, a weight and a colour. Colours: those of today's token set; the strong
 colours for people, which a pack may leave out; and the fills that `filled` boxes need in place of lines.
-
-The card of a song or a video gets a place of its own when it gets a second look; with one look there is nothing to choose.
 
 ## D3. No question about the theme
 A widget asks for the place (`look.tabs`), never for the theme. The flags `cabinet`, `bouncy`, `calm`, `handwritten` and
@@ -50,7 +49,7 @@ A pack's id is the word kept today under `app-theme`: `lavender`, `arcadeMax`, `
 choice comes back if the pack does.
 
 ## D5. A pack is checked before it is offered
-Checked: every required field is there and no unknown one, every part, font and sound set is known, numbers are in range,
+Checked: every required field is there and no unknown one, every part and font is known, its sounds are in its folder, numbers are in range,
 and text has a contrast of 4.5:1, also over the fire or the balls of its backdrop. Each pack says its `format`; the app leaves out one that is newer than it knows. A
 pack that fails is left out whole, never half-drawn. A Lavender dream is built in, must pass, and cannot be off; tests check all
 bundled packs.
@@ -76,16 +75,26 @@ chosen pack's sounds.
 
 Two facts for those steps:
 - This repo is public. A paid pack must be kept outside it, or anyone can copy it.
-- A notification's sound plays without the app. On Android it must ship in the app, so a downloaded pack picks
-  one of the sounds already there.
+- A notification's sound plays without the app. On Android a channel takes it from the app's own resources, so the
+  sound of a downloaded pack needs another way there (a shared file), to be tried on phones.
 
 The four themes weigh about 1.2 MB in fonts and sounds. Downloading is worth it for bringing out themes without an app release, not
 for a smaller app.
 
-## D9. Fonts and sounds stay in the app for now
-In this change a pack names one of the fonts and sound sets the app already ships, and brings no files. Fonts read while the
-app runs would be measured differently from built-in ones, so "looks the same" (D7) could not be proven, and until packs
-are downloaded such a file ships in the app either way. Files inside a pack come with the download step.
+## D9. Sounds in the pack, fonts in the app for now
+A pack's folder holds its `send.wav` and `receive.wav`, and its file says whether it has them (owner, 2027-01-02). Two
+themes with the same sounds each have a copy (about 20 KB), so that either can go without the other.
+
+The receive sound is also a notification's, which plays without the app:
+- **iPhone**: the app copies the chosen theme's sound to the App Group's `Library/Sounds`, where iOS looks for it, on start and on
+  each change of theme. Nothing is bundled in Xcode any more. Until the updated app is first opened, the copy an
+  older version left there still plays.
+- **Android**: the build makes a resource of each folder's `receive.wav`. A channel's sound cannot change, so each theme has its
+  own channel and only the last chosen one is kept. It takes over the importance of the one before, so who
+  silenced messages stays undisturbed; other changes to the channel, like its vibration, are set anew once.
+
+Fonts stay in the app. Read while the app runs, they would be measured differently from built-in ones, so "looks the
+same" (D7) could not be proven. They come with the download step.
 
 ## D10. Folder and class names
 `app/lib/app/arcade/` and `ArcadeTokens` keep their names for now. Renaming them would touch nearly every screen while

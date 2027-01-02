@@ -3,7 +3,7 @@
   "id": "lavender",
   "name": "A Lavender dream",
   "description": "Lavender, all drawn by hand, sounds",
-  "sounds": "arcade",
+  "sounds": true,
   "parts": {
     "boxes": "sketch",
     "backdrop": "none",
@@ -13,9 +13,10 @@
     "icons": "bob",
     "rows": "slide",
     "sent": "none",
-    "received": "none"
+    "received": "none",
+    "card": "polaroid"
   },
-  "switches": {"askew": true, "joinsTexts": true, "petsWalk": false, "movesByItself": true},
+  "switches": {"askew": true, "petsWalk": false, "movesByItself": true},
   "sizes": {"lineWidth": 1, "ruleWidth": 2, "rough": 2, "shadow": 1, "barHeight": 64, "avatar": 18},
   "avatarHues": {"from": 215, "span": 120},
   "faces": {

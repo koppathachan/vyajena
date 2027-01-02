@@ -33,13 +33,8 @@ import UserNotifications
 class NotificationService: UNNotificationServiceExtension {
   /// The App Group both the app and this extension belong to.
   static let group = "group.com.purplechaamba.vyajena"
-  /// The theme's sound: a key of `receiveSounds`, or anything else for the
-  /// system's.
-  static let soundKey = "notificationSound"
   /// The payload key of the queued count.
   static let queuedKey = "queued"
-  /// arcade-sounds: the bundled receive sounds, in this extension's target.
-  static let receiveSounds = ["arcade": "arcade_recv.caf", "bouncy": "bouncy_recv.caf"]
   /// The game push's key id and sealed body (base64url).
   static let gameKidKey = "k"
   static let gameSealedKey = "e"
@@ -73,11 +68,7 @@ class NotificationService: UNNotificationServiceExtension {
       }
       content.badge = NSNumber(value: UnreadBadge.badge(queued: queued, in: defaults))
     }
-    if let theme = defaults?.string(forKey: Self.soundKey),
-      let sound = Self.receiveSounds[theme]
-    {
-      content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
-    }
+    if let sound = ThemeSound.saved { content.sound = sound }
     contentHandler(content)
   }
 

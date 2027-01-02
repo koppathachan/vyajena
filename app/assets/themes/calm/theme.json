@@ -3,7 +3,7 @@
   "id": "calm",
   "name": "If you have ADHD",
   "description": "No lines, no motion, silent",
-  "sounds": "none",
+  "sounds": false,
   "parts": {
     "boxes": "filled",
     "backdrop": "none",
@@ -13,9 +13,10 @@
     "icons": "still",
     "rows": "none",
     "sent": "none",
-    "received": "none"
+    "received": "none",
+    "card": "polaroid"
   },
-  "switches": {"askew": false, "joinsTexts": false, "petsWalk": false, "movesByItself": false},
+  "switches": {"askew": false, "petsWalk": false, "movesByItself": false},
   "sizes": {"lineWidth": 1, "radius": 16, "avatar": 20},
   "faces": {
     "title": {"height": 1.4},
