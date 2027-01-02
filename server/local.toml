@@ -68,11 +68,12 @@ key_dir = ".server-local/keys"
 
 # Optional app-version advisories for the update nudge (change `update-nudge`).
 # Each is optional, defaults to unset (advertised as "" = no nudge), and must be
-# a dotted numeric version like "1.6.0". Advertised on ServerInfo only; the
-# server never acts on them. Edit and restart, no rebuild.
+# a dotted numeric version like "1.6.0". Advertised on ServerInfo; the
+# server refuses apps below min_version and warns at startup while it is unset or
+# below the oldest supported app, 1.21.0. Edit and restart, no rebuild.
 # [app]
 # latest_version = "1.6.0"               # below it: dismissible "update available" banner.
-# min_version = "1.4.0"                  # below it: blocking "please update" screen.
+# min_version = "1.21.0"                 # below it: blocking "please update" screen.
 
 # Optional game referee (change `service-class-referee`). A server either holds
 # the referee's service account or offers a referee on another server, never

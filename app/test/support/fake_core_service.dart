@@ -1595,9 +1595,6 @@ class FakeCoreService extends CoreService {
       if (m.chatId == chatId && unseen.contains(m.id)) m.id,
   ];
 
-  /// What [dmsAvailable] returns.
-  bool dms = true;
-
   /// The lobby's `lastMessageAtMs` in [chats] (null: nothing said yet).
   int? lobbyLastMessageAtMs;
 
@@ -1607,9 +1604,6 @@ class FakeCoreService extends CoreService {
 
   /// The DMs [chats] lists after the group, as the core lists them.
   List<ChatSummary> dmChats = [];
-
-  @override
-  Future<bool> dmsAvailable() async => dms;
 
   /// The conversations muted individually (notification-prefs: Mute a
   /// conversation). Chat id 0 is the lobby.
@@ -1907,9 +1901,6 @@ class FakeCoreService extends CoreService {
     emit(const CoreEvent.presenceChanged(user: null));
   }
 
-  /// What [namedGroupsAvailable] returns.
-  bool namedGroups = true;
-
   /// What [showsChannels] returns.
   bool channelsOn = true;
 
@@ -2000,9 +1991,6 @@ class FakeCoreService extends CoreService {
 
   /// What [groupMembers] returns, by chat id.
   Map<int, List<MemberDevice>> groupMemberDevices = {};
-
-  @override
-  Future<bool> namedGroupsAvailable() async => namedGroups;
 
   @override
   Future<int> createNamedGroup(String? name, List<UserRef> members) async {

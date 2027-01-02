@@ -67,9 +67,6 @@ struct Session {
     out: Outgoing,
     /// The highest `server_seq` sent on this stream.
     sent_up_to: u64,
-    /// The `Hello.protocol_version` this stream negotiated (manual-presence:
-    /// presence frames are gated to version 4+).
-    protocol_version: u32,
 }
 
 impl Session {
@@ -127,7 +124,6 @@ impl Session {
         let caller = self.caller.clone();
         let now = self.state.clock.now();
         let server_id = self.state.config.server_id.clone();
-        let protocol_version = self.protocol_version;
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
@@ -143,7 +139,7 @@ impl Session {
                     referee: referee.as_deref(),
                     hub: &hub,
                 };
-                let info = connect_info(&tx, &ctx, &caller, protocol_version)?;
+                let info = connect_info(&tx, &ctx, &caller)?;
                 tx.commit()?;
                 Ok(info)
             })
@@ -611,7 +607,6 @@ fn connect_info(
     conn: &rusqlite::Connection,
     ctx: &Context<'_>,
     caller: &Caller,
-    protocol_version: u32,
 ) -> Result<ConnectInfo, StoreError> {
     let (server_id, now) = (ctx.server_id, ctx.now);
     let device_id = caller.device_id;
@@ -770,22 +765,17 @@ fn connect_info(
     }
     // manual-presence: Status snapshot on connect (D1, D7). One `PresenceUpdate`
     // per user this user may see, before live traffic, so every visible avatar's
-    // dot renders at once. Only a stream that negotiated version 4+ receives it;
-    // an older client would ignore the unknown frame anyway.
-    if protocol_version >= protocol::wire_transport::PRESENCE_MIN_PROTOCOL_VERSION {
-        frames.extend(crate::presence::snapshot_frames(
-            conn,
-            &caller.username,
-            server_id,
-        )?);
-    }
+    // dot renders at once.
+    frames.extend(crate::presence::snapshot_frames(
+        conn,
+        &caller.username,
+        server_id,
+    )?);
     // device-pause: A quiet device is paused. What this device is asked to commit
-    // in each of its groups; a stream below version 7 does not know the frame.
-    if protocol_version >= protocol::wire_transport::MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION {
-        for row in group::groups_of(conn, &device_id)? {
-            if upkeep::helpers(conn, &row.group_id)?.contains(&device_id) {
-                frames.extend(upkeep::owed(conn, &ctx.commit(), &row)?);
-            }
+    // in each of its groups.
+    for row in group::groups_of(conn, &device_id)? {
+        if upkeep::helpers(conn, &row.group_id)?.contains(&device_id) {
+            frames.extend(upkeep::owed(conn, &ctx.commit(), &row)?);
         }
     }
     // key-directory: Replenishment signal, for a count that dropped while
@@ -816,7 +806,6 @@ pub(crate) async fn run(
         caller,
         out,
         sent_up_to: 0,
-        protocol_version: 0,
     };
     let mut tick = tokio::time::interval(IDLE_CHECK_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -843,9 +832,7 @@ pub(crate) async fn run(
     match hello {
         Ok(Some(pb::ClientFrame {
             frame: Some(In::Hello(hello)),
-        })) if SUPPORTED_PROTOCOL_VERSIONS.contains(&hello.protocol_version) => {
-            session.protocol_version = hello.protocol_version;
-        }
+        })) if SUPPORTED_PROTOCOL_VERSIONS.contains(&hello.protocol_version) => {}
         Ok(Some(pb::ClientFrame {
             frame: Some(In::Hello(hello)),
         })) => {
@@ -868,11 +855,10 @@ pub(crate) async fn run(
     last_frame = session.state.clock.now();
 
     let device_id = session.caller.device_id;
-    let (stream_id, mut events, reopens) = session.state.hub.register(
-        device_id,
-        &session.caller.username,
-        session.protocol_version,
-    );
+    let (stream_id, mut events, reopens) = session
+        .state
+        .hub
+        .register(device_id, &session.caller.username);
     // relay-privacy-logging: Connection metrics — one event per stream open,
     // the device id redacted.
     tracing::info!(

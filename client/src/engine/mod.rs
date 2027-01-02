@@ -156,17 +156,6 @@ pub(crate) struct Shared {
     pub(crate) events: EventSender,
     /// The engine's current session, for the client's unary calls.
     pub(crate) session: Mutex<Option<Session>>,
-    /// Whether the server last connected to lists protocol version 2, so knows
-    /// DMs (wire-transport: Protocol version negotiation, change `dms`).
-    pub(crate) server_knows_dms: std::sync::atomic::AtomicBool,
-    /// Whether it lists protocol version 3, so knows named groups (change
-    /// `lobby-multi-group`).
-    pub(crate) server_knows_named_groups: std::sync::atomic::AtomicBool,
-    /// Whether the server speaks protocol version 5 (channels).
-    pub(crate) server_knows_channels: std::sync::atomic::AtomicBool,
-    /// Whether it lists protocol version 4, so knows manual presence (change
-    /// `manual-presence`): the core sends `SetPresence` only then.
-    pub(crate) server_knows_presence: std::sync::atomic::AtomicBool,
     /// The maximum blob ciphertext size the server last advertised in
     /// `ServerInfo.Limits.max_video_blob_bytes` (video-messages: Config-driven
     /// limit). Refreshed on every connect; 0 until the first one, when the core
@@ -1274,8 +1263,7 @@ impl Engine {
                 self.account.tls_rotation_seq = after.seq;
             }
         }
-        // wire-transport: Protocol version negotiation. Version 2 with a server
-        // that knows DMs, version 1 with an older one.
+        // wire-transport: Protocol version negotiation.
         let info = conn.server_info().await?;
         let protocol_version = negotiate_protocol_version(&info.supported_protocol_versions)
             .ok_or_else(|| {
@@ -1283,35 +1271,16 @@ impl Engine {
                     "the server speaks none of the protocol versions {SUPPORTED_PROTOCOL_VERSIONS:?}"
                 ))
             })?;
-        self.shared.server_knows_named_groups.store(
-            protocol::wire_transport::server_knows_named_groups(&info.supported_protocol_versions),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-        self.shared.server_knows_dms.store(
-            protocol::wire_transport::server_knows_dms(&info.supported_protocol_versions),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-        self.shared.server_knows_channels.store(
-            protocol::wire_transport::server_knows_channels(&info.supported_protocol_versions),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-        // manual-presence: the server accepts `SetPresence` and sends
-        // `PresenceUpdate` only from protocol version 4.
-        self.shared.server_knows_presence.store(
-            protocol::wire_transport::server_knows_presence(&info.supported_protocol_versions),
-            std::sync::atomic::Ordering::Relaxed,
-        );
         // video-messages: Config-driven limit. Remember the advertised blob cap
-        // so a video send can refuse an over-limit clip without a round trip. An
-        // older server leaves `limits` or the field unset (0); the core then uses
-        // the protocol default.
+        // so a video send can refuse an over-limit clip without a round trip.
+        // Unset (0), the core uses the protocol default.
         self.shared.max_video_blob_bytes.store(
             info.limits.as_ref().map_or(0, |l| l.max_video_blob_bytes),
             std::sync::atomic::Ordering::Relaxed,
         );
         // la-pipopipette: Config-driven limit. Remember the advertised board max so
-        // a game start can bound its board without a round trip. An older server
-        // leaves it unset (0); the core then uses the hard ceiling.
+        // a game start can bound its board without a round trip. Unset (0),
+        // the core uses the hard ceiling.
         self.shared.max_game_box_rows.store(
             info.limits.as_ref().map_or(0, |l| l.max_game_box_rows),
             std::sync::atomic::Ordering::Relaxed,
@@ -1462,15 +1431,10 @@ impl Engine {
     }
 
     /// Sends this user's own pending (dirty) presence flag to the server and
-    /// clears the dirty bit. Nothing if there is no pending flag, the link is
-    /// down, or the server does not know presence (older than version 4).
+    /// clears the dirty bit. Nothing if there is no pending flag or the link is
+    /// down.
     async fn send_pending_presence(&mut self) -> Result<(), EngineError> {
-        if self.link.is_none()
-            || !self
-                .shared
-                .server_knows_presence
-                .load(std::sync::atomic::Ordering::Relaxed)
-        {
+        if self.link.is_none() {
             return Ok(());
         }
         let Some(status) = self.store().pending_self_presence()? else {

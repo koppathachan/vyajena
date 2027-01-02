@@ -95,9 +95,11 @@ fn a_forwarder_learns_only_its_own_users_members() {
 // spec: server-federation/link-protocol-version-negotiation
 #[test]
 fn the_link_runs_at_the_highest_common_version() {
-    // Peer supports up to 3, this build up to the current max: the link runs at 3.
-    let v = negotiate_link("chat", "game", "game", &[1, 2, 3]).expect("a common version");
-    assert_eq!(v, 3);
+    // A peer from before invite proofs lists more versions than this build: the
+    // link runs at the one they share.
+    let v = negotiate_link("chat", "game", "game", &[1, 2, 3, 4, 5, 6, 7, 8])
+        .expect("a common version");
+    assert_eq!(v, 8);
     // Peer supports the same full set: the link runs at this build's top version.
     let top = *SUPPORTED_PROTOCOL_VERSIONS
         .iter()

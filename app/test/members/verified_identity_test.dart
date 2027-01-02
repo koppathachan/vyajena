@@ -12,7 +12,6 @@ import '../support/fake_core_service.dart';
 final contactsTab = find.byKey(const Key('tab-contacts'));
 
 FakeCoreService group() => FakeCoreService(storedUser: alice)
-  ..dms = true
   ..memberDevices = const [
     MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),

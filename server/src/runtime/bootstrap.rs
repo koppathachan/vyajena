@@ -121,7 +121,7 @@ pub async fn ensure_bootstrap_invite(
                     expires_at: pending.expires_at,
                 });
             }
-            let invite = invites::create(&tx, &admin, now, invite_ttl, true)?;
+            let invite = invites::create_bootstrap(&tx, &admin, now, invite_ttl)?;
             tx.commit()?;
             let payload = payload_for(&invite, relay_address, trust, server_id);
             Ok(Bootstrap::Created(BootstrapInvite { invite, payload }))

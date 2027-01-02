@@ -140,14 +140,14 @@ message Limits {
   // ciphertext bytes and cannot tell a video blob from an image blob). Clients
   // read it and refuse a video whose encrypted blob would exceed it; they
   // enforce the 30-second duration themselves, since the server never sees
-  // duration. An older client ignores this field.
+  // duration.
   uint64 max_video_blob_bytes = 3;
   // la-pipopipette: Config-driven limit. The largest board side (in boxes) a
   // game may use, read from the server's config at startup and clamped to
   // `[protocol::games::MIN_BOX_SIDE, protocol::games::MAX_BOX_SIDE]`. The server
   // still never reads a game; this only lets clients bound the board a starter
   // can pick. A starter keeps each side within these, and a client falls back to
-  // `protocol::games::MAX_BOX_SIDE` when an older server omits them.
+  // `protocol::games::MAX_BOX_SIDE` when they are 0.
   uint32 max_game_box_rows = 4;
   uint32 max_game_box_cols = 5;
 }
@@ -176,9 +176,8 @@ message RegisterRequest {
   SignedDeviceCertificate certificate = 3;
   // invite-proof: The joining device proves it holds the invite (change
   // `invite-proof`). The signed `InviteClaim`, in the one encoding
-  // `protocol::invite_proof` defines. Empty from an app that does not know it,
-  // and for an invite without an authorization; the user then waits for an
-  // admin.
+  // `protocol::invite_proof` defines. Empty for an invite without
+  // an authorization; the user then waits for an admin.
   bytes claim = 4;
 }
 
@@ -301,13 +300,13 @@ message GetSelfResponse {
   // (service-accounts: The referee lives on its own game server).
   UserId referee = 6;
   // channels: Games in a channel. True when `GameGroups.CreateGameGroup` takes
-  // the channels group as a parent; false on an older server, where the app
-  // offers no game in a channel.
+  // the channels group as a parent; where it is false the app offers no game in
+  // a channel.
   bool channel_games = 7;
   // vyrds-games: Vyrds is offered only when the referee plays it (change
   // `vyrds-games`). The game kinds the referee plays, from the server's
   // `[game] kinds`. Empty from a server that names a referee means
-  // `GAME_KIND_DOTS_AND_BOXES` alone, which is what an older server offers.
+  // `GAME_KIND_DOTS_AND_BOXES` alone.
   // Each value is a `GameKind` number (content.proto); this file cannot import
   // that enum, because content.proto imports this file through
   // game_push.proto. A client skips a number it does not know.

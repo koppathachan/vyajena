@@ -46,8 +46,8 @@ message CreateDmRequest {
   // group-roster: Pseudonymous member reference (change `roster-of-record`). The
   // caller's own `member_ref` for this DM, signed under its device auth key, so
   // the roster of record holds the DM's first ref at open time without a second
-  // round-trip (design D7). Optional and transitional: an older core omits it and
-  // the DM still opens, addressed by `peer`.
+  // round-trip (design D7). Optional: a linked device holds no identity key to
+  // derive it from and omits it; the DM still opens, addressed by `peer`.
   MemberRefProof member_ref_proof = 5;
 }
 

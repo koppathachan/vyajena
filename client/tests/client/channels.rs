@@ -86,7 +86,6 @@ async fn wait_accepted(device: &mut Device, id: MessageId) {
 async fn the_admin_creates_a_channel_and_everyone_can_see_it() {
     let server = TestServer::start().await;
     let (admin, alice, bob) = lobby(&server).await;
-    assert!(admin.client.channels_available());
 
     let chat = admin
         .client

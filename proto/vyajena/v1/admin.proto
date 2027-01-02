@@ -88,8 +88,8 @@ message CreateInviteRequest {
   // invite-proof: Invites are authorized by an admin's device (change
   // `invite-proof`). The code the inviting device derived from the invite's
   // secret (22 base64url characters). The secret itself never travels here.
-  // Empty from an app that does not sign its invites; the server then makes the
-  // code. Set together with `authorization`.
+  // Set together with `authorization`; a call without them is refused with
+  // `INVALID_ARGUMENT`.
   string code = 3;
   // The signed `InviteAuthorization`, in the one encoding
   // `protocol::invite_proof` defines. It must name the calling device and the

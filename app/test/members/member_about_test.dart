@@ -14,7 +14,6 @@ final contactsTab = find.byKey(const Key('tab-contacts'));
 final about = find.byKey(const Key('member-about'));
 
 FakeCoreService group() => FakeCoreService(storedUser: alice)
-  ..dms = true
   ..memberDevices = const [
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),

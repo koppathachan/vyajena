@@ -106,20 +106,21 @@ pub fn authorization_of_usable(
         .optional()?)
 }
 
-/// Creates and stores a new invite for `username`, created at `now`.
-pub fn create(
+/// Creates and stores a bootstrap invite for the admin `username`, created at
+/// `now` (device-identity: Bootstrap admin). Every other invite is made by an
+/// admin's device ([`create_authorized`]).
+pub fn create_bootstrap(
     tx: &Transaction<'_>,
     username: &str,
     now: SystemTime,
     invite_ttl: Duration,
-    bootstrap: bool,
 ) -> Result<Invite, StoreError> {
     let invite = Invite {
         code: new_invite_code()?,
         username: username.to_owned(),
         created_at: now,
         expires_at: now + invite_ttl,
-        bootstrap,
+        bootstrap: true,
     };
     tx.execute(
         "INSERT INTO invites (code, username, created_at, expires_at, bootstrap)
@@ -163,7 +164,6 @@ pub fn usable_bootstrap(
 
 /// The newest non-bootstrap invite for `username` that is unused, unrevoked and
 /// unexpired at `now` (device-identity: At most one pending invite per username).
-/// Used to dedupe `Admin.CreateInvite` so asking twice returns the same invite.
 pub fn usable_for_username(
     tx: &Transaction<'_>,
     username: &str,

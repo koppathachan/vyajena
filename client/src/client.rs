@@ -418,15 +418,6 @@ pub enum ClientError {
     #[error("this DM is closed")]
     ChatClosed,
 
-    /// The server does not know named groups yet (it lists no protocol
-    /// version 3).
-    #[error("the server does not support groups yet")]
-    GroupsUnavailable,
-
-    /// The server does not know channels yet (it lists no protocol version 5).
-    #[error("the server does not support channels yet")]
-    ChannelsUnavailable,
-
     /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`
     /// (channels: Admin creates a channel).
     #[error("the channel name is not valid")]
@@ -439,10 +430,6 @@ pub enum ClientError {
     /// The server holds the most channels it allows.
     #[error("there are too many channels")]
     TooManyChannels,
-
-    /// The server does not know DMs yet (it lists no protocol version 2).
-    #[error("the server does not support DMs yet")]
-    DmsUnavailable,
 
     /// This device may not delete that message (message-deletion: Who may
     /// delete): a non-admin in the lobby or a named group, or another user's
@@ -666,10 +653,6 @@ impl Client {
                 clock,
                 events,
                 session: Mutex::new(None),
-                server_knows_dms: std::sync::atomic::AtomicBool::new(false),
-                server_knows_named_groups: std::sync::atomic::AtomicBool::new(false),
-                server_knows_channels: std::sync::atomic::AtomicBool::new(false),
-                server_knows_presence: std::sync::atomic::AtomicBool::new(false),
                 max_video_blob_bytes: std::sync::atomic::AtomicU64::new(0),
                 max_game_box_rows: std::sync::atomic::AtomicU32::new(0),
                 max_game_box_cols: std::sync::atomic::AtomicU32::new(0),
@@ -1087,7 +1070,7 @@ impl Client {
             tls_pin: account.tls_pin,
             tls_rotation_authority: account.tls_rotation_authority,
             user,
-            identity_key: Some(identity_public),
+            identity_key: identity_public,
             owner: self.known_owner()?,
         }
         .encode())
@@ -1115,26 +1098,6 @@ impl Client {
         };
         let conn = self.open_conn(&approval.relay_address, &trust).await?;
         let info = checked_server_info(&conn, &approval.user.server_id).await?;
-        let session = conn
-            .authenticate(
-                keys.auth(),
-                crate::membership::device_ref(&approval.user, &keys.device_id()),
-                self.now(),
-            )
-            .await?;
-        // The user's identity key: from the approval, or, if an older app made it,
-        // from the server with `Keys.GetIdentityKeys` (key-directory: Identity key
-        // lookup).
-        let identity = match approval.identity_key {
-            Some(key) => key.to_vec(),
-            None => crate::keys::identity_keys(&session, std::slice::from_ref(&approval.user))
-                .await?
-                .remove(&approval.user)
-                .map(|(key, _class)| key)
-                .ok_or_else(|| {
-                    NetError::Protocol("the server has no identity key for this user".into())
-                })?,
-        };
         self.finish_signup(
             &conn,
             &keys,
@@ -1142,7 +1105,7 @@ impl Client {
             &approval.relay_address,
             &info,
             OwnIdentity {
-                public: &identity,
+                public: &approval.identity_key,
                 class: AccountClass::User,
                 owner: approval.owner.as_ref(),
             },
@@ -1961,10 +1924,6 @@ impl Client {
         use std::sync::atomic::Ordering::Relaxed;
         self.stop();
         *self.shared.session.lock() = None;
-        self.shared.server_knows_dms.store(false, Relaxed);
-        self.shared.server_knows_named_groups.store(false, Relaxed);
-        self.shared.server_knows_channels.store(false, Relaxed);
-        self.shared.server_knows_presence.store(false, Relaxed);
         self.shared.max_video_blob_bytes.store(0, Relaxed);
         self.shared.max_game_box_rows.store(0, Relaxed);
         self.shared.max_game_box_cols.store(0, Relaxed);
@@ -2223,22 +2182,6 @@ impl Client {
 
     // --- Chats (direct-messages; app-ui: Chat list) ---
 
-    /// Whether the server this device last connected to knows DMs (it lists
-    /// protocol version 2); the app offers "Message" only then.
-    pub fn dms_available(&self) -> bool {
-        self.shared
-            .server_knows_dms
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Whether the server this device last connected to knows named groups (it
-    /// lists protocol version 3); the app offers "Create group" only then.
-    pub fn named_groups_available(&self) -> bool {
-        self.shared
-            .server_knows_named_groups
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
     /// The chats: the lobby first, then the named groups and the DMs, newest
     /// message first, closed ones last (app-ui: Chat list).
     pub fn chats(&self) -> Result<Vec<Chat>, ClientError> {
@@ -2350,15 +2293,16 @@ impl Client {
     // --- Named groups (multi-group; admin only to create and moderate) ---
 
     /// Admin: creates a named group with `name` (if given) and adds the
-    /// version 3 devices of `members`, which finishes in the background
+    /// devices of `members`, which finishes in the background
     /// ([`Event::ChatsChanged`]); returns its chat. Fails with
-    /// [`ClientError::NotAdmin`] on other devices and
-    /// [`ClientError::GroupsUnavailable`] on a server below version 3.
+    /// [`ClientError::NotAdmin`] on other devices and [`ClientError::Offline`]
+    /// without a connection: nothing stays queued.
     pub async fn create_named_group(
         &self,
         name: Option<&str>,
         members: &[UserId],
     ) -> Result<ChatId, ClientError> {
+        self.session()?;
         let mut group_id = [0u8; 16];
         getrandom::fill(&mut group_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
@@ -2384,8 +2328,9 @@ impl Client {
     /// is a named group that also carries the game marker (game-referee design
     /// D5): the server sees and governs a named group, clients recognise the
     /// game. Fails with [`ClientError::NotAdmin`] on other devices and
-    /// [`ClientError::GroupsUnavailable`] on a server below version 3.
+    /// [`ClientError::Offline`] without a connection.
     pub async fn create_game_group(&self, name: Option<&str>) -> Result<ChatId, ClientError> {
+        self.session()?;
         let mut group_id = [0u8; 16];
         getrandom::fill(&mut group_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
@@ -2416,20 +2361,11 @@ impl Client {
 
     // --- Channels (channels; open rooms inside the one channels group) ---
 
-    /// Whether the server this device last connected to knows channels (it
-    /// lists protocol version 5).
-    pub fn channels_available(&self) -> bool {
-        self.shared
-            .server_knows_channels
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
     /// app-shell: Bottom navigation. Whether the app shows Channels: this device
     /// has the channels group, or is an admin's that can create the first
     /// channel, and with it the group.
     pub fn shows_channels(&self) -> Result<bool, ClientError> {
-        Ok(self.shared.store.channels_group()?.is_some()
-            || (self.channels_available() && self.is_admin()?))
+        Ok(self.shared.store.channels_group()?.is_some() || self.is_admin()?)
     }
 
     /// channels: Browse and read without joining. Every live channel this
@@ -2495,11 +2431,12 @@ impl Client {
     /// Admin: creates the channel `name` (without `#`) and joins it; creates
     /// the channels group first if the server has none. Returns its chat.
     /// [`ClientError::InvalidChannelName`] unless 1 to 32 of `a-z0-9-` and not
-    /// `lobby`; [`ClientError::ChannelsUnavailable`] below protocol version 5.
+    /// `lobby`; [`ClientError::Offline`] without a connection.
     pub async fn create_channel(&self, name: &str) -> Result<ChatId, ClientError> {
         if !protocol::channels::valid_channel_name(name) {
             return Err(ClientError::InvalidChannelName);
         }
+        self.session()?;
         let mut channel_id = [0u8; 16];
         getrandom::fill(&mut channel_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
@@ -2600,7 +2537,7 @@ impl Client {
         .await
     }
 
-    /// Admin: adds the version 3 devices of `user` to the named group `chat`.
+    /// Admin: adds the devices of `user` to the named group `chat`.
     pub async fn add_to_group(&self, chat: ChatId, user: &UserId) -> Result<(), ClientError> {
         let row = self.named_group(chat)?;
         let user = user.clone();
@@ -2699,8 +2636,7 @@ impl Client {
     /// Mutes or unmutes `target` (notification-prefs: Mute a conversation; Mute
     /// the whole app). Tells the server (`Prefs.SetMutePref`, so the preference
     /// reaches this user's other devices), then records it here. Nothing changes
-    /// locally if the server call fails (an old server answers `UNIMPLEMENTED`,
-    /// surfaced as [`ClientError`], and the conversation stays unmuted).
+    /// locally if the server call fails: the conversation stays unmuted.
     /// [`ClientError::NoSuchChat`] for an unknown conversation.
     pub async fn set_mute_pref(&self, target: MuteTarget, muted: bool) -> Result<(), ClientError> {
         let (scope, group_id) = match target {
@@ -3180,6 +3116,7 @@ impl Client {
         if let Some(dm) = self.shared.store.open_dm_with(&peer)? {
             return Ok(ChatId(dm.chat));
         }
+        self.session()?;
         let wanted = user.clone();
         self.job(|reply| Job::OpenDm {
             peer: wanted,

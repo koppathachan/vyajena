@@ -121,7 +121,7 @@ pub(crate) enum Job {
         reply: Option<Reply>,
     },
     /// multi-group: Named group membership. Admin: add all of `user`'s
-    /// version 3 devices to the named group `group_id`.
+    /// devices to the named group `group_id`.
     AddToGroup {
         group_id: Vec<u8>,
         user: UserId,
@@ -1785,13 +1785,6 @@ impl Engine {
             self.refresh_roles().await;
             self.require_server_admin()?;
         }
-        if !self
-            .shared
-            .server_knows_named_groups
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            return Err(ClientError::GroupsUnavailable);
-        }
         let session = self.session().map_err(ClientError::from)?;
         let admin = self.user().to_string();
         let signer = self.keys.mls_signer();
@@ -1940,13 +1933,6 @@ impl Engine {
     async fn ensure_channels_group(&mut self) -> Result<(), ClientError> {
         if self.store().channels_group()?.is_some() {
             return Ok(());
-        }
-        if !self
-            .shared
-            .server_knows_channels
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            return Err(ClientError::ChannelsUnavailable);
         }
         let session = self.session().map_err(ClientError::from)?;
         let admin = self.user().to_string();
@@ -2161,13 +2147,6 @@ impl Engine {
     /// the server answers with theirs: this device drops its own and waits for
     /// the Welcome.
     async fn open_dm(&mut self, peer: &UserId) -> Result<(), ClientError> {
-        if !self
-            .shared
-            .server_knows_dms
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            return Err(ClientError::DmsUnavailable);
-        }
         if *peer == self.user() {
             return Err(ClientError::UnknownUser(peer.clone()));
         }
@@ -2481,11 +2460,6 @@ impl Engine {
             Ok(response) => response.into_inner(),
             Err(status) => {
                 forget_unused(&store, &upload);
-                if status.code() == tonic::Code::Unimplemented {
-                    // A server from before welcome-recovery: wait as before.
-                    tracing::warn!("the server cannot re-add this device on request");
-                    return Ok(());
-                }
                 return Err(NetError::from(status).into());
             }
         };

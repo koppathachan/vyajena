@@ -21,33 +21,13 @@ pub use rotation::{
 
 /// The protocol version this contract defines, sent in `Hello.protocol_version`
 /// and listed in `ServerInfo.supported_protocol_versions`
-/// (Protocol version negotiation). Version 2 adds DMs (change `dms`): a server that
-/// lists it knows the `Dms` service. Version 3 adds named groups (change
-/// `lobby-multi-group`). Version 4 adds manual presence (change
-/// `manual-presence`): the server sends `PresenceUpdate` only to a stream that
-/// negotiated 4 or above. Version 5 adds channels (change `channels`): a server
-/// that lists it knows the channels group, `Envelope.channel_id` and
-/// `Prefs.SetChannelSubscription`. Version 6 adds co-admins (change
-/// `co-admins`): a group's `0xF0A1` may hold a set of admins, and a version 6
-/// core lists the admin-set marker `0xF0A6`. Version 7 adds pauses and self-rejoin
-/// (change `quiet-devices-self-rejoin`): a server that lists it knows
-/// `Envelope.group_info` and `Keys.GetRejoinInfo`, and sends `MembershipUpkeep` only
-/// to a stream that negotiated 7 or above. Version 8 adds invite proofs (change
-/// `invite-proof`): a server that lists it knows `Devices.GetInvite`, takes an
-/// authorization in `Admin.CreateInvite` and a claim in `Devices.Register`. On the stream all versions behave
-/// the same otherwise.
+/// (Protocol version negotiation). App 1.21.0, the oldest supported one
+/// ([`app_version::OLDEST_SUPPORTED_APP`]), speaks version 8.
 pub const PROTOCOL_VERSION: u32 = 8;
 
-/// Every version the server accepts in `Hello`: version 1 is what 1.0.0 apps speak.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
-
-/// manual-presence: the server sends `PresenceUpdate` only to a stream whose
-/// `Hello.protocol_version` is at least this (change `manual-presence`, D7).
-pub const PRESENCE_MIN_PROTOCOL_VERSION: u32 = 4;
-
-/// device-pause: the server sends `MembershipUpkeep` only to a stream whose
-/// `Hello.protocol_version` is at least this (change `quiet-devices-self-rejoin`).
-pub const MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION: u32 = 7;
+/// Every version the server accepts in `Hello`. A new version is added here
+/// beside the ones its oldest supported app speaks.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 1] = [PROTOCOL_VERSION];
 
 /// The version a client speaks to a server that lists `supported`: the highest
 /// one this contract knows, or `None` if they share none.
@@ -57,33 +37,6 @@ pub fn negotiate_protocol_version(supported: &[u32]) -> Option<u32> {
         .rev()
         .find(|v| supported.contains(v))
         .copied()
-}
-
-/// Whether a server that lists `supported` knows channels (channels).
-pub fn server_knows_channels(supported: &[u32]) -> bool {
-    supported.contains(&5)
-}
-
-/// Whether a server that lists `supported` knows named groups (multi-group).
-pub fn server_knows_named_groups(supported: &[u32]) -> bool {
-    supported.contains(&3)
-}
-
-/// Whether a server that lists `supported` knows DMs (direct-messages).
-pub fn server_knows_dms(supported: &[u32]) -> bool {
-    supported.contains(&2)
-}
-
-/// Whether a server that lists `supported` knows manual presence (change
-/// `manual-presence`): it accepts `SetPresence` and sends `PresenceUpdate`.
-pub fn server_knows_presence(supported: &[u32]) -> bool {
-    supported.contains(&4)
-}
-
-/// Whether a server that lists `supported` knows pauses and self-rejoin (change
-/// `quiet-devices-self-rejoin`).
-pub fn server_knows_self_rejoin(supported: &[u32]) -> bool {
-    supported.contains(&7)
 }
 
 /// Prefix of the bytes a device auth key signs to authenticate:

@@ -1,6 +1,6 @@
 //! device-pause on the wire (change `quiet-devices-self-rejoin`): the paused list
-//! the shared rules write is the `PausedSet` of the contract, and only streams on
-//! version 7 are sent `MembershipUpkeep`.
+//! the shared rules write is the `PausedSet` of the contract, and a connected
+//! device is sent `MembershipUpkeep`.
 
 use prost::Message as _;
 use protocol::device_identity::{DeviceCredential, device_id, sign_device_certificate};
@@ -73,9 +73,8 @@ fn the_shared_paused_set_is_the_contracts_message() {
 }
 
 // spec: device-pause/a-quiet-device-is-paused
-// spec: wire-transport/protocol-version-negotiation
 #[tokio::test]
-async fn only_version_7_streams_are_sent_a_membership_upkeep() {
+async fn a_connected_device_is_sent_a_membership_upkeep() {
     let w = world().await;
     let upkeep = || server::pb::ServerFrame {
         frame: Some(server::pb::server_frame::Frame::MembershipUpkeep(
@@ -87,12 +86,7 @@ async fn only_version_7_streams_are_sent_a_membership_upkeep() {
     };
     let phone = w.phone.device_id;
 
-    let mut old = Stream::open_version(&w.conn, &w.phone, 6).await;
-    old.sync().await;
-    assert!(!w.server.state.hub.send_frame(&phone, upkeep()));
-    old.assert_quiet().await;
-
-    let mut current = Stream::open_version(&w.conn, &w.phone, 7).await;
+    let mut current = Stream::open(&w.conn, &w.phone).await;
     current.sync().await;
     assert!(w.server.state.hub.send_frame(&phone, upkeep()));
     match current.next().await {

@@ -90,18 +90,14 @@ impl AdminService {
         Ok((self.local_username(device.user_id)?, device_id))
     }
 
-    /// The invite an admin device made itself, if the request carries one: it
-    /// must name the calling device and the invited user of this server
+    /// The invite the admin device made: it must name the calling device and the invited user of this server
     /// (invite-proof: Invites are authorized by an admin's device). Whether the
     /// signature is good is for the lobby's devices to say.
     fn authorized_invite(
         &self,
         caller: &Caller,
         request: &pb::CreateInviteRequest,
-    ) -> Result<Option<invites::Authorized>, Status> {
-        if request.code.is_empty() && request.authorization.is_empty() {
-            return Ok(None);
-        }
+    ) -> Result<invites::Authorized, Status> {
         if !invites::is_invite_code(&request.code) {
             return Err(Status::invalid_argument("the invite code is malformed"));
         }
@@ -120,11 +116,11 @@ impl AdminService {
         }
         let expires_at = i64::try_from(fields.expires_at)
             .map_err(|_| Status::invalid_argument("the invite authorization never expires"))?;
-        Ok(Some(invites::Authorized {
+        Ok(invites::Authorized {
             code: request.code.clone(),
             authorization: request.authorization.clone(),
             expires_at: from_unix_millis(expires_at),
-        }))
+        })
     }
 
     fn to_pb(&self, invite: &invites::Invite) -> pb::Invite {
@@ -203,31 +199,33 @@ impl Admin for AdminService {
                 // again (group-membership: Removing a user). So any username is
                 // invitable here; the admin UI confirms a re-invite because it
                 // resets the user's devices.
-                // At most one pending invite per username: if one is still
-                // usable, reuse it instead of minting a duplicate
-                // (device-identity: At most one pending invite per username).
-                // An authorized invite can be shown again only by the device that
-                // holds its secret, so another one takes its place only when the
-                // admin asked for that (invite-proof: One pending invite).
+                // At most one pending invite per username (device-identity). An
+                // invite can be shown again only by the device that holds its
+                // secret, so another one takes its place only when the admin asked
+                // for that.
                 let pending = invites::usable_for_username(&tx, &username, now)?;
-                let invite = match (pending, authorized) {
-                    (Some(existing), None) => existing,
-                    (Some(existing), Some(new)) if existing.code == new.code => existing,
-                    (Some(_), Some(_)) if !replace => {
+                let invite = match pending {
+                    Some(existing) if existing.code == authorized.code => existing,
+                    Some(_) if !replace => {
                         return Ok(Err(Status::already_exists(
                             "another invite for this username is open; replace it or revoke it",
                         )));
                     }
-                    (_, Some(new)) => {
+                    _ => {
                         invites::revoke_unused_for(&tx, &username, now)?;
-                        match invites::create_authorized(&tx, &username, &new, now, invite_ttl)? {
+                        match invites::create_authorized(
+                            &tx,
+                            &username,
+                            &authorized,
+                            now,
+                            invite_ttl,
+                        )? {
                             Some(invite) => invite,
                             None => {
                                 return Ok(Err(Status::already_exists("the invite code is taken")));
                             }
                         }
                     }
-                    (None, None) => invites::create(&tx, &username, now, invite_ttl, false)?,
                 };
                 tx.commit()?;
                 Ok(Ok(invite))

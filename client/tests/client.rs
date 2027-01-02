@@ -130,6 +130,8 @@ mod named_groups;
 mod no_games;
 #[path = "client/operator_agnostic.rs"]
 mod operator_agnostic;
+#[path = "client/outdated_app.rs"]
+mod outdated_app;
 #[path = "client/own_devices_sync.rs"]
 mod own_devices_sync;
 #[path = "client/pause_commits.rs"]

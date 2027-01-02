@@ -13,15 +13,13 @@ use crate::support::away::{
 };
 use crate::support::device::{self, Device, invited_while_admin_away, member, user};
 use crate::support::members::{Member as MlsMember, User, wire};
+use crate::support::outdated::{core_store, mls_member, old_install};
 use crate::support::referee;
 use crate::support::server::{ADMIN, TestServer};
 use crate::support::{Check, start_time};
-use client::identity::DeviceKeys;
 use client::mls::group as mls_group;
 use client::mls::rejoin::{Known, RejoinState};
-use client::store::Store;
 use client::{ChatId, ClientError, DATABASE_FILE, Event, ReturnSetting, SendStatus};
-use openmls::prelude::tls_codec::Serialize as _;
 use openmls_traits::OpenMlsProvider as _;
 
 /// Long enough for every member asked to have tried its upkeep.
@@ -567,62 +565,6 @@ async fn an_old_referee_keeps_pausing_off_in_its_game_group_only() {
     wait_paused(&chat, &bob, 1).await;
     assert_eq!(leaves(&chat, &bob).await, 1);
     wait_paused(&chat, &referee_device, 0).await;
-}
-
-/// Makes the stopped `device` one whose app is from before device-pause: its
-/// KeyPackages at the server do not list `0xF0AA`, and its core has not noted
-/// that it uploaded better ones.
-async fn old_install(server: &TestServer, device: &Device) {
-    let packages = {
-        let as_member = mls_member(device);
-        let package = || {
-            as_member
-                .old_key_package()
-                .tls_serialize_detached()
-                .check("KeyPackage")
-        };
-        rusqlite::Connection::open(device.data_dir().join(DATABASE_FILE))
-            .check("open the database")
-            .execute(
-                "DELETE FROM core_flags WHERE name = 'pause_key_packages'",
-                [],
-            )
-            .check("forget the upload");
-        (package(), package())
-    };
-    let id = device.device_id();
-    server
-        .query(move |db| {
-            db.execute("DELETE FROM key_packages WHERE device_id = ?1", [&id[..]])?;
-            for (last_resort, bytes) in [(0, packages.0), (1, packages.1)] {
-                db.execute(
-                    "INSERT INTO key_packages (device_id, key_package, last_resort, uploaded_at,
-                                               dm_capable, named_group_capable, channels_capable,
-                                               admin_set_capable, pause_capable)
-                     VALUES (?1, ?2, ?3, 0, 1, 1, 1, 1, 0)",
-                    rusqlite::params![&id[..], bytes, last_resort],
-                )?;
-            }
-            Ok(())
-        })
-        .await;
-}
-
-/// The store of the stopped `device`.
-fn core_store(device: &Device) -> Store {
-    Store::open(&device.data_dir().join(DATABASE_FILE), &device.keys).check("open the store")
-}
-
-/// The stopped `device` as OpenMLS sees it: its store, keys and certificate.
-fn mls_member(device: &Device) -> MlsMember {
-    let store = core_store(device);
-    let account = store.account().check("account").check("registered");
-    MlsMember::installed(
-        device.user(),
-        store,
-        DeviceKeys::load_or_create(&device.keys).check("keys"),
-        (account.certificate, account.certificate_signature),
-    )
 }
 
 /// The lobby as the stopped `device` holds it.

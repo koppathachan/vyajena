@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/chat/mentions.dart';
 import 'package:vyajena/core/core_service.dart';
-import 'package:vyajena/members/contacts_tab.dart' show dmsUnavailableText;
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
@@ -116,16 +115,21 @@ void main() {
   });
 
   // spec: app-ui/open-a-dm
-  testWidgets('Old server: "Message" says DMs are not available yet', (
+  testWidgets('No connection: "Message" says so and opens nothing', (
     tester,
   ) async {
-    final core = aliceInGroup()..dms = false;
+    final core = aliceInGroup()
+      ..fails['openDm'] = const CoreError(
+        kind: CoreErrorKind.offline,
+        message: 'not connected',
+      );
     await openHome(tester, core);
     await tap(tester, find.byKey(const Key('tab-contacts')));
     await tap(tester, find.byKey(const Key('contact-bob')));
     await tap(tester, find.byKey(const ValueKey('message-bob')));
-    expect(find.text(dmsUnavailableText), findsOneWidget);
-    expect(core.calls, isNot(contains('openDm')));
+    expect(find.text('Not connected to the server right now.'), findsOneWidget);
+    expect(find.byType(ChatScreen), findsNothing);
+    expect(core.dmChats, isEmpty);
   });
 
   // spec: app-ui/dm-screen

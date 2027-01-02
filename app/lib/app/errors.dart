@@ -53,8 +53,6 @@ String errorText(Object error) {
           'and not "lobby".',
     CoreErrorKind.channelExists => 'A channel with that name exists.',
     CoreErrorKind.tooManyChannels => 'There are too many channels already.',
-    CoreErrorKind.channelsUnavailable =>
-      'The server does not support channels yet.',
     _ => error.message,
   };
 }

@@ -9,7 +9,6 @@ use protocol::group_membership::{
     NAMED_EXTENSION_TYPE, Proposal, ProposalKind, ProposalSender, Violation,
     channels_extension_data, check_channels_commit_authority, parse_channels_extension,
 };
-use protocol::wire_transport::{PROTOCOL_VERSION, server_knows_channels};
 
 // spec: channels/the-channels-group
 #[test]
@@ -39,14 +38,6 @@ fn the_channels_marker_is_its_own_extension() {
         GroupKind::from_extensions(false, false, true),
         GroupKind::Named
     );
-}
-
-// spec: channels/channels-reach-only-version-5-apps
-#[test]
-fn channels_need_protocol_version_5() {
-    assert_eq!(PROTOCOL_VERSION, 8);
-    assert!(server_knows_channels(&[1, 2, 3, 4, 5]));
-    assert!(!server_knows_channels(&[1, 2, 3, 4]));
 }
 
 // spec: channels/commit-authority-in-the-channels-group

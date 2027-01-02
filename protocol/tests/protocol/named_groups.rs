@@ -1,6 +1,6 @@
 //! External tests for the named-group rules in `protocol` (change
-//! `lobby-multi-group`): the `0xF0A3` extension, the group kind, the named-group
-//! commit authority rule and protocol version 3.
+//! `lobby-multi-group`): the `0xF0A3` extension, the group kind and the
+//! named-group commit authority rule.
 //!
 //! Cast: the admin (`admin@chat`, phone at leaf 0), Bob (`bob@chat`, phone at
 //! leaf 1) and Carol (`carol@chat`, phone at leaf 2) in the "Weekend" named group.
@@ -10,10 +10,6 @@ use protocol::group_membership::{
     GroupKind, NAMED_EXTENSION_TYPE, Proposal, ProposalKind, ProposalSender, Violation,
     check_game_commit_authority, check_named_commit_authority, game_extension_data,
     named_extension_data, parse_game_extension, parse_named_extension,
-};
-use protocol::wire_transport::{
-    PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version, server_knows_dms,
-    server_knows_named_groups,
 };
 
 const ADMIN: &str = "admin@chat";
@@ -160,16 +156,4 @@ fn a_member_cannot_moderate_a_named_group() {
         by(1, ProposalKind::Update),
     ];
     assert_eq!(check_named_commit_authority(&bob(), &own), Ok(()));
-}
-
-// spec: wire-transport/protocol-version-negotiation
-#[test]
-fn version_3_with_a_new_server_and_2_with_an_old_one() {
-    assert_eq!(PROTOCOL_VERSION, 8);
-    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [1, 2, 3, 4, 5, 6, 7, 8]);
-    assert_eq!(negotiate_protocol_version(&[1, 2, 3]), Some(3));
-    assert_eq!(negotiate_protocol_version(&[1, 2]), Some(2));
-    assert!(server_knows_named_groups(&[1, 2, 3]));
-    assert!(!server_knows_named_groups(&[1, 2]));
-    assert!(server_knows_dms(&[1, 2, 3]));
 }

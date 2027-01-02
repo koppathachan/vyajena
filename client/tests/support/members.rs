@@ -19,6 +19,7 @@ use openmls::prelude::{
     ProcessedMessageContent, Sender, SignaturePublicKey, StagedCommit, StagedWelcome,
 };
 use protocol::group_membership::PAUSE_EXTENSION_TYPE;
+use protocol::invite_proof::INVITER_LIST_EXTENSION_TYPE;
 
 use super::Check;
 
@@ -121,8 +122,8 @@ impl Member {
         self.key_package_with(signer_of, mls_group::capabilities())
     }
 
-    /// The KeyPackage of an app from before device-pause: it does not list
-    /// `0xF0AA`.
+    /// The KeyPackage of an app from before 1.21.0: it lists neither `0xF0AA`
+    /// nor `0xF0AC`.
     pub fn old_key_package(&self) -> KeyPackage {
         self.key_package_with(self, old_capabilities())
     }
@@ -266,13 +267,18 @@ impl Member {
     }
 }
 
-/// The leaf capabilities of an app from before device-pause.
+/// The leaf capabilities of an app from before 1.21.0: neither device-pause nor
+/// invite-proof.
 pub fn old_capabilities() -> Capabilities {
     let extensions: Vec<ExtensionType> = mls_group::capabilities()
         .extensions()
         .iter()
         .copied()
-        .filter(|kind| *kind != ExtensionType::Unknown(PAUSE_EXTENSION_TYPE))
+        .filter(|kind| {
+            ![PAUSE_EXTENSION_TYPE, INVITER_LIST_EXTENSION_TYPE]
+                .map(ExtensionType::Unknown)
+                .contains(kind)
+        })
         .collect();
     Capabilities::new(
         None,

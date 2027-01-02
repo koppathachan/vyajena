@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use hyper_util::rt::TokioIo;
+use protocol::wire_transport::PROTOCOL_VERSION;
 use rcgen::PublicKeyData as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
@@ -408,7 +409,7 @@ async fn a_pinned_peer_establishes_the_link_and_negotiates() {
         .await
         .check("open link")
         .into_inner();
-    tx.send(hello("game", vec![1, 2, 3, 4]))
+    tx.send(hello("game", vec![PROTOCOL_VERSION]))
         .await
         .check("send hello");
 
@@ -417,7 +418,7 @@ async fn a_pinned_peer_establishes_the_link_and_negotiates() {
     match frame.frame {
         Some(pb::link_frame::Frame::Hello(h)) => {
             assert_eq!(h.server_id, "chat");
-            assert!(h.supported_protocol_versions.contains(&4));
+            assert_eq!(h.supported_protocol_versions, [PROTOCOL_VERSION]);
         }
         other => panic!("expected a LinkHello, got {other:?}"),
     }
@@ -506,12 +507,12 @@ async fn a_hello_with_no_common_version_or_a_wrong_server_id_closes_the_link() {
     let status = link_status_after_hello(&mut client, hello("game", vec![99])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
     // The peer claims "chat", this server's own id: server_id must be globally unique.
-    let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
+    let status = link_status_after_hello(&mut client, hello("chat", vec![PROTOCOL_VERSION])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
     // H1: the link pins "game" (link_config). A peer that presents the pinned key
     // but claims a different id is an impersonation attempt: the pin
     // authenticates the key, not the identity.
-    let status = link_status_after_hello(&mut client, hello("evil", vec![1, 2, 3, 4])).await;
+    let status = link_status_after_hello(&mut client, hello("evil", vec![PROTOCOL_VERSION])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }
 
@@ -1147,7 +1148,7 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
         .await
         .check("open link")
         .into_inner();
-    tx.send(hello("game", vec![1, 2, 3, 4]))
+    tx.send(hello("game", vec![PROTOCOL_VERSION]))
         .await
         .check("send hello");
     let server_hello = inbound.message().await.check("read").expect("a frame");
@@ -1245,7 +1246,7 @@ async fn adding_a_peer_member_forwards_its_welcome_over_the_link() {
         .await
         .check("open link")
         .into_inner();
-    tx.send(hello("game", vec![1, 2, 3, 4]))
+    tx.send(hello("game", vec![PROTOCOL_VERSION]))
         .await
         .check("send hello");
     let server_hello = inbound.message().await.check("read").expect("a frame");
@@ -1586,7 +1587,7 @@ async fn the_home_orders_a_peer_members_forwarded_send() {
         .await
         .check("open link")
         .into_inner();
-    tx.send(hello("game", vec![1, 2, 3, 4]))
+    tx.send(hello("game", vec![PROTOCOL_VERSION]))
         .await
         .check("send hello");
     let server_hello = inbound.message().await.check("read").expect("a frame");

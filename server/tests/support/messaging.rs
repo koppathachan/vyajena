@@ -129,8 +129,7 @@ impl Stream {
     }
 
     /// Opens `device`'s stream and says Hello with `protocol_version` (so a test
-    /// can pose as an older client, manual-presence: Old client is not sent
-    /// presence).
+    /// can pose as an unsupported client).
     pub async fn open_version(conn: &Conn, device: &TestDevice, protocol_version: u32) -> Self {
         let hello = pb::ClientFrame {
             frame: Some(In::Hello(pb::Hello { protocol_version })),

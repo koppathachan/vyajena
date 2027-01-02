@@ -18,6 +18,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use protocol::device_identity::DeviceId;
+use protocol::wire_transport::app_version::{OLDEST_SUPPORTED_APP, serves_unsupported_apps};
 use rusqlite::{OptionalExtension, params};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
@@ -473,12 +474,14 @@ fn log_config(config: &Config) {
             "commit_log_ttl is shorter than inactivity_timeout + queue_entry_ttl: a returning device may not be able to read messages still held for it"
         );
     }
-    // wire-transport: Minimum app version is enforced. Clients drop their
-    // per-leaf capability gates on the strength of the minimum (change
-    // `referee-always-on`, D2), so an unset one is worth a warning.
-    if config.app.min_version.is_none() {
+    // wire-transport: Oldest supported app. An app below it shares no protocol
+    // version with this server and cannot tell its user why, so the minimum is what
+    // shows it the update screen.
+    if serves_unsupported_apps(config.app.min_version.as_deref()) {
         tracing::warn!(
-            "no [app] min_version: every app version is served; set it to the oldest app release this server supports"
+            min_version = config.app.min_version.as_deref().unwrap_or("-"),
+            oldest_supported = OLDEST_SUPPORTED_APP,
+            "[app] min_version is unset or below the oldest supported app: older apps cannot connect and are not told to update"
         );
     }
 }
