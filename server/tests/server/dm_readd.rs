@@ -7,7 +7,7 @@
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, authed};
 use crate::support::messaging::{
-    Stream, World, commit_envelope_in, offline, reconnect, wait_offline, world,
+    GROUP_ID, Stream, World, commit_envelope_in, offline, reconnect, wait_offline, world,
 };
 use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
@@ -177,6 +177,35 @@ async fn an_empty_group_id_is_still_the_lobby() {
     let outcome = ask_in(&w.conn, &w.phone, b"", 1).await;
     assert_eq!(outcome, pb::ReaddOutcome::Asked);
     // The admin is told to re-add the phone into the lobby, exactly as before.
+    hears_rejoin_in_lobby(&mut w.admin_stream).await;
+}
+
+// spec: group-membership/a-re-add-request-costs-no-lobby-leaf
+#[tokio::test]
+async fn an_ask_by_the_lobbys_own_id_costs_no_leaf() {
+    let mut w = world().await;
+    w.phone_stream.sync().await;
+    w.admin_stream = offline(&w.conn, &w.admin).await;
+    wait_offline(&w.server, &w.admin).await;
+    let outcome = ask_in(&w.conn, &w.phone, GROUP_ID, 1).await;
+    assert_eq!(outcome, pb::ReaddOutcome::Asked);
+    w.laptop_stream.sync().await;
+    w.laptop_stream.assert_quiet().await;
+    let phone = w.phone.device_id.to_vec();
+    let leaves: i64 = w
+        .server
+        .query(move |db| {
+            db.query_row(
+                "SELECT count(*) FROM mls_members m JOIN mls_groups g ON g.group_id = m.group_id
+                 WHERE g.kind = 'system' AND m.device_id = ?1",
+                [phone],
+                |row| row.get(0),
+            )
+        })
+        .await;
+    assert_eq!(leaves, 1);
+
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     hears_rejoin_in_lobby(&mut w.admin_stream).await;
 }
 
